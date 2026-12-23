@@ -20,15 +20,20 @@ type Server struct {
 
 	// Transfer allows AXFR.
 	Transfer atomic.Bool
-	// Hook, when set, sees every query first. If it returns true, it has dealt
-	// with the query; not writing anything makes the client time out.
-	Hook func(w dns.ResponseWriter, r *dns.Msg) bool
+	hook     atomic.Pointer[Hook]
 
 	Queries atomic.Int64
 	all     []dns.RR
 	byName  map[string][]dns.RR
 	nodes   map[string]bool // every existing name, empty non-terminals included
 }
+
+// Hook sees every query first. If it returns true, it has dealt with the query;
+// not writing anything makes the client time out.
+type Hook func(w dns.ResponseWriter, r *dns.Msg) bool
+
+// SetHook installs h. It may be called while the server is running.
+func (s *Server) SetHook(h Hook) { s.hook.Store(&h) }
 
 // Start serves zone, which has the usual zone file syntax, until the test ends.
 func Start(t testing.TB, zone string, configure ...func(*Server)) *Server {
@@ -89,7 +94,7 @@ func listen(t testing.TB) (net.PacketConn, net.Listener) {
 // ServeDNS implements dns.Handler.
 func (s *Server) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 	s.Queries.Add(1)
-	if s.Hook != nil && s.Hook(w, r) {
+	if h := s.hook.Load(); h != nil && (*h)(w, r) {
 		return
 	}
 	q := r.Question[0]

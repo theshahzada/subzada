@@ -319,7 +319,7 @@ func TestHistory(t *testing.T) {
 	}
 	second := run(func(s *setup) {
 		for _, d := range s.dns {
-			d.Hook = answer(dns.RcodeServerFailure, "b.corp.example.com.")
+			d.SetHook(answer(dns.RcodeServerFailure, "b.corp.example.com."))
 		}
 	}, src("one", source.PDNS, "vpn.example.com"))
 	var got []string
@@ -338,7 +338,7 @@ func TestHistory(t *testing.T) {
 	// When the unanswered host answers again, it is not news.
 	third := run(func(s *setup) {
 		for _, d := range s.dns {
-			d.Hook = answer(0, "")
+			d.SetHook(answer(0, ""))
 		}
 	}, src("one", source.PDNS))
 	if len(third.Changes) != 0 || find(third, "b.corp.example.com") == nil {

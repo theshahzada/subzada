@@ -107,12 +107,12 @@ func TestRecords(t *testing.T) {
 // failFirst makes a server refuse or ignore every query.
 func broken(rcode int) func(*testdns.Server) {
 	return func(s *testdns.Server) {
-		s.Hook = func(w dns.ResponseWriter, r *dns.Msg) bool {
+		s.SetHook(func(w dns.ResponseWriter, r *dns.Msg) bool {
 			if rcode >= 0 {
 				_ = w.WriteMsg(new(dns.Msg).SetRcode(r, rcode))
 			}
 			return true
-		}
+		})
 	}
 }
 
@@ -135,7 +135,7 @@ func TestExchangeMovesOnToAnotherServer(t *testing.T) {
 func TestServersThatStopAnsweringAreLeftAlone(t *testing.T) {
 	var blocked atomic.Bool
 	limited := func(s *testdns.Server) {
-		s.Hook = func(dns.ResponseWriter, *dns.Msg) bool { return blocked.Load() }
+		s.SetHook(func(dns.ResponseWriter, *dns.Msg) bool { return blocked.Load() })
 	}
 	good := []*testdns.Server{testdns.Start(t, zoneText), testdns.Start(t, zoneText)}
 	bad := []*testdns.Server{testdns.Start(t, zoneText, limited), testdns.Start(t, zoneText, limited), testdns.Start(t, zoneText, limited)}
@@ -224,7 +224,7 @@ func TestTruncatedAnswerIsFetchedOverTCP(t *testing.T) {
 		fmt.Fprintf(&zone, "big.example.com. A 10.0.0.%d\n", i)
 	}
 	s := testdns.Start(t, zone.String(), func(s *testdns.Server) {
-		s.Hook = func(w dns.ResponseWriter, r *dns.Msg) bool {
+		s.SetHook(func(w dns.ResponseWriter, r *dns.Msg) bool {
 			if w.RemoteAddr().Network() != "udp" {
 				return false
 			}
@@ -232,7 +232,7 @@ func TestTruncatedAnswerIsFetchedOverTCP(t *testing.T) {
 			m.Truncated = true
 			_ = w.WriteMsg(m)
 			return true
-		}
+		})
 	})
 	if a := pool(t, Config{}, s).Lookup(t.Context(), "big.example.com", false); len(a.A) != 100 {
 		t.Errorf("got %d of 100 addresses", len(a.A))
@@ -243,14 +243,14 @@ func TestRepliesMustMatchTheQuestion(t *testing.T) {
 	// A late or forged reply with the right ID but another question must not be
 	// accepted as the answer.
 	s := testdns.Start(t, zoneText, func(s *testdns.Server) {
-		s.Hook = func(w dns.ResponseWriter, r *dns.Msg) bool {
+		s.SetHook(func(w dns.ResponseWriter, r *dns.Msg) bool {
 			m := new(dns.Msg).SetReply(r)
 			m.Question[0].Name = "other.example.com."
 			rr, _ := dns.NewRR("other.example.com. 60 A 203.0.113.66")
 			m.Answer = []dns.RR{rr}
 			_ = w.WriteMsg(m)
 			return false // the correct answer follows
-		}
+		})
 	})
 	if a := pool(t, Config{}, s).Lookup(t.Context(), "example.com", false); !slices.Equal(a.A, []string{"192.0.2.1"}) {
 		t.Errorf("got %v", a.A)
@@ -306,7 +306,7 @@ func TestWildcardWithRotatingPool(t *testing.T) {
 	// Each answer holds one of 12 addresses, as behind a load balancer.
 	var n atomic.Int64
 	s := testdns.Start(t, zoneText, func(s *testdns.Server) {
-		s.Hook = func(w dns.ResponseWriter, r *dns.Msg) bool {
+		s.SetHook(func(w dns.ResponseWriter, r *dns.Msg) bool {
 			q := r.Question[0]
 			if !strings.HasSuffix(q.Name, ".lb.example.com.") || q.Name == "real.lb.example.com." {
 				if q.Name != "real.lb.example.com." {
@@ -324,7 +324,7 @@ func TestWildcardWithRotatingPool(t *testing.T) {
 			}
 			_ = w.WriteMsg(m)
 			return true
-		}
+		})
 	})
 	p := pool(t, Config{}, s)
 	w := NewWildcards(p)
