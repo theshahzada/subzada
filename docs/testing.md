@@ -20,7 +20,7 @@ that a service hides in a successful answer.
 | Sources without a key | 10 of 11 returned names; crt.sh was failing |
 | Sources with a key | simulated only, except those that also work without one |
 | Webhooks | tested with a local server, not with Discord or Slack |
-| Race detector, CI and release workflows | set up for GitHub, not yet run |
+| Race detector on Linux, and the test suite on GitHub (Linux, Windows) | passed |
 
 ## Speed
 
