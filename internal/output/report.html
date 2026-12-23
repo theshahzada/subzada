@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' file: data:; script-src '{{.ScriptHash}}'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{.Title}}</title>
+<style>{{.CSS}}</style>
+</head>
+<body>
+<main>
+{{range .Scans}}<section class="scan">
+<h1>{{.Domain}}</h1>
+<p class="sub">Scanned {{date .Started}} by {{.Tool}} in {{seconds .Stats.DurationMS}}</p>
+{{if .Partial}}<p class="note">This scan was interrupted, so the results are incomplete.</p>{{end}}
+{{range .Warnings}}<p class="note">{{.}}</p>{{end}}
+<div class="tiles">
+<div class="tile"><div class="label">Hosts</div><div class="value">{{.Stats.Reported}}</div>{{if .Baseline}}<div class="more">{{.New}} new since {{date .Baseline}}</div>{{end}}</div>
+{{if .Resolved}}<div class="tile"><div class="label">Live in DNS</div><div class="value">{{.Stats.Live}}</div><div class="more">{{.Stats.Dangling}} dangling</div></div>{{end}}
+{{if .Probed}}<div class="tile"><div class="label">Web services</div><div class="value">{{.Stats.HTTPLive}}</div><div class="more">hosts that answered over HTTP</div></div>{{end}}
+<div class="tile"><div class="label">High priority</div><div class="value">{{.High}}</div><div class="more">{{.Medium}} medium</div></div>
+{{with .Coverage}}<div class="tile"><div class="label">Known to sources</div><div class="value">{{.Observed}} of ≥{{.Estimated}}</div><div class="more">estimate from how much sources overlap</div></div>{{end}}
+<div class="tile"><div class="label">Sources used</div><div class="value">{{.Used}}</div><div class="more">{{.Troubled}} had problems</div></div>
+</div>
+{{if .Changes}}<h2>Changes since {{date .Baseline}}</h2>
+<div class="wrap"><table><thead><tr><th>Change</th><th>Host</th><th>Detail</th></tr></thead><tbody>
+{{range .Changes}}<tr><td class="kind {{.Kind}}"><i></i>{{.Kind}}</td><td class="host">{{.Host}}</td><td>{{detail .}}</td></tr>
+{{end}}</tbody></table></div>{{end}}
+<h2>Hosts</h2>
+{{if .Rows}}<form class="filters">
+<input type="search" name="q" placeholder="Search names, addresses, titles, technology" aria-label="Search">
+<select name="priority" aria-label="Priority"><option value="">Every priority</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+<select name="web" aria-label="Web response"><option value="">Every response</option><option value="any">Web service</option><option value="none">No web service</option><option value="2">2xx</option><option value="3">3xx</option><option value="4">4xx</option><option value="5">5xx</option></select>
+{{if .Baseline}}<label><input type="checkbox" name="new"> New only</label>{{end}}
+<span class="count" role="status"></span>
+</form>
+<div class="wrap"><table class="hosts"><thead><tr>
+<th><button type="button" data-key="host">Host</button></th>
+<th aria-sort="descending"><button type="button" data-key="score" data-number="1">Priority</button></th>
+<th><button type="button" data-key="address">Address</button></th>
+<th class="num"><button type="button" data-key="code" data-number="1">Web</button></th>
+<th><button type="button" data-key="title">Title and technology</button></th>
+</tr></thead><tbody>
+{{range .Rows}}<tr class="row" data-text="{{.Search}}" data-host="{{.Name}}" data-priority="{{.Priority}}" data-score="{{.Score}}" data-address="{{.Address}}" data-code="{{.Code}}" data-title="{{.Title}}" data-new="{{.New}}">
+<td class="host"><button type="button" aria-expanded="false">{{.Name}}</button>{{if .New}}<span class="badge">new</span>{{end}}{{if .IsDangling}}<span class="badge">dangling alias</span>{{end}}{{if .Reasons}}<div class="why">{{join .Reasons "; "}}</div>{{end}}</td>
+<td class="pri {{.Priority}}"><i></i>{{.Priority}}</td>
+<td>{{.Address}}</td>
+<td class="num">{{if .Code}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Code}}</a>{{end}}</td>
+<td>{{.Title}}{{if .Tech}}<div class="tech">{{join .Tech ", "}}</div>{{end}}</td>
+</tr>
+<tr class="detail" hidden><td colspan="5">
+<dl>
+<dt>DNS</dt><dd>{{.Status}}</dd>
+{{if .CNAME}}<dt>Alias of</dt><dd>{{join .CNAME " → "}}</dd>{{end}}
+{{if .Addresses}}<dt>Addresses</dt><dd>{{join .Addresses ", "}}</dd>{{end}}
+{{range .Records}}<dt>{{.Type}}</dt><dd>{{.Value}}</dd>{{end}}
+<dt>Found by</dt><dd>{{join .Sources ", "}}</dd>
+<dt>First seen</dt><dd>{{date .FirstSeen}}</dd>
+</dl>
+{{range .Services}}<div class="service">
+{{if .Shot}}<a href="{{.Shot}}" target="_blank"><img class="shot" loading="lazy" src="{{.Shot}}" alt="Screenshot of {{.URL}}"></a>{{end}}
+<dl>
+<dt>URL</dt><dd><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.URL}}</a> ({{.StatusCode}}, {{.ResponseMS}} ms)</dd>
+{{range .Redirects}}<dt>Redirect</dt><dd>{{.StatusCode}} to {{.URL}}</dd>{{end}}
+{{if .Location}}<dt>Points to</dt><dd>{{.Location}}</dd>{{end}}
+{{if .Title}}<dt>Title</dt><dd>{{.Title}}</dd>{{end}}
+{{if .Server}}<dt>Server</dt><dd>{{.Server}}</dd>{{end}}
+{{if .Tech}}<dt>Technology</dt><dd>{{join .Tech ", "}}</dd>{{end}}
+{{if .CDN}}<dt>CDN</dt><dd>{{.CDN}}</dd>{{end}}
+{{if .ContentType}}<dt>Content</dt><dd>{{.ContentType}}{{if ge .ContentLength 0}}, {{.ContentLength}} bytes{{end}}</dd>{{end}}
+{{with .TLS}}<dt>Certificate</dt><dd>{{.SubjectCN}} from {{.Issuer}}, {{.Version}}, valid until {{day .NotAfter}}{{if .Expired}}, <strong>expired</strong>{{end}}{{if .SelfSigned}}, <strong>self-signed</strong>{{end}}{{if .Mismatch}}, <strong>issued for another name</strong>{{end}}</dd>{{end}}
+</dl>
+</div>{{end}}
+</td></tr>
+{{end}}</tbody></table><p class="empty sub" hidden style="padding: 12px">No host matches these filters.</p></div>
+{{else}}<p>No hosts were found.</p>{{end}}
+<h2>Names found by each source</h2>
+<div class="wrap"><table><thead><tr><th>Source</th><th colspan="2">Names</th><th class="num">Only here</th><th class="num">Live</th><th class="num">Time</th><th>Result</th></tr></thead><tbody>
+{{range .Bars}}<tr><td>{{.Name}}</td><td class="bar">{{if .Names}}<span style="width: {{.Percent}}%"></span>{{end}}</td><td class="num">{{.Names}}</td><td class="num">{{.Unique}}</td><td class="num">{{.Live}}</td><td class="num">{{seconds .Millis}}</td><td>{{.Status}}{{if .Reason}}: {{.Reason}}{{end}}</td></tr>
+{{end}}</tbody></table></div>
+{{if .Unused}}<p class="sub">Not used: {{join .Unused ", "}}</p>{{end}}
+</section>
+{{end}}<footer>Scan only domains that you own or are authorized to test.</footer>
+</main>
+<script>{{.JS}}</script>
+</body>
+</html>

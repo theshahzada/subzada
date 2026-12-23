@@ -1,0 +1,332 @@
+package source
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/theshahzada/subzada/internal/model"
+	"github.com/theshahzada/subzada/internal/names"
+)
+
+type collector struct {
+	mu    sync.Mutex
+	names []string
+}
+
+func (c *collector) emit(_, n string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.names = append(c.names, n)
+	h, ok := names.Normalize(n)
+	return ok && names.Under(h, "example.com")
+}
+
+func fake(name string, cat Category, reserve bool, n int, err error) Source {
+	return New(Info{Name: name, Category: cat, Reserve: reserve, Rate: 10000}, func(_ context.Context, q *Query) error {
+		for i := range n {
+			q.Emit(fmt.Sprintf("%s%d.example.com", name, i))
+		}
+		return err
+	})
+}
+
+func statuses(t *testing.T, cfg RunnerConfig) map[string]string {
+	t.Helper()
+	cfg.Backoff = time.Millisecond
+	r, err := NewRunner(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, rep := range r.Run(t.Context(), "example.com", false, (&collector{}).emit, nil) {
+		out[rep.Name] = rep.Status
+	}
+	return out
+}
+
+func TestReserveSources(t *testing.T) {
+	down := errors.New("down")
+	cases := []struct {
+		name string
+		srcs []Source
+		want string // status of the reserve source
+	}{
+		{"not needed", []Source{fake("one", PDNS, false, 30, nil), fake("extra", PDNS, true, 1, nil)}, "skipped"},
+		{"few names", []Source{fake("one", PDNS, false, 3, nil), fake("extra", PDNS, true, 1, nil)}, "ok"},
+		{"same category failed", []Source{fake("one", PDNS, false, 0, down), fake("two", CT, false, 50, nil), fake("extra", PDNS, true, 1, nil)}, "ok"},
+		{"other category failed", []Source{fake("one", CT, false, 0, down), fake("two", PDNS, false, 50, nil), fake("extra", PDNS, true, 1, nil)}, "skipped"},
+		{"category without primary", []Source{fake("one", CT, false, 50, nil), fake("extra", PDNS, true, 1, nil)}, "ok"},
+	}
+	for _, c := range cases {
+		if got := statuses(t, RunnerConfig{Sources: c.srcs})["extra"]; got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+	srcs := cases[0].srcs
+	if got := statuses(t, RunnerConfig{Sources: srcs, All: true})["extra"]; got != "ok" {
+		t.Errorf("all sources: %s", got)
+	}
+	got := statuses(t, RunnerConfig{Sources: srcs, Only: []string{"extra"}})
+	if len(got) != 1 || got["extra"] != "ok" {
+		t.Errorf("only extra: %v", got)
+	}
+	if got := statuses(t, RunnerConfig{Sources: srcs, Exclude: []string{"one"}}); got["one"] != "" {
+		t.Errorf("an excluded source ran: %v", got)
+	}
+}
+
+func TestSlowSourcesDoNotHoldUpTheRest(t *testing.T) {
+	hang := func(name string, first ...string) Source {
+		return New(Info{Name: name, Category: Archive, Rate: 1000}, func(ctx context.Context, q *Query) error {
+			for _, n := range first {
+				q.Emit(n)
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(700 * time.Millisecond):
+				q.Emit("late.example.com")
+				return nil
+			}
+		})
+	}
+	begin := time.Now()
+	srcs := []Source{fake("quick", PDNS, false, 3, nil), hang("silent"), hang("talking", "a.example.com"), fake("extra", Archive, true, 1, nil)}
+	got := statuses(t, RunnerConfig{Sources: srcs, Patience: 200 * time.Millisecond, widen: 50 * time.Millisecond})
+	if got["silent"] != "failed" || got["talking"] != "ok" || got["extra"] != "ok" {
+		t.Errorf("%v", got)
+	}
+	if d := time.Since(begin); d > 1500*time.Millisecond {
+		t.Errorf("took %v", d)
+	}
+	h := &Health{now: time.Now, State: map[string]*HealthEntry{}}
+	h.Record("silent", false, 0)
+	begin = time.Now()
+	got = statuses(t, RunnerConfig{Sources: srcs[:2], Patience: 600 * time.Millisecond, Health: h})
+	if d := time.Since(begin); got["silent"] != "failed" || d > 450*time.Millisecond {
+		t.Errorf("after a failure: %v in %v", got, d)
+	}
+	// "Nothing known" from two sources is an answer as well.
+	empty := []Source{fake("one", PDNS, false, 0, nil), fake("two", CT, false, 0, nil), hang("silent")}
+	if got := statuses(t, RunnerConfig{Sources: empty, Patience: 200 * time.Millisecond}); got["silent"] != "failed" {
+		t.Errorf("empty answers: %v", got)
+	}
+	// When nobody else has anything, waiting is the only chance.
+	if got := statuses(t, RunnerConfig{Sources: []Source{hang("silent")}, Patience: 100 * time.Millisecond}); got["silent"] != "ok" {
+		t.Errorf("alone: %v", got)
+	}
+}
+
+func TestPartialPanicAndTimeout(t *testing.T) {
+	slow := New(Info{Name: "slow"}, func(ctx context.Context, q *Query) error { <-ctx.Done(); return ctx.Err() })
+	panics := New(Info{Name: "panics"}, func(context.Context, *Query) error { panic("bug") })
+	r, err := NewRunner(RunnerConfig{Timeout: 50 * time.Millisecond, Sources: []Source{slow, panics, fake("half", PDNS, false, 2, errors.New("cut off"))}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]model.SourceReport{}
+	for _, rep := range r.Run(t.Context(), "example.com", false, (&collector{}).emit, nil) {
+		got[rep.Name] = rep
+	}
+	if g := got["slow"]; g.Status != "failed" || g.Reason != "timed out" {
+		t.Errorf("slow: %+v", g)
+	}
+	if g := got["panics"]; g.Status != "failed" || !strings.Contains(g.Reason, "internal error") {
+		t.Errorf("panics: %+v", g)
+	}
+	if g := got["half"]; g.Status != "partial" || g.Names != 2 {
+		t.Errorf("half: %+v", g)
+	}
+}
+
+func TestRunnerRejectsBadConfiguration(t *testing.T) {
+	one := []Source{fake("one", PDNS, false, 1, nil)}
+	for name, cfg := range map[string]RunnerConfig{
+		"unknown source": {Sources: one, Only: []string{"two"}}, "unknown exclusion": {Sources: one, Exclude: []string{"two"}},
+		"bad rate": {Sources: one, Rates: map[string]string{"one": "fast"}}, "rate for unknown": {Sources: one, Rates: map[string]string{"two": "1/s"}},
+		"duplicate": {Sources: append(one, one...)},
+	} {
+		if _, err := NewRunner(cfg); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+// web runs a source that sends one request to h.
+func web(t *testing.T, keys []string, retries int, h http.HandlerFunc) (model.SourceReport, []string) {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	s := New(Info{Name: "web", Rate: 10000, Timeout: 3 * time.Second}, func(ctx context.Context, q *Query) error {
+		text, err := q.Text(ctx, func(k string) Request {
+			return Request{URL: srv.URL + "/?key=" + k, Header: map[string]string{"X-Key": k}}
+		})
+		q.EmitText(text)
+		return err
+	})
+	r, err := NewRunner(RunnerConfig{Sources: []Source{s}, Keys: map[string][]string{"web": keys}, Retries: retries, Backoff: time.Millisecond, Agent: "subzada/test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &collector{}
+	return r.Run(t.Context(), "example.com", false, c.emit, nil)[0], c.names
+}
+
+func TestRetriesTemporaryErrors(t *testing.T) {
+	var n atomic.Int64
+	rep, got := web(t, nil, 2, func(w http.ResponseWriter, r *http.Request) {
+		if n.Add(1) < 3 {
+			http.Error(w, "busy", http.StatusBadGateway)
+			return
+		}
+		fmt.Fprint(w, "a.example.com ", r.UserAgent())
+	})
+	if rep.Status != "ok" || rep.Requests != 3 || !slices.Contains(got, "a.example.com") {
+		t.Errorf("%+v %v", rep, got)
+	}
+	n.Store(0)
+	rep, _ = web(t, nil, 5, func(w http.ResponseWriter, _ *http.Request) { n.Add(1); http.NotFound(w, nil) })
+	if rep.Status != "failed" || n.Load() != 1 {
+		t.Errorf("a permanent error was retried: %+v after %d requests", rep, n.Load())
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	var n atomic.Int64
+	begin := time.Now()
+	rep, _ := web(t, nil, 1, func(w http.ResponseWriter, _ *http.Request) {
+		if n.Add(1) == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+		}
+	})
+	if d := time.Since(begin); rep.Status != "ok" || d < time.Second {
+		t.Errorf("%+v after %v", rep, d)
+	}
+	begin = time.Now()
+	rep, _ = web(t, nil, 1, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "3600")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	if d := time.Since(begin); rep.Status != "failed" || d > 2*time.Second {
+		t.Errorf("must not wait for longer than the time budget: %+v after %v", rep, d)
+	}
+}
+
+func TestKeyRotationAndRedaction(t *testing.T) {
+	keys := []string{"expired-key-1", "exhausted-key-2", "good-key-3"}
+	rep, got := web(t, keys, 0, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Header.Get("X-Key") {
+		case keys[0]:
+			w.WriteHeader(http.StatusUnauthorized)
+		case keys[1]:
+			w.WriteHeader(http.StatusTooManyRequests)
+		default:
+			fmt.Fprint(w, "a.example.com")
+		}
+	})
+	if rep.Status != "ok" || len(got) != 1 {
+		t.Errorf("%+v %v", rep, got)
+	}
+	// A connection error contains the URL, and the URL contains the key.
+	rep, _ = web(t, []string{"user:very/secret+key"}, 0, func(w http.ResponseWriter, _ *http.Request) {
+		c, _, _ := w.(http.Hijacker).Hijack()
+		_ = c.Close()
+	})
+	if rep.Status != "failed" || strings.Contains(rep.Reason, "secret") {
+		t.Errorf("%+v", rep)
+	}
+	q := &Query{keys: []string{"account:part2secret"}}
+	if got := q.redact(errors.New("bad part2secret and account")).Error(); got != "bad *** and ***" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestKeysDoNotFollowRedirectsToOtherHosts(t *testing.T) {
+	var leaked atomic.Bool
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { leaked.Store(true) }))
+	defer other.Close()
+	target := strings.Replace(other.URL, "127.0.0.1", "localhost", 1)
+	rep, _ := web(t, []string{"secret-key"}, 0, func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, target, http.StatusFound) })
+	if leaked.Load() || rep.Status != "failed" {
+		t.Errorf("leaked %v, %+v", leaked.Load(), rep)
+	}
+}
+
+func TestOversizedLines(t *testing.T) {
+	text := "https://a.example.com/" + strings.Repeat("x", 200_000) + "\nhttps://b.example.com/\nlast"
+	var got []string
+	if err := scanLines(strings.NewReader(text), func(l string) bool { got = append(got, l[:min(len(l), 22)]); return true }); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{"https://a.example.com/", "https://b.example.com/", "last"}) {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestHealthPausesAndRecovers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sub", "health.json")
+	h := LoadHealth(path)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	h.now = func() time.Time { return now }
+	for i := range pauseAfter {
+		if _, paused := h.PausedUntil("x"); paused {
+			t.Fatalf("paused after %d failures", i)
+		}
+		h.Record("x", false, time.Second)
+	}
+	if until, paused := h.PausedUntil("x"); !paused || !until.Equal(now.Add(time.Hour)) {
+		t.Errorf("until %v, %v", until, paused)
+	}
+	if err := h.Save(); err != nil {
+		t.Fatal(err)
+	}
+	h2 := LoadHealth(path)
+	h2.now = func() time.Time { return now.Add(59 * time.Minute) }
+	if _, paused := h2.PausedUntil("x"); !paused {
+		t.Error("the pause was not stored")
+	}
+	h2.now = func() time.Time { return now.Add(61 * time.Minute) }
+	if _, paused := h2.PausedUntil("x"); paused {
+		t.Error("the pause does not end")
+	}
+	for range 20 {
+		h2.Record("x", false, time.Second)
+	}
+	if until, _ := h2.PausedUntil("x"); until.Sub(h2.now()) != 24*time.Hour {
+		t.Errorf("the pause grew to %v", until.Sub(h2.now()))
+	}
+	h2.Record("x", true, time.Second)
+	if _, paused := h2.PausedUntil("x"); paused {
+		t.Error("still paused after a success")
+	}
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, paused := LoadHealth(path).PausedUntil("x"); paused {
+		t.Error("a damaged file must count as empty")
+	}
+	// A paused source is skipped, unless it is asked for by name.
+	h3 := LoadHealth("")
+	for range pauseAfter {
+		h3.Record("one", false, 0)
+	}
+	srcs := []Source{fake("one", PDNS, false, 1, nil)}
+	if got := statuses(t, RunnerConfig{Sources: srcs, Health: h3})["one"]; got != "skipped" {
+		t.Errorf("paused source: %s", got)
+	}
+	if got := statuses(t, RunnerConfig{Sources: srcs, Health: h3, Only: []string{"one"}})["one"]; got != "ok" {
+		t.Errorf("explicit source: %s", got)
+	}
+}

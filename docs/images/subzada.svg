@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" role="img" aria-labelledby="t d">
+<title id="t">Subzada</title>
+<desc id="d">A crowned root domain with a family tree of subdomains below it, next to the name Subzada and the words: Every domain has its heirs.</desc>
+<rect width="1200" height="380" rx="20" fill="#11182b"/>
+<g fill="none" stroke="#5b6a94" stroke-width="3">
+<path d="M270 172V214M130 254V234Q130 214 150 214H390Q410 214 410 234V254M270 214V254"/>
+<path d="M270 292V312"/>
+<path d="M410 292V312" stroke-dasharray="5 6"/>
+</g>
+<path d="M222 104L212 52L244 76L270 38L296 76L328 52L318 104Z" fill="#e9b949"/>
+<g fill="#e9b949"><circle cx="212" cy="48" r="6"/><circle cx="270" cy="33" r="7"/><circle cx="328" cy="48" r="6"/></g>
+<g font-family="ui-monospace,SFMono-Regular,Consolas,Menlo,monospace" font-size="19" text-anchor="middle">
+<rect x="170" y="116" width="200" height="56" rx="10" fill="#e9b949"/>
+<text x="270" y="151" fill="#11182b" font-weight="700" font-size="21">example.com</text>
+<g fill="#1d2842" stroke="#5b6a94" stroke-width="2"><rect x="75" y="254" width="110" height="38" rx="8"/><rect x="215" y="254" width="110" height="38" rx="8"/><rect x="355" y="254" width="110" height="38" rx="8"/><rect x="205" y="312" width="130" height="38" rx="8"/><rect x="355" y="312" width="110" height="38" rx="8" stroke-dasharray="5 6" fill="none"/></g>
+<g fill="#eef2fc"><text x="130" y="279">www</text><text x="270" y="279">api</text><text x="410" y="279">mail</text><text x="270" y="337">dev.api</text></g>
+<text x="410" y="337" fill="#a9b5d6">?</text>
+</g>
+<g font-family="Georgia,'Times New Roman',serif">
+<text x="560" y="190" font-size="112" font-weight="700" fill="#ffffff">Subzada</text>
+<text x="565" y="248" font-size="36" font-style="italic" fill="#e9b949">Every domain has its heirs.</text>
+</g>
+<text x="566" y="298" font-family="ui-monospace,SFMono-Regular,Consolas,Menlo,monospace" font-size="22" fill="#a9b5d6">$ subzada -d example.com</text>
+</svg>

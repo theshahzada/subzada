@@ -1,0 +1,7 @@
+/subzada
+/subzada.exe
+/dist/
+*.test
+*.out
+/config.yaml
+.env

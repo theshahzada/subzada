@@ -1,0 +1,87 @@
+# Subzada built-in labels, written for this project and ordered roughly by how
+# often each name is seen in practice. Several labels may share a line.
+
+# Everyday names
+www mail ftp webmail smtp pop imap ns1 ns2 ns3 ns4 dns dns1 dns2 mx mx1 mx2 mail1 mail2 mail3
+api dev staging test blog shop store admin portal app apps m mobile vpn remote secure support help docs
+cdn static assets media img images files download downloads upload uploads video videos stream live
+beta demo stage uat qa sandbox preview preprod pre prod production int integration internal intranet extranet
+status monitor monitoring stats metrics analytics login auth sso id identity accounts account my user users
+web web1 web2 web3 www1 www2 www3 old new legacy backup archive mirror host server server1 server2 srv
+cloud git gitlab github svn jira confluence wiki jenkins ci build builds deploy registry repo repos nexus artifactory
+db database mysql sql postgres pgsql mongo mongodb redis elastic elasticsearch kibana grafana prometheus
+crm erp hr finance billing payment payments pay checkout cart order orders invoice invoices sales marketing
+news forum community events careers jobs partner partners customer customers client clients vendor supplier
+
+# Mail and directory services
+autodiscover autoconfig exchange owa outlook activesync mta mta-sts relay relay1 relay2 mailgw mailgate mailhost mailserver
+mailer newsletter lists list email emails postfix zimbra roundcube imap4 pop3 smtp1 smtp2 smtps smtp-relay spam antispam
+webmail2 mx3 mx4 mx01 mx02 ldap ldaps ad ads dc dc1 dc2 dc01 dc02 kerberos radius adfs sts federation okta oauth oauth2 openid
+saml iam idp cas passport signin signup register registration password reset mfa otp
+
+# Network and access
+gw gateway gw1 gw2 router firewall fw fw1 proxy proxy1 proxy2 lb lb1 lb2 loadbalancer nat edge edge1 edge2 waf
+vpn1 vpn2 vpn3 openvpn sslvpn anyconnect globalprotect pulse citrix access rdp rds rdweb rdgateway ts terminal ssh sftp bastion
+jump jumpbox jumphost console ipmi ilo idrac kvm switch wifi wireless guest hotspot voip sip pbx phone telephony lync skype
+meet meeting meetings conference webex zoom ntp time syslog snmp dhcp tftp nas san storage storage1 fileserver share smb nfs
+dns3 dns4 ns ns0 ns5 ns6 ns01 ns02 ns-1 ns-2 whois ip ipv4 ipv6
+
+# Environments
+development develop dev1 dev2 dev3 dev01 dev-api devapi api-dev dev-www testing test1 test2 test3 test01 tst tests
+qa1 qa2 qas uat1 uat2 stg stg1 stage1 stage2 staging1 staging2 staging-api api-staging api-test api-uat api-qa
+prd prod1 prod2 production1 live1 pre-prod preproduction acc acceptance sit perf performance load loadtest stress
+dr recovery failover canary alpha nightly rc release hotfix trial training train lab labs research poc pilot experimental
+local localhost temp tmp dummy example sample
+
+# APIs and applications
+api1 api2 api3 api-v1 api-v2 apiv1 apiv2 v1 v2 v3 rest graphql grpc soap ws wss websocket socket sockets rpc
+webhook webhooks callback hooks service services svc microservices backend back-end frontend front bff
+gateway-api apigateway apigw api-gateway developer developers devportal sdk swagger openapi redoc playground explorer
+public private partnerapi mobileapi m-api android ios iphone app1 app2 app3 webapp webapps application applications
+dashboard dashboards panel cpanel whm plesk webmin admin1 admin2 administrator administration adm backoffice back-office
+manage manager management control controlpanel cp cms wp wordpress drupal joomla magento shopify sharepoint
+site sites site1 site2 home homepage landing promo promotions campaign campaigns lp go link links url short click track tracking
+search solr sphinx algolia recommend maps map geo location geoip weather translate chat bot chatbot livechat
+notification notifications push alerts alert sms message messages messaging inbox feed feeds rss
+calendar booking bookings reservation tickets ticket ticketing helpdesk servicedesk service-desk zendesk desk faq kb knowledge
+knowledgebase documentation doc manual guide learn learning lms moodle academy education elearning e-learning courses
+survey surveys feedback forms form poll vote quiz contest rewards loyalty referral affiliate affiliates gift giftcards
+catalog catalogue product products inventory warehouse wms logistics shipping delivery fulfillment tracking1 returns pos
+bank banking wallet card cards credit loan loans insurance claims invest investor investors trading trade fx risk fraud
+billing1 subscription subscriptions subscribe membership member members profile profiles social
+
+# Build, operations and data
+devops ops infra infrastructure sre platform platforms paas k8s kubernetes kube k3s rancher openshift okd cluster cluster1
+node node1 node2 worker worker1 master master1 docker harbor container containers registry1 quay helm argocd argo flux spinnaker
+bamboo teamcity travis drone gitea bitbucket gerrit phabricator code codereview review sonar sonarqube sentry bugzilla bugs
+redmine mantis trac youtrack asana trello project projects pm agile sprint roadmap
+vault consul nomad etcd zookeeper kafka rabbitmq mq activemq queue celery airflow jupyter notebook notebooks hub jupyterhub
+spark hadoop hive hbase cassandra couchdb couchbase influx influxdb clickhouse snowflake redshift bigquery warehouse1 datalake
+data data1 dataset bi tableau powerbi looker metabase superset report reports reporting etl ml ai mlflow model models llm gpu
+log logs logging logstash graylog splunk loki siem nagios zabbix icinga cacti munin datadog newrelic uptime health healthcheck
+ping probe netdata alertmanager pagerduty statuspage tracing jaeger zipkin apm observability
+ansible puppet chef salt terraform cfg config configuration settings env secrets keys key license licensing licence
+s3 bucket buckets blob minio object objects origin origin-www cache cache1 varnish cdn1 cdn2 cdn3 static1 static2 static3
+assets1 assets2 content resources res css js fonts img1 img2 img3 image pics photo photos gallery thumbs avatar avatars
+media1 media2 audio music radio tv podcast webcast streaming vod rtmp hls player play games game gaming
+update updates patch packages package pkg apt yum pypi npm maven
+
+# Companies and people
+corp corporate company office hq group team teams staff employee employees people hrms payroll benefits recruit recruitment
+recruiting talent career legal compliance audit security sec infosec soc cert pki ca crl ocsp trust privacy gdpr abuse
+press pr brand branding design creative studio agency about contact info business b2b b2c enterprise sme retail wholesale
+dealer dealers reseller resellers distributor franchise procurement purchasing tender tenders contracts sign esign signature
+crm1 salesforce hubspot marketo pardot mautic sap oracle peoplesoft workday netsuite dynamics odoo erp1 bpm workflow
+
+# Regions and languages
+us usa eu uk de fr es it nl be ch at se no dk fi pl cz pt br mx-mx ar cl co in cn jp kr au nz sg hk tw th vn id my-my ph ae sa za tr ru ua
+en na emea apac latam asia europe america global world international intl us-east us-west us-east-1 us-west-2 eu-west eu-west-1
+eu-central eu-central-1 ap-south ap-southeast east west north south ny la sf london paris berlin tokyo sydney dubai
+
+# Numbered and generic hosts
+host1 host2 host3 vm vm1 vm2 vps vps1 vps2 dedicated box srv1 srv2 srv3 s1 s2 s4 a b c d e x y z i p w
+app01 app02 web01 web02 web03 db1 db2 db01 db02 sql1 sql2 mssql api01 api02 node3 server3 server4 server01 server02
+ftp1 ftp2 ftps www4 www5 www6 www-dev www-test www-staging www-old wwww w3 ww1 ww2 web4 web5
+one two three main root default base core central direct connect link1 open free pro premium plus lite vip gold
+next nextcloud owncloud drive box1 dropbox seafile webdav dav print printer scan scanner fax camera cam cctv dvr nvr iot
+device devices sensor sensors mqtt scada plc hmi erp2 mes plm cad gis maps1 tiles tile wms1 arcgis geoserver

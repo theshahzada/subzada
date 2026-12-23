@@ -1,0 +1,191 @@
+// Package model defines the data that Subzada collects and exports. The JSON
+// tags are the public output schema, documented in docs/output.md.
+package model
+
+import (
+	"slices"
+	"time"
+)
+
+// SchemaVersion changes whenever a field is renamed or removed.
+const SchemaVersion = 1
+
+// Status is the DNS verdict for a host.
+type Status string
+
+// DNS verdicts.
+const (
+	Unchecked Status = "unchecked" // passive mode: DNS was never asked
+	Live      Status = "live"      // has at least one address
+	NoAddress Status = "noaddress" // exists, but has no A or AAAA record
+	Dangling  Status = "dangling"  // CNAME whose target does not exist
+	Wildcard  Status = "wildcard"  // indistinguishable from a wildcard answer
+	Dead      Status = "dead"      // NXDOMAIN
+	Failed    Status = "failed"    // no usable answer: may or may not exist
+)
+
+// Exists reports whether DNS confirmed that the name exists.
+func (s Status) Exists() bool { return s == Live || s == NoAddress || s == Dangling }
+
+// Record is one DNS resource record.
+type Record struct {
+	Type  string `json:"type"`
+	Value string `json:"value"`
+	TTL   uint32 `json:"ttl,omitempty"`
+}
+
+// Host is everything known about one name.
+type Host struct {
+	Name    string   `json:"host"`
+	Status  Status   `json:"status"`
+	Sources []string `json:"sources"`
+	A       []string `json:"a,omitempty"`
+	AAAA    []string `json:"aaaa,omitempty"`
+	CNAME   []string `json:"cname,omitempty"`
+	Records []Record `json:"records,omitempty"`
+	// WildcardMatch marks a live host whose answer equals its zone's
+	// wildcard answer but which independent evidence says is real.
+	WildcardMatch bool      `json:"wildcard_match,omitempty"`
+	HTTP          []HTTP    `json:"http,omitempty"`
+	Score         int       `json:"score"`
+	Priority      string    `json:"priority,omitempty"`
+	Reasons       []string  `json:"reasons,omitempty"`
+	New           bool      `json:"new,omitempty"`
+	FirstSeen     time.Time `json:"first_seen"`
+}
+
+// Reportable reports whether h belongs in the output. A name without an
+// address is reported only if something else is known about it; otherwise it is
+// merely a node on the way to a longer name.
+func (h *Host) Reportable() bool {
+	switch h.Status {
+	case Live, Dangling, Unchecked:
+		return true
+	case NoAddress:
+		return len(h.CNAME)+len(h.Records) > 0
+	}
+	return false
+}
+
+// HTTP is the result of probing one URL.
+type HTTP struct {
+	URL           string            `json:"url"`
+	FinalURL      string            `json:"final_url,omitempty"`
+	StatusCode    int               `json:"status_code"`
+	Title         string            `json:"title,omitempty"`
+	Server        string            `json:"server,omitempty"`
+	ContentType   string            `json:"content_type,omitempty"`
+	ContentLength int64             `json:"content_length"`
+	BodySHA256    string            `json:"body_sha256,omitempty"`
+	FaviconHash   *int32            `json:"favicon_hash,omitempty"`
+	Tech          []string          `json:"tech,omitempty"`
+	CDN           string            `json:"cdn,omitempty"`
+	IP            string            `json:"ip,omitempty"`
+	Protocol      string            `json:"protocol,omitempty"`
+	Redirects     []Redirect        `json:"redirects,omitempty"`
+	Location      string            `json:"location,omitempty"`
+	ResponseMS    int64             `json:"response_ms"`
+	Headers       map[string]string `json:"headers,omitempty"`
+	TLS           *TLS              `json:"tls,omitempty"`
+	Screenshot    string            `json:"screenshot,omitempty"`
+}
+
+// Redirect is one hop that was followed.
+type Redirect struct {
+	StatusCode int    `json:"status_code"`
+	URL        string `json:"url"`
+}
+
+// TLS describes the certificate and session of an HTTPS endpoint.
+type TLS struct {
+	Version    string    `json:"version"`
+	Cipher     string    `json:"cipher"`
+	SubjectCN  string    `json:"subject_cn,omitempty"`
+	Issuer     string    `json:"issuer,omitempty"`
+	SANs       []string  `json:"sans,omitempty"`
+	NotBefore  time.Time `json:"not_before"`
+	NotAfter   time.Time `json:"not_after"`
+	SHA256     string    `json:"sha256"`
+	Expired    bool      `json:"expired,omitempty"`
+	SelfSigned bool      `json:"self_signed,omitempty"`
+	Mismatch   bool      `json:"mismatch,omitempty"`
+}
+
+// SourceReport is the outcome of one data source in one scan.
+type SourceReport struct {
+	Name     string `json:"name"`
+	Status   string `json:"status"` // ok, failed, partial, skipped
+	Reason   string `json:"reason,omitempty"`
+	Names    int    `json:"names"`    // distinct in-scope names
+	Unique   int    `json:"unique"`   // names no other source found
+	Live     int    `json:"live"`     // names that DNS confirmed
+	Requests int    `json:"requests"` // HTTP requests, retries included
+	Millis   int64  `json:"duration_ms"`
+}
+
+// Stats are the counters of one scan.
+type Stats struct {
+	Candidates  int   `json:"candidates"` // distinct names considered, guesses included
+	Reported    int   `json:"reported"`
+	Live        int   `json:"live"`
+	Dangling    int   `json:"dangling"`
+	Dead        int   `json:"dead"`
+	Wildcard    int   `json:"wildcard_filtered"`
+	Failed      int   `json:"failed"`
+	DNSQueries  int64 `json:"dns_queries"`
+	DNSTimeouts int64 `json:"dns_timeouts"`
+	HTTPLive    int   `json:"http_live"`
+	DurationMS  int64 `json:"duration_ms"`
+}
+
+// Coverage estimates how much of what the data sources know was found.
+type Coverage struct {
+	Observed  int `json:"observed"`       // existing hosts that a data source named
+	Estimated int `json:"estimated"`      // how many there are at least
+	Sources   int `json:"sources"`        // data sources that named one
+	Once      int `json:"by_one_source"`  // hosts named by a single source
+	Twice     int `json:"by_two_sources"` // hosts named by two
+}
+
+// Change is a difference between two scans of the same domain.
+type Change struct {
+	Kind   string `json:"kind"` // new, removed, changed
+	Host   string `json:"host"`
+	Field  string `json:"field,omitempty"`
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
+}
+
+// Result is a complete scan of one root domain.
+type Result struct {
+	Schema        int       `json:"schema"`
+	Tool          string    `json:"tool"`
+	Domain        string    `json:"domain"`
+	Started       time.Time `json:"started"`
+	Modes         []string  `json:"modes"`
+	Partial       bool      `json:"partial,omitempty"` // interrupted before the end
+	WildcardZones []string  `json:"wildcard_zones,omitempty"`
+	Stats         Stats     `json:"stats"`
+	Coverage      *Coverage `json:"coverage,omitempty"`
+	Hosts         []*Host   `json:"hosts"`
+	// Unconfirmed holds hosts of earlier scans that this scan could neither
+	// confirm nor rule out, for example because a source was offline.
+	Unconfirmed []*Host        `json:"unconfirmed,omitempty"`
+	Sources     []SourceReport `json:"sources"`
+	Baseline    *time.Time     `json:"baseline,omitempty"` // scan the changes refer to
+	Changes     []Change       `json:"changes,omitempty"`
+	Warnings    []string       `json:"warnings,omitempty"`
+}
+
+// HasMode reports whether the scan ran with mode m.
+func (r *Result) HasMode(m string) bool {
+	for _, x := range r.Modes {
+		if x == m {
+			return true
+		}
+	}
+	return false
+}
+
+// Known returns every host that is believed to exist after the scan.
+func (r *Result) Known() []*Host { return slices.Concat(r.Hosts, r.Unconfirmed) }

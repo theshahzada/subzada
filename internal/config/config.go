@@ -1,0 +1,279 @@
+// Package config loads settings from defaults, a YAML file, a profile and the
+// environment, in that order. Command-line flags are applied last by the cli
+// package.
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// Options are the settings of a scan. The yaml names are the keys used in the
+// defaults and profiles sections of the configuration file.
+type Options struct {
+	Resolve    bool `yaml:"resolve"`
+	Brute      bool `yaml:"brute"`
+	Permute    bool `yaml:"permute"`
+	ZoneChecks bool `yaml:"zone_checks"`
+	Recursive  bool `yaml:"recursive"`
+	Probe      bool `yaml:"probe"`
+	Records    bool `yaml:"records"`
+
+	Sources        []string      `yaml:"sources"`
+	ExcludeSources []string      `yaml:"exclude_sources"`
+	AllSources     bool          `yaml:"all_sources"`
+	SourceTimeout  time.Duration `yaml:"source_timeout"`
+	SourceRetries  int           `yaml:"source_retries"`
+
+	Resolvers     []string      `yaml:"resolvers"`
+	CheckResolver bool          `yaml:"check_resolvers"`
+	DNSRate       int           `yaml:"dns_rate"`
+	DNSWorkers    int           `yaml:"dns_workers"`
+	DNSTimeout    time.Duration `yaml:"dns_timeout"`
+	DNSRetries    int           `yaml:"dns_retries"`
+	WildcardMode  string        `yaml:"wildcard"` // smart, strict, off
+
+	Wordlist       string `yaml:"wordlist"`
+	Depth          int    `yaml:"depth"`
+	RecursiveZones int    `yaml:"recursive_zones"`
+	Permutations   int    `yaml:"permutations"`
+
+	Ports        []int             `yaml:"ports"`
+	ProbeRate    int               `yaml:"probe_rate"`
+	ProbeWorkers int               `yaml:"probe_workers"`
+	ProbeTimeout time.Duration     `yaml:"probe_timeout"`
+	Redirects    int               `yaml:"redirects"`
+	ProbePrivate bool              `yaml:"probe_private"`
+	Favicon      bool              `yaml:"favicon"`
+	Headers      map[string]string `yaml:"headers"`
+	UserAgent    string            `yaml:"user_agent"`
+	Screenshots  string            `yaml:"screenshots"` // directory; empty means off
+	Browser      string            `yaml:"browser"`
+
+	Proxy       string        `yaml:"proxy"`
+	Domains     int           `yaml:"parallel_domains"`
+	MaxTime     time.Duration `yaml:"max_time"`
+	History     bool          `yaml:"history"`
+	HistoryKeep int           `yaml:"history_keep"`
+}
+
+// Default returns the standard settings: passive sources, DNS validation and
+// no guessing.
+func Default() Options {
+	return Options{
+		Resolve: true, SourceRetries: 2, CheckResolver: true,
+		DNSRate: 300, DNSWorkers: 150, DNSTimeout: 2 * time.Second, DNSRetries: 3, WildcardMode: "smart",
+		Depth: 2, RecursiveZones: 5, Permutations: 5000,
+		Ports: []int{443, 80}, ProbeRate: 40, ProbeWorkers: 30, ProbeTimeout: 10 * time.Second, Redirects: 5, Favicon: true,
+		Domains: 2, History: true, HistoryKeep: 30,
+	}
+}
+
+// builtinProfiles are written as YAML so that they double as examples.
+var builtinProfiles = map[string]string{
+	"passive":  "resolve: false",
+	"standard": "{}",
+	"gentle":   "{dns_rate: 30, dns_workers: 20, probe_rate: 3, probe_workers: 3, parallel_domains: 1}",
+	"deep": "{brute: true, permute: true, zone_checks: true, recursive: true, probe: true, all_sources: true, " +
+		"depth: 3, recursive_zones: 10, permutations: 20000, ports: [443, 80, 8443, 8080]}",
+}
+
+// File is the configuration file.
+type File struct {
+	Defaults yaml.Node            `yaml:"defaults"`
+	Keys     map[string]Strings   `yaml:"keys"`
+	Rates    map[string]string    `yaml:"rates"`
+	Profiles map[string]yaml.Node `yaml:"profiles"`
+	Webhooks Strings              `yaml:"webhooks"`
+}
+
+// WebhookURLs returns the addresses that --notify posts to. The variable
+// SUBZADA_WEBHOOK, which may hold several separated by commas, wins.
+func (f *File) WebhookURLs(getenv func(string) string) []string {
+	if v := getenv("SUBZADA_WEBHOOK"); v != "" {
+		return strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
+	}
+	return f.Webhooks
+}
+
+// Strings accepts one string or a list.
+type Strings []string
+
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (s *Strings) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		*s = nil
+		if n.Tag != "!!null" && n.Value != "" {
+			*s = Strings{n.Value}
+		}
+		return nil
+	}
+	var l []string
+	if err := n.Decode(&l); err != nil {
+		return err
+	}
+	*s = l
+	return nil
+}
+
+// Home returns the directory for the configuration, plugins and history.
+func Home() (string, error) {
+	if h := os.Getenv("SUBZADA_HOME"); h != "" {
+		return h, nil
+	}
+	d, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("no configuration directory: %w (set SUBZADA_HOME)", err)
+	}
+	return filepath.Join(d, "subzada"), nil
+}
+
+// Load reads a configuration file. A missing file is an error only when
+// required is set.
+func Load(path string, required bool) (*File, error) {
+	f := &File{}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) && !required {
+		return f, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	if err := dec.Decode(f); err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return f, nil
+}
+
+// Options applies the file's defaults and then the named profile.
+func (f *File) Options(profile string) (Options, error) {
+	o := Default()
+	if err := overlay(&o, f.Defaults); err != nil {
+		return o, fmt.Errorf("defaults: %w", err)
+	}
+	if profile == "" {
+		return o, nil
+	}
+	if n, ok := f.Profiles[profile]; ok {
+		if err := overlay(&o, n); err != nil {
+			return o, fmt.Errorf("profile %s: %w", profile, err)
+		}
+		return o, nil
+	}
+	src, ok := builtinProfiles[profile]
+	if !ok {
+		return o, fmt.Errorf("unknown profile %q: available are %s", profile, strings.Join(f.ProfileNames(), ", "))
+	}
+	var n yaml.Node
+	if err := yaml.Unmarshal([]byte(src), &n); err != nil {
+		return o, err
+	}
+	return o, overlay(&o, n)
+}
+
+// overlay sets only the fields that n mentions, and rejects unknown ones.
+func overlay(o *Options, n yaml.Node) error {
+	if n.IsZero() {
+		return nil
+	}
+	b, err := yaml.Marshal(&n)
+	if err != nil {
+		return err
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	return dec.Decode(o)
+}
+
+// ProfileNames lists built-in and user profiles.
+func (f *File) ProfileNames() []string {
+	var out []string
+	for n := range builtinProfiles {
+		out = append(out, n)
+	}
+	for n := range f.Profiles {
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// APIKeys merges keys from the file with SUBZADA_KEY_<SOURCE> variables, which
+// win. A variable may hold several keys separated by commas.
+func (f *File) APIKeys(environ []string) map[string][]string {
+	out := map[string][]string{}
+	for name, l := range f.Keys {
+		for _, k := range l {
+			if k = strings.TrimSpace(k); k != "" {
+				out[strings.ToLower(name)] = append(out[strings.ToLower(name)], k)
+			}
+		}
+	}
+	for _, e := range environ {
+		k, v, _ := strings.Cut(e, "=")
+		name, ok := strings.CutPrefix(k, "SUBZADA_KEY_")
+		if !ok || strings.TrimSpace(v) == "" {
+			continue
+		}
+		var l []string
+		for x := range strings.SplitSeq(v, ",") {
+			if x = strings.TrimSpace(x); x != "" {
+				l = append(l, x)
+			}
+		}
+		out[strings.ToLower(name)] = l
+	}
+	return out
+}
+
+// Exposed reports whether other users can read the file at path. Windows
+// protects the profile directory with access lists instead.
+func Exposed(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0
+}
+
+// Validate reports the first setting that makes no sense.
+func (o *Options) Validate() error {
+	switch {
+	case o.DNSWorkers < 1 || o.DNSWorkers > 5000:
+		return errors.New("DNS workers must be between 1 and 5000")
+	case o.ProbeWorkers < 1 || o.ProbeWorkers > 1000:
+		return errors.New("probe workers must be between 1 and 1000")
+	case o.Domains < 1 || o.Domains > 50:
+		return errors.New("parallel domains must be between 1 and 50")
+	case o.DNSRate < 0 || o.ProbeRate < 0:
+		return errors.New("rates cannot be negative (0 means unlimited)")
+	case o.DNSRetries < 0 || o.SourceRetries < 0 || o.Redirects < 0 || o.Permutations < 0 || o.RecursiveZones < 0:
+		return errors.New("retries, redirects, permutations and recursive zones cannot be negative")
+	case o.Depth < 1 || o.Depth > 10:
+		return errors.New("depth must be between 1 and 10")
+	case !slices.Contains([]string{"smart", "strict", "off"}, o.WildcardMode):
+		return fmt.Errorf("wildcard mode must be smart, strict or off, not %q", o.WildcardMode)
+	case !o.Resolve && (o.Brute || o.Permute || o.ZoneChecks || o.Probe || o.Records || o.Screenshots != ""):
+		return errors.New("passive mode sends nothing to the target, so it cannot be combined with active options, record collection or probing")
+	case o.Screenshots != "" && !o.Probe:
+		return errors.New("screenshots need HTTP probing (--probe)")
+	}
+	for _, p := range o.Ports {
+		if p < 1 || p > 65535 {
+			return fmt.Errorf("invalid port %d", p)
+		}
+	}
+	return nil
+}

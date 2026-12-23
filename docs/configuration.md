@@ -1,0 +1,85 @@
+# Configuration
+
+Subzada works without a configuration file. `subzada config init` writes a
+commented one, `subzada config path` shows where it is, and `subzada config
+show` prints which file, profiles and keys were found, without the keys themselves.
+
+| System | Directory |
+|---|---|
+| Linux | `~/.config/subzada` |
+| macOS | `~/Library/Application Support/subzada` |
+| Windows | `%AppData%\subzada` |
+
+`SUBZADA_HOME` selects another one. It holds `config.yaml`, `plugins/`,
+`history/` and `health.json`.
+
+Settings apply in this order, later ones win: built-in defaults, `defaults:` in
+the file, the profile, command-line flags. A misspelled setting is an error.
+
+See [examples/config.yaml](../examples/config.yaml) for a complete file.
+
+## Settings
+
+These names are valid under `defaults:` and in profiles.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `resolve` | `true` | check names with DNS; `false` is passive mode |
+| `brute`, `permute`, `zone_checks`, `recursive`, `probe`, `records` | `false` | the stages of the same name |
+| `sources`, `exclude_sources` | all | lists of source names |
+| `all_sources` | `false` | also use reserve and paused sources |
+| `source_timeout` | per source | time limit for one source |
+| `source_retries` | `2` | further attempts after a temporary failure |
+| `resolvers` | 8 public ones | list of addresses |
+| `check_resolvers` | `true` | test the resolvers first |
+| `dns_rate`, `dns_workers` | `300`, `150` | queries per second and in flight |
+| `dns_timeout`, `dns_retries` | `2s`, `3` | limit for one attempt, further attempts |
+| `wildcard` | `smart` | `smart`, `strict` or `off` |
+| `wordlist` | built in | file with one label per line |
+| `depth`, `recursive_zones` | `2`, `5` | rounds, and sub-zones in each |
+| `permutations` | `5000` | limit for generated names |
+| `ports` | `[443, 80]` | ports to probe |
+| `probe_rate`, `probe_workers` | `40`, `30` | requests per second, hosts at once |
+| `probe_timeout`, `redirects` | `10s`, `5` | limits for one request |
+| `probe_private` | `false` | also probe private addresses |
+| `favicon` | `true` | fetch the icon and hash it |
+| `headers`, `user_agent` | none | sent when probing; the User-Agent also to sources |
+| `screenshots`, `browser` | off, found | directory, and the browser to use |
+| `proxy` | none | for sources and probing; DNS does not use it |
+| `parallel_domains`, `max_time` | `2`, none | domains at once, limit for each |
+| `history`, `history_keep` | `true`, `30` | store scans, and how many per domain |
+
+## Profiles
+
+| Profile | Changes |
+|---|---|
+| `standard` | none |
+| `passive` | `resolve: false` |
+| `gentle` | 30 DNS queries/s, 3 HTTP requests/s, one domain at a time |
+| `deep` | every stage and source, depth 3, 20,000 permutations, ports 443, 80, 8443, 8080 |
+
+Your own profiles go under `profiles:` and may replace a built-in one.
+
+## API keys
+
+Use `subzada setup`, edit `keys:` in the file, or set
+`SUBZADA_KEY_<SOURCE>`, such as `SUBZADA_KEY_SHODAN`. The variable wins and may
+hold several keys separated by commas. With several keys, Subzada moves on when
+one is rejected or out of quota.
+
+Keys never appear in results, reports or error messages. The file is created so
+that only you can read it, and Subzada warns when others can.
+
+## Webhooks
+
+`--notify` sends the changes of a scan to the addresses under `webhooks:` or in
+`SUBZADA_WEBHOOK`. Discord and Slack get a short message with up to 25 changes.
+Any other address gets JSON with `domain`, `text`, `scan`, `baseline` and
+`changes`. Nothing is sent when nothing changed. The address of a webhook works
+like a password, so it cannot be given on the command line, where other users of
+the computer could see it.
+
+## Request limits
+
+`rates:` changes the limit of a single source, for example `hackertarget: 2/m`.
+Only lower the limits unless your plan allows more.

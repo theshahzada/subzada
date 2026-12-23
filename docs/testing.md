@@ -1,0 +1,42 @@
+# What was tested, and how
+
+`go test ./...` needs no network. It uses a DNS server and web servers on the
+local machine. Every source is run against prepared responses, including errors
+that a service hides in a successful answer.
+
+## Checked on 2026-12-24
+
+| Check | Result |
+|---|---|
+| Test suite on Windows 11 and Linux (WSL 2) | passed |
+| Build for macOS and FreeBSD | compiles, not run |
+| Scans of test domains (`vulnweb.com`, `zonetransfer.me`) | worked, including a zone transfer |
+| Probing compared with `curl` on six hosts | same services and status codes |
+| Screenshots with Chrome on Windows | worked |
+| HTML report in a browser, light and dark | worked |
+| Completion in bash and PowerShell | worked |
+| Completion in zsh and fish | not tried |
+| Hidden key input in a Linux terminal | worked, the key is not shown |
+| Sources without a key | 10 of 11 returned names; crt.sh was failing |
+| Sources with a key | simulated only, except those that also work without one |
+| Webhooks | tested with a local server, not with Discord or Slack |
+| Race detector, CI and release workflows | set up for GitHub, not yet run |
+
+## Speed
+
+Measured with `go test -bench` on one 16-thread Windows computer, against a DNS
+server on the same machine. These numbers show the cost of the program, not the
+speed of a real scan, which the resolvers and the default of 300 queries per
+second determine.
+
+| Measurement | Result |
+|---|---|
+| Lookup with shared sockets | 14.6 µs |
+| Lookup with one socket per query, same library | 117 µs |
+| Brute force with 200,000 words, whole pipeline | 56,000 names/s, 29 MB of heap at the peak |
+
+See [comparison.md](comparison.md) for a comparison with other tools.
+
+```
+go test -run xxx -bench . ./internal/resolve ./internal/engine
+```

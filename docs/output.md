@@ -1,0 +1,55 @@
+# Output formats
+
+The extension of `-o` selects the format, or use `-f`. `--all-formats` writes
+every file format next to each other.
+
+| Format | Content |
+|---|---|
+| `txt` | one host per line |
+| `urls` | one web service per line, needs `--probe` |
+| `json` | everything, one document |
+| `jsonl` | one host per line, for `jq` and databases |
+| `csv` | one host per row, with the most telling web service |
+| `md` | tables for a ticket or wiki |
+| `html` | a single file with search, filters and sorting, no network access |
+
+## JSON
+
+```
+{"schema": 1, "scans": [ {scan}, ... ]}
+```
+
+`schema` changes only when a field is renamed or removed. A scan has:
+
+| Field | Meaning |
+|---|---|
+| `domain`, `started`, `tool`, `modes` | what ran, and when |
+| `partial` | `true` when the scan was interrupted |
+| `stats` | counters |
+| `coverage` | hosts named by sources (`observed`), how many there are at least (`estimated`), and the counts behind it |
+| `hosts` | the hosts |
+| `unconfirmed` | hosts of earlier scans that could be neither confirmed nor ruled out |
+| `sources` | for each source: `status`, `reason`, `names`, `unique`, `live`, `requests`, `duration_ms` |
+| `baseline`, `changes` | the scan compared with, and the differences |
+| `wildcard_zones`, `warnings` | zones that answer for every name, and problems |
+
+A host has `host`, `status`, `sources`, `a`, `aaaa`, `cname`, `records`,
+`wildcard_match`, `http`, `score`, `priority`, `reasons`, `new` and `first_seen`.
+
+| `status` | Meaning |
+|---|---|
+| `live` | has an address |
+| `dangling` | an alias whose target does not exist; may allow a takeover |
+| `noaddress` | exists without an address |
+| `unchecked` | passive mode, DNS was not asked |
+
+Each entry of `http` has `url`, `final_url`, `status_code`, `title`, `server`,
+`content_type`, `content_length`, `body_sha256`, `favicon_hash`, `tech`, `cdn`,
+`ip`, `protocol`, `redirects`, `location`, `response_ms`, `headers`, `tls` and
+`screenshot`. Empty fields are left out.
+
+## Priorities
+
+Points come from the name, the technology, the response and the DNS status.
+50 or more is `high`, 25 or more is `medium`. `reasons` lists what counted. This
+is an order for looking at hosts, not a finding about their security.

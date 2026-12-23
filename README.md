@@ -1,0 +1,156 @@
+<p align="center">
+  <img src="docs/images/subzada.svg" alt="Subzada: every domain has its heirs" width="800">
+</p>
+
+# Subzada
+
+**Every domain has its heirs.** Subzada finds the subdomains of a domain, proves
+which ones are real, and shows what runs on them. It is one program with no
+runtime dependencies for Linux, macOS and Windows.
+
+```
+subzada -d example.com
+```
+
+[Get started](docs/getting-started.md) ·
+[Documentation](docs/README.md) ·
+[Sources and keys](docs/sources.md) ·
+[Comparison](docs/comparison.md) ·
+[The story](docs/story.md)
+
+## The story
+
+*Shahzada* is Persian for prince: born of the shah. **Subzada** is born of the
+domain.
+
+Every root domain is a throne, and its subdomains are the heirs. `www` is known
+to everyone. `api` and `mail` have their duties. But somewhere there is also a
+`staging-old` that nobody has visited in years, with its door still open. The
+family tree on the wall shows five names, while the kingdom has fifty.
+
+Subzada is the genealogist. It reads the public records, questions up to 38 witnesses,
+turns away the impostors, and puts a family tree on the table with evidence
+for every name, and an honest estimate of how many are still missing.
+
+[Read the whole tale](docs/story.md), and what each part of it means in the tool.
+
+## How it works
+
+It asks public data sources, checks every name with DNS, filters wildcard
+answers, compares the result with your last scan and says what is new. With
+more options it also guesses names, looks into the name servers and probes web
+services.
+
+> Scan only domains that you own or are authorized to test.
+
+## What it does
+
+- **38 passive sources.** 11 work without an API key. If one fails, slower
+  reserve sources of the same kind take its place, and a source that keeps
+  failing is paused for a while.
+- **DNS checks** over several tested resolvers, with retries on another
+  resolver, a speed that adapts to each one, and a second opinion for guesses.
+- **Wildcard filtering per zone**, not only at the top. A name that looks like a
+  wildcard answer is kept only when independent evidence says it is real.
+- **Active discovery** when you ask for it: brute force, permutations, zone
+  transfer, NSEC walking, SRV records and recursion into busy sub-zones.
+- **HTTP probing:** status, title, server, technology, redirects, certificate,
+  icon hash, CDN and optional screenshots.
+- **History:** every scan is compared with the last one. A host that a source
+  simply missed this time is not reported as removed and later as new.
+- **An estimate of what is missing.** From how much the sources overlap,
+  Subzada estimates how many public hosts there are at least, so you can tell a
+  thorough scan from a thin one.
+- **Evidence for every host.** `subzada explain www.example.com` shows who named
+  it, what DNS said, how it changed and why it has its priority.
+- **Priorities with reasons**, for example "alias to a missing host" or
+  "administration name", so you know where to look first.
+- **Reports** as text, JSON, JSON Lines, CSV, Markdown, or one HTML file with
+  search, filters and sorting that works offline.
+- **Your own sources** as a small YAML file, no code needed.
+
+## Install
+
+With Go 1.26 or newer:
+
+```
+go install github.com/theshahzada/subzada/cmd/subzada@latest
+```
+
+Or from a copy of this repository: `go build -o subzada ./cmd/subzada` (on
+Windows `-o subzada.exe`). Released versions come as archives for each system on
+the [releases page](https://github.com/theshahzada/subzada/releases), with a
+`SHA256SUMS` file to check them against.
+
+Screenshots need Chrome, Chromium or Edge. Nothing else has to be installed.
+
+## First steps
+
+```
+subzada -d example.com                        # passive sources, checked with DNS
+subzada -d example.com --passive              # sends nothing to the target at all
+subzada -d example.com --active --probe       # guess names, then probe web services
+subzada -d example.com --all -o report.html   # everything, with a report
+subzada -l domains.txt -o results.json        # many domains
+subzada -d example.com --watch 12h --notify   # keep looking, report changes
+```
+
+More sources need an API key, and many offer a free one. This asks for the keys
+one by one, hides what you type and can try each one:
+
+```
+subzada setup
+subzada sources test
+```
+
+Results go to standard output, one host per line, and progress goes to standard
+error, so pipes work: `subzada -d example.com --silent | sort`.
+
+## What each mode contacts
+
+| Mode | Third-party sources | Public resolvers | The target |
+|---|---|---|---|
+| `--passive` | yes | no | nothing |
+| default | yes | yes | its name servers, through the resolvers |
+| `--active` | yes | many guesses | its name servers, also directly |
+| `--probe` | yes | yes | its web servers |
+
+Defaults are moderate: 300 DNS queries and 40 HTTP requests per second.
+`--profile gentle` uses 30 and 3.
+
+## See the evidence
+
+```
+$ subzada explain demo.testfire.net
+demo.testfire.net
+  In scans     1 of 1 stored, last in 20261223T224013Z
+  First seen   2026-12-24 02:40
+  DNS          live  65.61.137.117
+  Named by     anubis, rapiddns, subdomaincenter, thc, urlscan
+  Also found   mentioned by a web server or certificate
+  Web          https://demo.testfire.net/  200  Altoro Mutual
+  Web          http://demo.testfire.net/  200  Altoro Mutual
+  Priority     medium (45 points)
+               + non-production name
+               + runs Apache Tomcat
+               + expired certificate
+```
+
+This is real output for a public practice site.
+
+## Documentation
+
+New here? Read [Getting started](docs/getting-started.md). Everything else,
+from all options to writing your own source, is in the
+[documentation index](docs/README.md).
+
+## Author
+
+Created by **Shahriar Khan** ([@theshahzada](https://github.com/theshahzada)).
+
+## Contributing and license
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+Subzada is released under the [MIT License](LICENSE). The code was written for
+this project. The tools discussed in the research document were studied for
+ideas, and no code was copied from them.

@@ -1,0 +1,4 @@
+# Reads names from the output of a local program. There is no shell.
+name: my-inventory
+command: [inventory, list, --domain, "{{domain}}"]
+timeout: 1m

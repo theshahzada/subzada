@@ -1,0 +1,67 @@
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --line: #e7e7e7; --edge: #c2c2c2;
+  --accent: #257de0; --track: #cce3fd; --critical: #dc3c3d; --warning: #fbb315; --good: #0aac23; --quiet: #c2c2c2;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #303030; --edge: #474747;
+    --accent: #338ced; --track: #0e3d7e; --quiet: #666666;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1280px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
+h2 { font-size: 17px; margin: 32px 0 12px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.sub { color: var(--ink-2); margin: 4px 0 20px; }
+.note { border-left: 3px solid var(--warning); padding: 6px 12px; background: var(--surface); margin: 0 0 8px; overflow-wrap: anywhere; }
+.scan + .scan { margin-top: 56px; border-top: 1px solid var(--edge); padding-top: 32px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
+.tile .label { color: var(--ink-2); }
+.tile .value { font-size: 28px; font-weight: 600; line-height: 1.2; }
+.tile .more { color: var(--ink-2); font-size: 12px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.filters input[type=search] { flex: 1 1 240px; min-width: 0; }
+input, select, button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 10px; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.count { color: var(--ink-2); margin-left: auto; }
+.wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child > td { border-bottom: 0; }
+th { color: var(--ink-2); font-weight: 600; white-space: nowrap; }
+th button { all: unset; cursor: pointer; }
+th button:focus-visible { outline: 2px solid var(--accent); }
+th[aria-sort=ascending] button::after { content: " \2191"; }
+th[aria-sort=descending] button::after { content: " \2193"; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.host { min-width: 220px; overflow-wrap: anywhere; }
+.host button { all: unset; cursor: pointer; font-weight: 600; }
+.host button:focus-visible { outline: 2px solid var(--accent); }
+.host button::before { content: "\25B8"; display: inline-block; width: 1.1em; color: var(--ink-2); }
+.host button[aria-expanded=true]::before { content: "\25BE"; }
+.why { color: var(--ink-2); font-size: 12px; padding-left: 1.4em; }
+.pri { white-space: nowrap; }
+.pri i, .kind i { display: inline-block; width: 10px; height: 10px; border-radius: 5px; background: var(--quiet); margin-right: 6px; }
+.pri.high i, .kind.removed i { background: var(--critical); }
+.pri.medium i, .kind.changed i { background: var(--warning); }
+.kind.new i { background: var(--good); }
+.badge { border: 1px solid var(--edge); border-radius: 4px; padding: 0 5px; font-size: 12px; margin-left: 6px; font-weight: 400; }
+.tech { color: var(--ink-2); font-size: 12px; }
+.detail > td { background: var(--page); }
+dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0 0 12px; overflow-wrap: anywhere; }
+dt { color: var(--ink-2); }
+dd { margin: 0; }
+.service { border-top: 1px solid var(--line); padding-top: 12px; }
+.shot { display: block; max-width: 420px; width: 100%; border: 1px solid var(--edge); border-radius: 4px; margin-bottom: 12px; }
+.bar { width: 180px; min-width: 100px; }
+.bar span { display: block; height: 12px; margin-top: 5px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--accent); }
+footer { color: var(--ink-2); margin-top: 40px; font-size: 12px; }
+[hidden] { display: none !important; }
+@media print { .filters { display: none; } .wrap { overflow: visible; } }

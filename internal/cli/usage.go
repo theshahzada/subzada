@@ -1,0 +1,106 @@
+package cli
+
+const usage = `Subzada: every domain has its heirs.
+
+Finds the subdomains of a domain, checks them and describes what runs there.
+
+USAGE
+  subzada -d example.com [options]        or simply: subzada example.com
+  subzada -l domains.txt [options]        or: cat domains.txt | subzada [options]
+  subzada setup | sources | history | diff | explain | export | config | completion | version
+
+EXAMPLES
+  subzada -d example.com                      passive sources, checked with DNS
+  subzada -d example.com --passive            passive sources only, nothing sent to the target
+  subzada -d example.com --active             adds brute force, permutation and zone checks
+  subzada -d example.com --probe              adds HTTP probing
+  subzada -d example.com --all -o report.html everything, with a report for the browser
+  subzada -d example.com --new-only           only what the last scan did not have
+  subzada -d example.com --watch 12h --notify keep looking, and send what changes to a webhook
+
+TARGETS
+  -d, --domain <name,...>     domain to scan; may be repeated
+  -l, --list <file>           file with one domain per line
+      --exclude <rule,...>    out of scope: a host, or *.name for all below name
+      --exclude-file <file>   file with one such rule per line
+
+MODES
+      --passive               do not contact the target or its name servers at all
+      --active                --brute --permute --zone-checks
+      --recursive             also search the sub-zones that were found
+      --probe                 probe hosts over HTTP and HTTPS
+      --all                   --active --recursive --probe --all-sources
+      --brute                 try the labels of a wordlist
+      --permute               try variations of the names that were found
+      --zone-checks           try zone transfer, NSEC walking and SRV records
+      --records               collect NS, MX, TXT, SOA and CAA records of every host
+      --screenshots <dir>     save screenshots (needs Chrome, Chromium or Edge)
+      --profile <name>        passive, standard, gentle, deep or your own
+
+SOURCES
+  -s, --sources <name,...>          use only these sources
+      --exclude-sources <name,...>  leave these out
+      --all-sources                 also use reserve and paused sources
+      --source-timeout <time>       time limit for each source, such as 30s
+
+DNS
+  -r, --resolvers <ip,...>    resolvers to use (default: 8 public ones)
+      --resolver-file <file>  file with one resolver per line
+      --no-resolver-check     do not test the resolvers first
+      --dns-rate <n>          queries per second, 0 for no limit (default 300)
+      --dns-workers <n>       queries in flight (default 150)
+      --dns-timeout <time>    time limit for one attempt (default 2s)
+      --dns-retries <n>       further attempts on other resolvers (default 3)
+      --wildcard <mode>       smart, strict or off (default smart)
+
+GUESSING
+  -w, --wordlist <file>       labels for brute force (default: about 1100 built in)
+      --depth <n>             rounds of recursion (default 2)
+      --recursive-zones <n>   sub-zones searched in each round (default 5)
+      --permutations <n>      limit for generated names (default 5000)
+
+HTTP PROBING
+      --ports <n,...>         ports to probe (default 443,80)
+      --probe-rate <n>        requests per second, 0 for no limit (default 40)
+      --probe-workers <n>     hosts probed at once (default 30)
+      --probe-timeout <time>  time limit for one request (default 10s)
+      --probe-private         also probe private addresses such as 10.0.0.1
+      --no-favicon            do not fetch icons
+  -H, --header <"Name: value">  extra header; may be repeated
+      --user-agent <text>     User-Agent for sources and probing
+      --proxy <url>           proxy for sources and probing
+
+OUTPUT
+  -o, --output <file>         write a file; the extension selects the format
+  -f, --format <name>         txt, json, jsonl, csv, md, html or urls
+      --json                  same as --format json
+      --all-formats           write <base>.txt, .json, .jsonl, .csv, .md and .html
+      --new-only              only hosts that the last scan did not have
+      --watch <time>          scan again after this time and print what is new
+      --notify                send changes to the webhook in the configuration
+      --silent                print results only
+  -v, --verbose               show every host as it is found
+      --no-color              no colours
+
+GENERAL
+      --config <file>         configuration file
+      --parallel-domains <n>  domains scanned at once (default 2)
+      --max-time <time>       time limit for each domain, such as 10m
+      --no-history            neither read nor store earlier scans
+
+OTHER COMMANDS
+  subzada setup                         add API keys step by step
+  subzada sources                       list the sources and their state
+  subzada sources test [-d <domain>] [-s <name,...>]
+                                        ask each source once and show what works
+  subzada history [-d <domain>]         list stored scans
+  subzada diff -d <domain> [--from <id>] [--to <id>] [--json]
+  subzada explain <host>                show why a host is in the results
+  subzada export -d <domain> [--scan <id>] [-f <format>] [-o <file>]
+                                        write a stored scan without scanning again
+  subzada config init | path | show
+  subzada completion bash | zsh | fish | powershell
+
+Scan only domains that you own or are authorized to test.
+Documentation: https://github.com/theshahzada/subzada
+`

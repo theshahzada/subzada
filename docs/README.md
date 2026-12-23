@@ -1,0 +1,28 @@
+# Documentation
+
+*Every domain has its heirs.*
+
+**Start here**
+
+- [Getting started](getting-started.md): first scan, reading the results, common problems
+- [The story behind Subzada](story.md): the name, and the ideas behind the tool
+
+**Using it**
+
+- [Command line](usage.md): every option, tab completion, wildcards, coverage
+- [Configuration](configuration.md): settings, profiles, API keys, webhooks
+- [Sources and API keys](sources.md): all 38 sources, what they need, which were tried for real
+- [Output formats](output.md): every file format and the JSON fields
+
+**Extending it**
+
+- [Source plugins](plugins.md): your own source in a YAML file
+- [Architecture](architecture.md): how the parts work together, and why
+- [Contributing](../CONTRIBUTING.md)
+
+**Background**
+
+- [Research](research.md): what the source code of five other tools teaches
+- [Comparison](comparison.md): measured against them, losses included
+- [Testing](testing.md): what was checked, and what was not
+- [Security and responsible use](../SECURITY.md)

@@ -1,0 +1,395 @@
+package source
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/theshahzada/subzada/internal/model"
+	"github.com/theshahzada/subzada/internal/rate"
+)
+
+// thinYield is the number of names below which automatic mode widens the
+// search to the reserve sources.
+const thinYield = 25
+
+// widenAfter is how long the primary sources have to pass thinYield before the
+// reserve sources join them. Waiting for the slowest one first would add its
+// time to theirs.
+const widenAfter = 8 * time.Second
+
+var errSlow = errors.New("too slow: no names yet while others had answered")
+
+// RunnerConfig configures a Runner.
+type RunnerConfig struct {
+	Sources []Source
+	Keys    map[string][]string
+	Only    []string // run exactly these sources
+	Exclude []string
+	All     bool              // run reserve and paused sources too
+	Rates   map[string]string // per-source limits such as "10/m"
+	Timeout time.Duration     // overrides every source's own budget when set
+	// Patience ends a source that has not delivered a single name after this
+	// time although others have. 0 means to wait for the source's own limit.
+	Patience time.Duration
+	widen    time.Duration // for tests; 0 means widenAfter
+	Retries  int
+	Backoff  time.Duration // first retry delay; 0 means one second
+	Agent    string
+	Client   *http.Client
+	Health   *Health // nil disables health tracking
+}
+
+// Runner runs sources. It is safe for concurrent use, and all scans of one
+// process share its rate limits.
+type Runner struct {
+	cfg      RunnerConfig
+	limiters map[string]*rate.Limiter
+}
+
+// Observer receives source events. Calls may come from several goroutines.
+type Observer interface {
+	SourceStarted(name string)
+	SourceDone(r model.SourceReport)
+}
+
+// NewRunner validates cfg.
+func NewRunner(cfg RunnerConfig) (*Runner, error) {
+	if cfg.Client == nil {
+		cfg.Client = NewHTTPClient(nil)
+	}
+	if cfg.Backoff == 0 {
+		cfg.Backoff = time.Second
+	}
+	known := map[string]bool{}
+	r := &Runner{cfg: cfg, limiters: map[string]*rate.Limiter{}}
+	for _, s := range cfg.Sources {
+		in := s.Info()
+		if known[in.Name] {
+			return nil, fmt.Errorf("duplicate source name %q", in.Name)
+		}
+		known[in.Name] = true
+		n, per := in.Rate, in.Per
+		if v, ok := cfg.Rates[in.Name]; ok {
+			var err error
+			if n, per, err = rate.Parse(v); err != nil {
+				return nil, fmt.Errorf("source %s: %w", in.Name, err)
+			}
+		}
+		r.limiters[in.Name] = rate.New(n, per, 1)
+	}
+	for _, list := range [][]string{cfg.Only, cfg.Exclude} {
+		for _, n := range list {
+			if !known[n] {
+				return nil, fmt.Errorf("unknown source %q (run \"subzada sources\" for the list)", n)
+			}
+		}
+	}
+	for n := range cfg.Rates {
+		if !known[n] {
+			return nil, fmt.Errorf("rate limit for unknown source %q", n)
+		}
+	}
+	return r, nil
+}
+
+// NewHTTPClient returns the client used for sources. It verifies
+// certificates, because requests may carry API keys, and does not follow a
+// redirect to another host for the same reason.
+func NewHTTPClient(proxy *url.URL) *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConnsPerHost = 4
+	if proxy != nil {
+		t.Proxy = http.ProxyURL(proxy)
+	}
+	return &http.Client{
+		Transport: t,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return errors.New("too many redirects")
+			}
+			if !sameSite(req.URL.Hostname(), via[0].URL.Hostname()) {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		},
+	}
+}
+
+func sameSite(a, b string) bool {
+	trim := func(s string) string { return strings.TrimPrefix(strings.ToLower(s), "www.") }
+	return trim(a) == trim(b)
+}
+
+// Sources returns all sources, in use or not.
+func (r *Runner) Sources() []Source { return r.cfg.Sources }
+
+// Run queries the selected sources for domain and returns one report per
+// source. emit is called concurrently. With subzone set, only sources that
+// return extra names for a sub-zone take part.
+func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func(source, name string) bool, obs Observer) []model.SourceReport {
+	var (
+		mu      sync.Mutex
+		wg      sync.WaitGroup
+		reports []model.SourceReport
+		found   int
+	)
+	plan := r.plan(subzone)
+	report := func(rep model.SourceReport) {
+		mu.Lock()
+		reports = append(reports, rep)
+		mu.Unlock()
+		if obs != nil {
+			obs.SourceDone(rep)
+		}
+	}
+	for _, rep := range plan.skipped {
+		report(rep)
+	}
+
+	reserve := plan.reserve
+	// take removes and returns the reserve sources that pick accepts. The
+	// caller holds mu.
+	take := func(pick func(Info) bool) []Source {
+		var out, keep []Source
+		for _, s := range reserve {
+			if pick(s.Info()) {
+				out = append(out, s)
+			} else {
+				keep = append(keep, s)
+			}
+		}
+		reserve = keep
+		return out
+	}
+	answered := 0
+	// count passes names on and keeps the total up to date while sources run.
+	count := func(source, name string) bool {
+		ok := emit(source, name)
+		if ok {
+			mu.Lock()
+			found++
+			mu.Unlock()
+		}
+		return ok
+	}
+	others := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		// Two sources that answered without knowing a name are an answer too.
+		return found > 0 || answered >= 2
+	}
+	running := 0
+	idle := make(chan struct{}, 1) // signals that no source is running
+	var start func(Source)
+	start = func(s Source) {
+		mu.Lock()
+		running++
+		mu.Unlock()
+		wg.Go(func() {
+			defer func() {
+				mu.Lock()
+				defer mu.Unlock()
+				if running--; running == 0 {
+					select {
+					case idle <- struct{}{}:
+					default:
+					}
+				}
+			}()
+			rep, slow := r.runOne(ctx, s, domain, count, others, obs)
+			report(rep)
+			mu.Lock()
+			if rep.Status == "ok" {
+				answered++
+			}
+			var next []Source
+			if rep.Status == "failed" && !slow && ctx.Err() == nil {
+				next = take(func(i Info) bool { return i.Category == s.Info().Category })
+			}
+			mu.Unlock()
+			for _, f := range next {
+				start(f)
+			}
+		})
+	}
+	for _, s := range plan.primary {
+		start(s)
+	}
+	widen := r.cfg.widen
+	if widen == 0 {
+		widen = widenAfter
+	}
+	if len(plan.primary) > 0 {
+		select {
+		case <-idle:
+		case <-time.After(widen):
+			mu.Lock()
+			var next []Source
+			if found < thinYield && running > 0 && ctx.Err() == nil {
+				next = take(func(Info) bool { return true })
+			}
+			mu.Unlock()
+			for _, s := range next {
+				start(s)
+			}
+		}
+	}
+	wg.Wait()
+	if len(reserve) > 0 && ctx.Err() == nil {
+		if found < thinYield {
+			for _, s := range take(func(Info) bool { return true }) {
+				start(s)
+			}
+			wg.Wait()
+		}
+		for _, s := range reserve {
+			report(model.SourceReport{Name: s.Info().Name, Status: "skipped", Reason: "reserve source, not needed"})
+		}
+	}
+	return reports
+}
+
+type plan struct {
+	primary, reserve []Source
+	skipped          []model.SourceReport
+}
+
+func (r *Runner) plan(subzone bool) plan {
+	var p plan
+	only, exclude := set(r.cfg.Only), set(r.cfg.Exclude)
+	primaries := map[Category]int{}
+	for _, s := range r.cfg.Sources {
+		in := s.Info()
+		explicit := only[in.Name]
+		if len(only) > 0 && !explicit || exclude[in.Name] || subzone && !in.Subzones {
+			continue
+		}
+		skip := func(why string) {
+			p.skipped = append(p.skipped, model.SourceReport{Name: in.Name, Status: "skipped", Reason: why})
+		}
+		if in.Key == RequiredKey && len(r.cfg.Keys[in.Name]) == 0 {
+			skip("no API key")
+			continue
+		}
+		if !explicit && !r.cfg.All {
+			if until, paused := r.cfg.Health.PausedUntil(in.Name); paused {
+				skip("paused after repeated failures until " + until.Local().Format("Jan 2 15:04"))
+				continue
+			}
+			if in.Reserve {
+				p.reserve = append(p.reserve, s)
+				continue
+			}
+		}
+		primaries[in.Category]++
+		p.primary = append(p.primary, s)
+	}
+	// Promote reserves whose category has no primary at all.
+	var keep []Source
+	for _, s := range p.reserve {
+		if primaries[s.Info().Category] == 0 {
+			p.primary = append(p.primary, s)
+		} else {
+			keep = append(keep, s)
+		}
+	}
+	p.reserve = keep
+	return p
+}
+
+func set(l []string) map[string]bool {
+	m := make(map[string]bool, len(l))
+	for _, x := range l {
+		m[x] = true
+	}
+	return m
+}
+
+func (r *Runner) runOne(parent context.Context, s Source, domain string, emit func(source, name string) bool, others func() bool, obs Observer) (rep model.SourceReport, slow bool) {
+	found := 0
+	in := s.Info()
+	if obs != nil {
+		obs.SourceStarted(in.Name)
+	}
+	timeout := in.Timeout
+	if r.cfg.Timeout > 0 {
+		timeout = r.cfg.Timeout
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	defer cancel()
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+
+	var mu sync.Mutex
+	if r.cfg.Patience > 0 {
+		wait := r.cfg.Patience
+		if r.cfg.Health.Failing(in.Name) {
+			wait /= 3 // it gets a chance to recover, but not much time
+		}
+		t := time.AfterFunc(wait, func() {
+			mu.Lock()
+			silent := found == 0
+			mu.Unlock()
+			if silent && others() {
+				stop(errSlow)
+			}
+		})
+		defer t.Stop()
+	}
+	seen := map[string]struct{}{}
+	q := &Query{
+		Domain: domain, keys: r.cfg.Keys[in.Name], client: r.cfg.Client, limiter: r.limiters[in.Name],
+		retries: r.cfg.Retries, backoff: r.cfg.Backoff, agent: r.cfg.Agent,
+		emit: func(name string) {
+			mu.Lock()
+			_, dup := seen[name]
+			seen[name] = struct{}{}
+			mu.Unlock()
+			if !dup && emit(in.Name, name) {
+				mu.Lock()
+				found++
+				mu.Unlock()
+			}
+		},
+	}
+	begin := time.Now()
+	err := safeFetch(ctx, s, q)
+	if err != nil {
+		err = q.redact(err)
+	}
+	if ctx.Err() != nil && parent.Err() == nil && err != nil {
+		if err = context.DeadlineExceeded; errors.Is(context.Cause(ctx), errSlow) {
+			err, slow = errSlow, true
+		}
+	}
+	rep = model.SourceReport{
+		Name: in.Name, Status: "ok", Names: found,
+		Requests: int(q.requests.Load()), Millis: time.Since(begin).Milliseconds(),
+	}
+	if err != nil {
+		rep.Reason, rep.Status = Reason(err), "failed"
+		if found > 0 {
+			rep.Status = "partial"
+		}
+	}
+	if parent.Err() == nil {
+		r.cfg.Health.Record(in.Name, rep.Status != "failed", time.Since(begin))
+	}
+	return rep, slow
+}
+
+// safeFetch keeps a bug in one source from ending the scan.
+func safeFetch(ctx context.Context, s Source, q *Query) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("internal error: %v", p)
+		}
+	}()
+	return s.Fetch(ctx, q)
+}

@@ -1,0 +1,12 @@
+# Asks an API that answers {"results": [{"host": "a.example.com"}, ...]}.
+name: my-api
+website: https://api.example.net
+category: pdns
+key: required            # stored like any other key: keys: {my-api: ...}
+rate: 1/s
+timeout: 30s
+url: https://api.example.net/v1/subdomains?domain={{domain}}
+headers:
+  Authorization: Bearer {{key}}
+extract: json
+path: results.*.host

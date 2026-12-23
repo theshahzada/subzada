@@ -1,0 +1,23 @@
+# A complete Subzada configuration. Every part is optional.
+defaults:
+  dns_rate: 200
+  resolvers: [1.1.1.1, 8.8.8.8, 94.140.14.140]
+  exclude_sources: [commoncrawl]
+
+keys:
+  shodan: ""                      # one key
+  virustotal: []                  # or a list; the next one is used when one runs out
+  censys: ""                      # TOKEN or TOKEN:ORGANIZATION_ID
+
+rates:
+  hackertarget: 2/m
+
+webhooks: []                      # for --notify
+
+profiles:
+  bounty:
+    brute: true
+    permute: true
+    probe: true
+    probe_rate: 10
+    headers: {X-Bug-Bounty: your-handle}

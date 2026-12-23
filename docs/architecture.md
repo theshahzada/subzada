@@ -1,0 +1,55 @@
+# Architecture
+
+```
+passive sources ─┬─> DNS checks ─> zone checks ─> recursion ─> brute force
+previous scan ───┘                                                  │
+   report <─ comparison <─ priorities <─ HTTP probing <─ permutation┘
+```
+
+Every name passes the same checks, whichever stage found it, and names found
+late, for example in a certificate, go back to the DNS checks.
+
+| Package | Task |
+|---|---|
+| `cmd/subzada` | start, signals |
+| `internal/cli` | options, commands, progress display, setup, completion |
+| `internal/config` | defaults, file, profiles, keys |
+| `internal/engine` | the order of the stages, deduplication, scope |
+| `internal/source` | sources, plugins, choice, fallback, limits, key rotation |
+| `internal/resolve` | DNS client, wildcard detection, zone transfer, NSEC, SRV |
+| `internal/probe` | HTTP probing, technology, certificates, screenshots |
+| `internal/permute`, `wordlist` | guesses |
+| `internal/score` | priorities with reasons |
+| `internal/store` | history and comparison |
+| `internal/output`, `notify` | formats and webhooks |
+| `internal/names`, `model`, `rate` | host names, result types, rate limiter |
+| `internal/testdns` | a DNS server for tests |
+
+## Decisions
+
+**A source is one function.** It builds requests and emits text. The shared
+`Query` does limits, retries, `Retry-After`, key rotation, size limits and the
+removal of keys from errors. Behaviour is therefore the same everywhere and a new
+source is short.
+
+**DNS uses a few shared sockets.** Opening a socket for each query is the common
+way and limits the speed. Subzada sends many queries over two sockets for each
+resolver and matches the answers by ID and question. For each query it compares
+two random resolvers and takes the less busy one. The total rate falls when
+timeouts rise and recovers afterwards.
+
+**Resolvers are not trusted.** Each is tested at the start, and one that invents
+answers is dropped. One that stops answering rests, first briefly, then longer. A
+guessed name counts only after a second resolver confirmed it.
+
+**Wildcards belong to zones.** Every parent zone is tested when it first
+matters, because `*.dev.example.com` can exist without `*.example.com`.
+
+**An incomplete answer is not a "no".** A host that could be neither confirmed nor
+ruled out is kept as `unconfirmed`, so the next scan does not call it new.
+
+**Scope is checked at every connection.** Redirects are followed only inside the
+scope, and private addresses are skipped unless you ask for them.
+
+**Few dependencies.** One DNS library, one YAML library and the extended Go
+standard library.
