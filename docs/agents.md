@@ -5,7 +5,15 @@
 that talks over standard input and output. It opens no port and sends nothing by itself,
 but what the agent reads goes to the model that the agent uses.
 
-Most clients take a configuration like this one:
+In Claude Code, register it once:
+
+```
+claude mcp add subzada -- subzada mcp --allow example.com
+```
+
+Then ask, for example: "Scan example.com with subzada and tell me what to look at first."
+
+Most other clients take a configuration like this one:
 
 ```json
 {
