@@ -71,6 +71,8 @@ var fixtures = map[string]fixture{
 			fmt.Fprint(w, `[{"common_name":"a.example.com","name_value":"b.example.com\n*.c.example.com"}]`)
 		}
 	}, []string{"a.example.com", "b.example.com", "*.c.example.com"}},
+	"crtname": {"", reply("/v1/search", "query", "apex", "example.com", "example.com\n*.a.example.com\nb.example.com\n"),
+		[]string{"*.a.example.com", "b.example.com"}},
 	"certspotter": {testKey, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		if !expect(w, r, r.URL.Path == "/v1/issuances", r.Header.Get("Authorization") == "Bearer "+testKey, q.Get("include_subdomains") == "true", q.Get("expand") == "dns_names") {
@@ -345,6 +347,30 @@ func TestEverySourceReadsItsService(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The service answers only for registered domains.
+func TestCrtNameAsksForTheRegisteredDomain(t *testing.T) {
+	for domain, want := range map[string]string{"dev.example.co.uk": "example.co.uk", "example.com": "example.com"} {
+		asked := ""
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			asked = r.URL.Query().Get("apex")
+			fmt.Fprintln(w, "a."+domain+"\nother."+want)
+		}))
+		r, err := NewRunner(RunnerConfig{Sources: []Source{crtName(srv.URL)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := &collector{}
+		r.Run(t.Context(), domain, false, c.emit, nil)
+		srv.Close()
+		if asked != want {
+			t.Errorf("%s: asked for %q", domain, asked)
+		}
+		if !slices.Contains(c.names, "a."+domain) {
+			t.Errorf("%s: %v", domain, c.names)
+		}
 	}
 }
 

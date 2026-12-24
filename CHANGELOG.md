@@ -27,6 +27,7 @@ This project follows [semantic versioning](https://semver.org).
 - `subzada mcp` lets AI agents read scans and reports, scan the domains you allow, and
   propose names that DNS then checks
 - agents can ask for likely names with `learn_patterns`, and hear from long scans while they run
+- new source `crtname`, which needs no key
 - `scripts/bench` compares Subzada with other tools: a lab with known answers, and real domains
   with an independent check of every name
 - sources that usually answer fast are given up sooner when they are stuck

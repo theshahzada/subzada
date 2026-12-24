@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/net/publicsuffix"
 )
 
 // Builtin returns every built-in source. endpoints overrides the base URL of
@@ -23,6 +25,7 @@ func Builtin(endpoints map[string]string) []Source {
 	}
 	return append([]Source{
 		crtsh(base("crtsh", "https://crt.sh")),
+		crtName(base("crtname", "https://crt.name")),
 		certspotter(base("certspotter", "https://api.certspotter.com")),
 		merklemap(base("merklemap", "https://api.merklemap.com")),
 		racent(base("racent", "https://face.racent.com")),
@@ -82,6 +85,23 @@ func crtsh(base string) Source {
 				}
 			}
 			return nil
+		})
+}
+
+// crtName reads an index of names from certificates and other public sources.
+// It answers for registered domains only, so a scan of a subdomain asks for the
+// registered one, and the caller drops the names outside its domain.
+func crtName(base string) Source {
+	return New(Info{Name: "crtname", Website: "https://crt.name", Category: CT},
+		func(ctx context.Context, q *Query) error {
+			apex, err := publicsuffix.EffectiveTLDPlusOne(q.Domain)
+			if err != nil {
+				return err
+			}
+			return q.Lines(ctx, Get(base+"/v1/search?apex="+url.QueryEscape(apex), nil), func(l string) bool {
+				q.Emit(l)
+				return true
+			})
 		})
 }
 

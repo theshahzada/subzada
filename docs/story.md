@@ -38,7 +38,7 @@ That genealogist is Subzada.
 |---|---|
 | The throne | the root domain, `example.com` |
 | The heirs | its subdomains |
-| Public records and witnesses | up to 41 passive sources, and what they agree on |
+| Public records and witnesses | up to 42 passive sources, and what they agree on |
 | Asking whether an heir lives | DNS checks with several resolvers |
 | Impostors | wildcard answers, which say yes to every name |
 | Houses torn down long ago | dangling aliases, which may allow a takeover |

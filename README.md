@@ -29,7 +29,7 @@ to everyone. `api` and `mail` have their duties. But somewhere there is also a
 `staging-old` that nobody has visited in years, with its door still open. The
 family tree on the wall shows five names, while the kingdom has fifty.
 
-Subzada is the genealogist. It reads the public records, questions up to 41 witnesses,
+Subzada is the genealogist. It reads the public records, questions up to 42 witnesses,
 turns away the impostors, and puts a family tree on the table with evidence
 for every name, and an honest estimate of how many are still missing.
 
@@ -46,7 +46,7 @@ services.
 
 ## What it does
 
-- **41 passive sources.** 13 work without an API key. If one fails, slower
+- **42 passive sources.** 14 work without an API key. If one fails, slower
   reserve sources of the same kind take its place, and a source that keeps
   failing is paused for a while.
 - **DNS checks** over several tested resolvers, with retries on another

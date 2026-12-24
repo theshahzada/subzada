@@ -106,7 +106,8 @@ that the tools found together:
 
 Amass was not run again. One of Sublist3r's sources failed with a program error. The host that
 Subzada missed is `email.zonetransfer.me`. In a check afterwards only `crtname` named it, a source
-that Subfinder has and Subzada does not.
+that Subfinder has and Subzada did not. The source was added after this run, and the next scan found
+the host. The table shows the state before.
 
 ## Guessing, before and after
 
