@@ -78,7 +78,8 @@ Keys are read only from environment variables. Error messages never contain
 them. Claude Opus 5.6 on the Anthropic API requires 30-day data retention for
 your organization; set `model` to another model if that does not suit you. If the safety
 checks of a current Claude model decline a question, Anthropic may let another of its models
-answer. The report names the model that did.
+answer. The report names the model that did. Declined attempts count towards the cost estimate
+and `max_cost`, although Anthropic does not bill all of them.
 
 ## Privacy
 
@@ -150,16 +151,25 @@ It sends no DNS queries. Without `-d` it sends invented names only, so it needs 
 | Model | Setup | Guessing | Classifying | Assessing | Cost |
 |---|---|---|---|---|---|
 | Qwen3 4B (Q4_K_M) | llama.cpp b13683, `--reasoning-budget 0`, laptop processor, 24 December 2026 | 1 more name of 94, with 94 guesses | 44 and 42 of 50 in two runs, about 150 to 200 s | 5 of 5 checks, about 180 s | none |
-| Claude models | | **not tested yet** | | | |
+| Claude Haiku 5.5 | Anthropic API, 24 December 2026 | 24 more names of 94, with 205 guesses | 48 of 50, 9 s | 5 of 5 checks, 8 s | $0.01 |
+| Claude Sonnet 5.6 | Anthropic API, 24 December 2026 | 35 more names of 94, with 195 guesses | 49 of 50, 9 s | 5 of 5 checks, 9 s | $0.10 |
+| Claude Opus 5.6 | Anthropic API, 24 December 2026 | 38 more names of 94, with 201 guesses | 49 of 50, 9 s | declined by its safety checks; **Opus 4.8 answered**: 5 of 5 checks, 14 s | $0.17 |
 | Llama 3.2 3B (Q4_K_M) | Ollama in WSL 2, laptop processor, 24 December 2026 | not recorded | no answer within the limit of 3 minutes | 4 of 5 checks, 91 s | none |
 | OpenAI | stand-in servers only | not tested yet | | | |
+
+Without a model, Subzada finds 42 of the 94 hidden names. With Haiku 5.5 it found 66, with
+Sonnet 5.6 77 and with Opus 5.6 80. This is one run of each model on invented organizations, so small
+differences mean little. That run did not yet record which model gave each answer. The progress
+messages and the cost point to the assessment as the only one from Opus 4.8. Reports now
+say so themselves.
 
 On 37 hidden hosts of `badssl.com` the small model found nothing more with 1 guess. A scan of
 the practice domain `testfire.net` with `--ai` and `redact` also worked: DNS rejected the model's
 guesses, no false host was reported, and the real domain did not reach the model.
 
 What this says: a small local model is good enough to classify hosts and to write the assessment,
-and **not worth using for guessing**. Use `--learn` there, or a stronger model that you have measured.
+and **not worth using for guessing**. Use `--learn` there, or a stronger model: Sonnet 5.6 came
+close to Opus 5.6 for less money, and Haiku 5.5 costs about a cent.
 Llama 3.2 3B is too slow and too weak for this work on a processor without a graphics card: it
 suspected a takeover of `testfire.net` for which the scan had no evidence. When it did not answer in
 time, the scan and the report were complete without it. Ollama in WSL also stops when Windows puts WSL to sleep.
@@ -185,7 +195,7 @@ $env:ANTHROPIC_API_KEY = [Net.NetworkCredential]::new('', (Read-Host 'API key' -
 ```
 
 ```powershell
-.\subzada.exe ai eval --ai-provider anthropic --ai-model claude-haiku-5-5,claude-sonnet-5-6,claude-opus-5-6 --max-cost 1 -o claude.md
+.\subzada.exe ai eval --ai-provider anthropic --ai-model claude-haiku-5-5,claude-sonnet-5-6,claude-opus-5-6 --max-cost 1 -o ai-results.md
 ```
 
 The report compares the models: names, answers, time, tokens and estimated cost. `--max-cost`

@@ -239,6 +239,8 @@ func (a *anthropic) Model() string {
 	return cmp.Or(a.answered, a.cfg.Model, DefaultAnthropicModel)
 }
 
+func (a *anthropic) Asked() string { return cmp.Or(a.cfg.Model, DefaultAnthropicModel) }
+
 func (a *anthropic) Complete(ctx context.Context, r Request) (string, error) {
 	s, err := a.ask(ctx, r)
 	if errors.Is(err, errForm) { // asking once more can succeed
@@ -251,7 +253,7 @@ func (a *anthropic) Complete(ctx context.Context, r Request) (string, error) {
 var errForm = errors.New("the model did not produce the requested form")
 
 func (a *anthropic) ask(ctx context.Context, r Request) (string, error) {
-	model, limit := cmp.Or(a.cfg.Model, DefaultAnthropicModel), a.tokens(r)
+	model, limit := a.Asked(), a.tokens(r)
 	if a.cfg.MaxTokens <= 0 {
 		limit = max(limit, 16_000) // thinking counts too; only what is used is billed
 	}
@@ -296,8 +298,14 @@ func (a *anthropic) ask(ctx context.Context, r Request) (string, error) {
 			Text string `json:"text"`
 		} `json:"content"`
 		Usage struct {
-			Input  int `json:"input_tokens"`
-			Output int `json:"output_tokens"`
+			Input      int `json:"input_tokens"`
+			Output     int `json:"output_tokens"`
+			Iterations []struct {
+				Type   string `json:"type"`
+				Model  string `json:"model"`
+				Input  int    `json:"input_tokens"`
+				Output int    `json:"output_tokens"`
+			} `json:"iterations"`
 		} `json:"usage"`
 		StopReason  string `json:"stop_reason"`
 		StopDetails *struct {
@@ -309,6 +317,11 @@ func (a *anthropic) ask(ctx context.Context, r Request) (string, error) {
 		return "", fmt.Errorf("unexpected answer from Anthropic: %w", err)
 	}
 	a.count(cmp.Or(out.Model, model), out.Usage.Input, out.Usage.Output)
+	for _, i := range out.Usage.Iterations { // the totals cover only the model that answered
+		if i.Model != "" && i.Model != out.Model {
+			a.declined(i.Model, i.Input, i.Output)
+		}
+	}
 	if out.StopReason == "schema_enforcement_failed" {
 		return "", errForm
 	}
@@ -324,6 +337,9 @@ func (a *anthropic) ask(ctx context.Context, r Request) (string, error) {
 		if c.Type == "text" {
 			b.WriteString(c.Text)
 		}
+	}
+	if out.Model != "" && out.Model != model && !strings.HasPrefix(out.Model, model+"-20") { // not just a dated name
+		a.instead(out.Model)
 	}
 	a.mu.Lock()
 	a.answered = out.Model

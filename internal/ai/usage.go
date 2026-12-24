@@ -2,6 +2,8 @@ package ai
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -15,6 +17,9 @@ type Usage struct {
 	// meaningful when Priced is set.
 	CostUSD float64
 	Priced  bool
+	// Instead counts the answers that another model than the requested one
+	// wrote, by the name of that model.
+	Instead map[string]int
 }
 
 // Metered is a Provider that counts its use. All providers from New are.
@@ -28,6 +33,14 @@ func UsageOf(p Provider) Usage {
 	return Usage{}
 }
 
+// Asked is the model that p asks, which is not always the one that answers.
+func Asked(p Provider) string {
+	if a, ok := p.(interface{ Asked() string }); ok {
+		return a.Asked()
+	}
+	return p.Model()
+}
+
 func (u Usage) String() string {
 	s := fmt.Sprintf("%d requests, %d tokens in, %d tokens out", u.Requests, u.Input, u.Output)
 	if u.Requests == 1 {
@@ -35,6 +48,9 @@ func (u Usage) String() string {
 	}
 	if u.Retries > 0 {
 		s += fmt.Sprintf(", %d repeated", u.Retries)
+	}
+	for _, m := range slices.Sorted(maps.Keys(u.Instead)) {
+		s += fmt.Sprintf(", %d answered by %s instead", u.Instead[m], m)
 	}
 	if u.Priced {
 		s += fmt.Sprintf(", about $%.4f", u.CostUSD)

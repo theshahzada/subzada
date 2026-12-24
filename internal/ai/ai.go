@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -190,7 +191,31 @@ type base struct {
 func (b *base) Usage() Usage {
 	b.useMu.Lock()
 	defer b.useMu.Unlock()
-	return b.use
+	u := b.use
+	u.Instead = maps.Clone(u.Instead)
+	return u
+}
+
+// instead records that another model than the requested one answered.
+func (b *base) instead(model string) {
+	b.useMu.Lock()
+	defer b.useMu.Unlock()
+	if b.use.Instead == nil {
+		b.use.Instead = map[string]int{}
+	}
+	b.use.Instead[model]++
+}
+
+// declined adds an attempt of a model that did not answer. Some are billed, so
+// all count towards the cost limit.
+func (b *base) declined(model string, in, out int) {
+	b.useMu.Lock()
+	defer b.useMu.Unlock()
+	b.use.Input += in
+	b.use.Output += out
+	if c, ok := cost(model, in, out); ok && b.base == defaults[Anthropic].base {
+		b.use.CostUSD += c
+	}
 }
 
 // count records one answered request.

@@ -48,7 +48,7 @@ func aiUsage(p ai.Provider) string {
 	if u.Requests == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%s (%s): %s", p.Name(), p.Model(), u)
+	return fmt.Sprintf("%s (%s): %s", p.Name(), ai.Asked(p), u)
 }
 
 // guessers adds the optional guessers that the options ask for.
@@ -253,7 +253,7 @@ func (a *App) aiEval(ctx context.Context, cfg ai.Config, in evalArgs) error {
 			fmt.Fprintf(a.Stderr, "subzada: %s is left out: %v\n", cfg.Model, err)
 			continue
 		}
-		o.Log = func(s string) { fmt.Fprintf(a.Stderr, "%s: %s...\n", p.Model(), s) }
+		o.Log = func(s string) { fmt.Fprintf(a.Stderr, "%s: %s...\n", ai.Asked(p), s) }
 		r := aieval.Run(ctx, p, o)
 		if ctx.Err() != nil {
 			return ctx.Err()

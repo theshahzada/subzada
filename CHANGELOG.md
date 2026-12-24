@@ -13,6 +13,8 @@ This project follows [semantic versioning](https://semver.org).
   environment; with `--ai`, a model adds an assessment
 - `subzada ai test` checks that the model answers in a usable form, and `subzada ai eval` measures
   and compares models: names only they find, classification, assessment, time, tokens and cost
+- when a Claude model declines a question and another one answers, reports and totals name that
+  model, and the cost includes the declined attempt
 - a model learns from DNS which of its guesses exist, in up to three rounds
 - reports list hosts that belong to one application and the next useful scans, without any model
 - claims of a model about hosts that the scan does not have are removed or marked

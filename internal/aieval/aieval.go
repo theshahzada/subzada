@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -56,6 +57,7 @@ type Report struct {
 	AssessErr       error
 	Assessment      string
 	Usage           ai.Usage
+	Instead         []string // what other models than the requested one answered
 }
 
 // Check is one thing that an assessment has to get right.
@@ -77,6 +79,16 @@ func Run(ctx context.Context, p ai.Provider, o Options) *Report {
 		log = func(string) {}
 	}
 	r := &Report{Provider: p.Name(), Started: time.Now(), Rounds: o.Rounds}
+	seen := ai.UsageOf(p).Instead
+	credit := func(task string) {
+		now := ai.UsageOf(p).Instead
+		for _, m := range slices.Sorted(maps.Keys(now)) {
+			if n := now[m] - seen[m]; n > 0 {
+				r.Instead = append(r.Instead, fmt.Sprintf("%s: %d by %s", task, n, m))
+			}
+		}
+		seen = now
+	}
 	list := slices.Clone(zones)
 	if o.Scan != nil {
 		list = append(list, holdout(o.Scan))
@@ -88,16 +100,19 @@ func Run(ctx context.Context, p ai.Provider, o Options) *Report {
 		}
 		log("guessing names of the " + z.name)
 		r.Guessing = append(r.Guessing, guess(ctx, p, z, o))
+		credit("names of the " + z.name)
 	}
 	if do("classify") {
 		log("classifying hosts")
 		r.classify(ctx, p, o)
+		credit("classifying")
 	}
 	if do("assess") {
 		log("assessing an attack surface")
 		r.assess(ctx, p, o)
+		credit("assessment")
 	}
-	r.Model, r.Usage = p.Model(), ai.UsageOf(p)
+	r.Model, r.Usage = ai.Asked(p), ai.UsageOf(p)
 	return r
 }
 
@@ -241,6 +256,9 @@ func (r *Report) Markdown() string {
 	if r.Usage.Priced {
 		fmt.Fprintf(&b, "Prices are Anthropic's list prices of %s.\n", ai.PricesFrom)
 	}
+	if len(r.Instead) > 0 {
+		fmt.Fprintf(&b, "\n**Another model answered some questions**, because the safety checks of %s declined them. %s.\n", r.Model, strings.Join(r.Instead, "; "))
+	}
 	if len(r.Guessing) > 0 {
 		b.WriteString("\n## Guessing names\n\nHidden names that exist. \"Without a model\" is the word list, permutation and naming patterns.\n\n" +
 			"| Domain | Known | Hidden | Found without a model | More with the model | Names asked | Time |\n|---|---|---|---|---|---|---|\n")
@@ -308,8 +326,12 @@ func Markdown(reports []*Report) string {
 			if r.Usage.Priced {
 				price = fmt.Sprintf("$%.4f", r.Usage.CostUSD)
 			}
+			name := r.Model
+			if len(r.Instead) > 0 {
+				name += " (partly others, see below)"
+			}
 			fmt.Fprintf(&b, "| %s | %d of %d asked | %d of %d | %d of %d | %s | %d / %d | %s |\n",
-				r.Model, extra, asked, r.Right, r.Judged, ok, len(r.Checks), seconds(t), r.Usage.Input, r.Usage.Output, price)
+				name, extra, asked, r.Right, r.Judged, ok, len(r.Checks), seconds(t), r.Usage.Input, r.Usage.Output, price)
 		}
 		b.WriteString("\n")
 	}

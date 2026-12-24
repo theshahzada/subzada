@@ -285,7 +285,9 @@ func TestAnthropicFallback(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		beta = r.Header.Get("anthropic-beta")
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(
-			`{"model":"other-model","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn"}`))}, nil
+			`{"model":"other-model","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn",
+			"usage":{"input_tokens":10,"output_tokens":5,"iterations":[{"type":"message","model":"claude-opus-5-6","input_tokens":1000,"output_tokens":100},
+			{"type":"fallback_message","model":"other-model","input_tokens":10,"output_tokens":5}]}}`))}, nil
 	})}
 	key := env(map[string]string{"ANTHROPIC_API_KEY": "ak"})
 	p, err := New(Config{Provider: "anthropic", AllowRemote: true}, key, c)
@@ -302,6 +304,10 @@ func TestAnthropicFallback(t *testing.T) {
 	}
 	if p.Model() != "other-model" {
 		t.Errorf("the answer is credited to %s", p.Model())
+	}
+	// The declined attempts may be billed, so they count as well.
+	if u := UsageOf(p); Asked(p) != DefaultAnthropicModel || u.Requests != 2 || u.Instead["other-model"] != 2 || u.Input != 2020 || u.CostUSD < 0.0119 || u.CostUSD > 0.0121 {
+		t.Errorf("asked %s: %+v", Asked(p), u)
 	}
 	p, _ = New(Config{Provider: "anthropic", AllowRemote: true, Model: "claude-haiku-5-5", MaxTokens: 50}, key, c)
 	if _, err := p.Complete(t.Context(), Request{Prompt: "x"}); err != nil || body["fallbacks"] != nil || beta != "" || body["max_tokens"] != float64(50) {

@@ -3,6 +3,7 @@ package aieval
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -58,6 +59,31 @@ func TestRun(t *testing.T) {
 	}
 	md := r.Markdown()
 	for _, s := range []string{"scripted", "orion.internal", "ghost.contoso-freight.example (not in the scan)"} {
+		if !strings.Contains(md, s) {
+			t.Errorf("report lacks %q:\n%s", s, md)
+		}
+	}
+}
+
+// swapped is a model for which another one writes the assessment.
+type swapped struct {
+	scripted
+	by map[string]int
+}
+
+func (s swapped) Asked() string   { return "wanted" }
+func (s swapped) Usage() ai.Usage { return ai.Usage{Instead: maps.Clone(s.by)} }
+
+func TestReportNamesTheModelThatAnswered(t *testing.T) {
+	by := map[string]int{"earlier": 1} // before the evaluation: not part of it
+	p := swapped{func(r ai.Request) (string, error) {
+		if r.Schema.Name != "names" && r.Schema.Name != "classes" {
+			by["other"]++
+		}
+		return "{}", nil
+	}, by}
+	md := Markdown([]*Report{Run(context.Background(), p, Options{}), Run(context.Background(), p, Options{Only: "classify"})})
+	for _, s := range []string{"# wanted (test)", "| wanted (partly others, see below) |", "| wanted |", "declined them. assessment: 1 by other.\n"} {
 		if !strings.Contains(md, s) {
 			t.Errorf("report lacks %q:\n%s", s, md)
 		}
