@@ -14,7 +14,7 @@ time, and when that can be measured. Nothing here is a promise.
 | No stand-in for crt.sh without a key | `racent` | live |
 | On a slow connection, nearly all sources were given up | they get a second period | test, and seen in a real scan |
 
-## Done after 0.2.0
+## Done in 0.3.0
 
 See the [changelog](../CHANGELOG.md), and [comparison.md](comparison.md) for the measurements.
 
