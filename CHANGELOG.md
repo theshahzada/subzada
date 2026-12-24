@@ -2,6 +2,10 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+- removed the list of closed services from the program and the documentation
+
 ## [0.1.0] - 2026-12-24
 
 First version:

@@ -399,8 +399,5 @@ func TestBuiltinInfo(t *testing.T) {
 		if !pluginName.MatchString(in.Name) || !strings.HasPrefix(in.Website, "http") || in.Rate < 1 || in.Timeout <= 0 {
 			t.Errorf("incomplete: %+v", in)
 		}
-		if _, gone := Retired[in.Name]; gone {
-			t.Errorf("%s is listed as retired", in.Name)
-		}
 	}
 }

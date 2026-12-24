@@ -86,12 +86,9 @@ func (a *App) setup(ctx context.Context, args []string) error {
 		}
 		info, ok := byName[name]
 		if !ok {
-			switch why, gone := source.Retired[name]; {
-			case gone:
-				fmt.Fprintln(a.Stdout, "  "+why+".")
-			case nearest(name, names) != "":
-				fmt.Fprintf(a.Stdout, "  Unknown source. Did you mean %s?\n", nearest(name, names))
-			default:
+			if n := nearest(name, names); n != "" {
+				fmt.Fprintf(a.Stdout, "  Unknown source. Did you mean %s?\n", n)
+			} else {
 				fmt.Fprintln(a.Stdout, "  Unknown source. Type ? for the list.")
 			}
 			continue

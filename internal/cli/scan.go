@@ -484,9 +484,7 @@ func (a *App) build(ctx context.Context, home string, in *scanArgs, o *config.Op
 		ct[s.Info().Name] = s.Info().Category == source.CT
 	}
 	for n := range keys {
-		if why, gone := source.Retired[n]; gone && !known[n] {
-			u.line(u.st.yellow("[!] ") + "the key for " + n + " is ignored: " + why)
-		} else if !known[n] {
+		if !known[n] {
 			u.line(u.st.yellow("[!] ") + "there is a key for " + n + ", which is not a known source")
 		}
 	}

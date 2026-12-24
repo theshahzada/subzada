@@ -72,22 +72,5 @@ key was available. Run `subzada sources test` after adding a key.
 | `whoisxmlapi` | passive DNS | required | simulated | <https://whoisxmlapi.com> |  |
 | `zoomeye` | internet scanner | required | simulated | <https://www.zoomeye.ai> | `zoomeye.ai:KEY` worldwide, `zoomeye.org:KEY` in China |
 
-Notes:
-
-- `zoomeye`: the worldwide address used to be `api.zoomeye.hk`, which no longer
-  exists. The service now uses `api.zoomeye.ai`.
-- `bufferover` was tested only against prepared responses, like every source
-  with a key. Check it with `subzada sources test` before relying on it.
-- `crtsh` is often overloaded. Its certificates also reach Subzada through other
-  certificate sources.
-
-## Services that no longer exist
-
-Other tools and guides still list these. Subzada has no source for them and says
-so when it finds a key for one.
-
-| Service | What happened |
-|---|---|
-| BinaryEdge | [shut down on March 31, 2025](https://help.coalitioninc.com/?article=binaryedge-transition-faq-34383910057371) |
-| PassiveTotal (RiskIQ) | [merged into Microsoft Defender Threat Intelligence](https://learn.microsoft.com/en-ca/defender/threat-intelligence/what-is-microsoft-defender-threat-intelligence-defender-ti), its own API is offline |
-| Facebook Certificate Transparency | [removed with version 24.0 of the Graph API](https://developers.facebook.com/docs/graph-api/changelog/version24.0/) in October 2025 |
+`crtsh` is often overloaded. Its certificates also reach Subzada through other
+certificate sources.

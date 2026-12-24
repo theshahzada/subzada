@@ -291,12 +291,12 @@ func TestSetup(t *testing.T) {
 	}))
 	defer accept.Close()
 	e.app.Endpoints["bevigil"] = accept.URL
-	answers := "bevigill\nbinaryedge\nbevigil\nwrong\ny\nn\nbevigil\nright\n\nchaos\nuntested\nn\n\n"
+	answers := "bevigill\nnosuchservice\nbevigil\nwrong\ny\nn\nbevigil\nright\n\nchaos\nuntested\nn\n\n"
 	out, errOut, code := e.runCtx(t.Context(), answers, "setup")
 	if code != 0 || !strings.Contains(out, "2 keys added") {
 		t.Fatalf("%d %s %s", code, out, errOut)
 	}
-	for _, want := range []string{"Did you mean bevigil?", "BinaryEdge shut down", "It did not work: access denied", "It works."} {
+	for _, want := range []string{"Did you mean bevigil?", "Unknown source. Type ? for the list.", "It did not work: access denied", "It works."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("%q is missing in %s", want, out)
 		}

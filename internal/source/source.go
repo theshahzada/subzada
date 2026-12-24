@@ -125,11 +125,3 @@ func Reason(err error) string {
 	}
 	return err.Error()
 }
-
-// Retired lists services that other tools still mention but that no longer
-// exist, with the reason, so that a leftover key gets a useful message.
-var Retired = map[string]string{
-	"binaryedge":   "BinaryEdge shut down on March 31, 2025",
-	"passivetotal": "PassiveTotal was merged into Microsoft Defender and its API is offline",
-	"facebook":     "Meta removed the Certificate Transparency API in October 2025",
-}

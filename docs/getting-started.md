@@ -75,4 +75,3 @@ The second command needs a [webhook](configuration.md#webhooks).
 | fewer hosts than expected | add keys, try `--active`, and look at the wildcard line; `--wildcard off` shows everything |
 | a host you know is missing | `subzada explain <host>` tells whether an earlier scan had it |
 | screenshots fail | Chrome, Chromium or Edge must be installed |
-| an old key for BinaryEdge, PassiveTotal or Facebook | [these services no longer exist](sources.md#services-that-no-longer-exist) |
