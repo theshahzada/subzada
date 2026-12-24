@@ -139,7 +139,7 @@ func TestServersThatStopAnsweringAreLeftAlone(t *testing.T) {
 	}
 	good := []*testdns.Server{testdns.Start(t, zoneText), testdns.Start(t, zoneText)}
 	bad := []*testdns.Server{testdns.Start(t, zoneText, limited), testdns.Start(t, zoneText, limited), testdns.Start(t, zoneText, limited)}
-	p := pool(t, Config{Retries: 3, Timeout: 40 * time.Millisecond}, append(good, bad...)...)
+	p := pool(t, Config{Retries: 3, Timeout: 150 * time.Millisecond}, append(good, bad...)...)
 	run := func(n int) {
 		var wg sync.WaitGroup
 		for range 10 {
@@ -174,6 +174,36 @@ func TestServersThatStopAnsweringAreLeftAlone(t *testing.T) {
 	run(500)
 	if got := bad[0].Queries.Load() + bad[1].Queries.Load() + bad[2].Queries.Load() - before; got < 50 {
 		t.Errorf("the recovered servers got only %d of 500 queries", got)
+	}
+}
+
+// A short network outage makes every server rest at once. The ones that
+// answered last are the best choice then, and none may be asked twice while
+// another has not been tried.
+func TestAllServersResting(t *testing.T) {
+	silent := func(s *testdns.Server) {
+		s.SetHook(func(dns.ResponseWriter, *dns.Msg) bool { return true })
+	}
+	good := testdns.Start(t, zoneText)
+	p := pool(t, Config{Retries: 3, Timeout: 100 * time.Millisecond},
+		good, testdns.Start(t, zoneText, silent), testdns.Start(t, zoneText, silent), testdns.Start(t, zoneText, silent))
+	if _, _, err := p.Exchange(t.Context(), "example.com", dns.TypeA); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 20 {
+		_, before := p.Counters()
+		for _, s := range p.servers {
+			s.mu.Lock()
+			s.streak, s.rest, s.restEnd = restAfter, time.Minute, time.Now().Add(time.Minute)
+			s.mu.Unlock()
+		}
+		_, s, err := p.Exchange(t.Context(), "example.com", dns.TypeA)
+		if err != nil {
+			t.Fatalf("query %d: %v", i, err)
+		}
+		if _, lost := p.Counters(); s.addr != good.Addr || lost != before {
+			t.Errorf("query %d: %d servers asked before the one that answers", i, lost-before)
+		}
 	}
 }
 

@@ -238,7 +238,27 @@ func (p *Pool) pick(avoid []*server) *server {
 		return best
 	}
 	if best == nil {
-		best = p.servers[rand.IntN(n)]
+		best = p.lastResort(avoid)
+	}
+	return best
+}
+
+// lastResort chooses when all servers rest, for example after a short network
+// outage: the one that answered most recently, preferably one not in avoid.
+func (p *Pool) lastResort(avoid []*server) *server {
+	var best *server
+	var bestTime time.Time
+	bestAvoided := true
+	n := len(p.servers)
+	for i, first := 0, rand.IntN(n); i < n; i++ {
+		s := p.servers[(first+i)%n]
+		avoided := slices.Contains(avoid, s)
+		s.mu.Lock()
+		t := s.answered
+		s.mu.Unlock()
+		if best == nil || bestAvoided && !avoided || avoided == bestAvoided && t.After(bestTime) {
+			best, bestTime, bestAvoided = s, t, avoided
+		}
 	}
 	return best
 }
@@ -284,6 +304,7 @@ type server struct {
 	streak   int // failures in a row
 	rest     time.Duration
 	restEnd  time.Time
+	answered time.Time // last usable answer
 }
 
 // Public resolvers limit clients by dropping their queries, often for a while
@@ -380,6 +401,7 @@ func (s *server) exchange(ctx context.Context, name string, qtype uint16, timeou
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.streak = 0
+	s.answered = time.Now()
 	s.latency = s.latency*0.9 + float64(time.Since(begin).Microseconds())/1000*0.1
 	return m, nil
 }

@@ -9,7 +9,7 @@ that a service hides in a successful answer.
 | Check | Result |
 |---|---|
 | Test suite on Windows 11 and Linux (WSL 2) | passed |
-| Build for macOS and FreeBSD | compiles, not run |
+| Build for FreeBSD | compiles, not run |
 | Scans of test domains (`vulnweb.com`, `zonetransfer.me`) | worked, including a zone transfer |
 | Probing compared with `curl` on six hosts | same services and status codes |
 | Screenshots with Chrome on Windows | worked |
@@ -20,7 +20,7 @@ that a service hides in a successful answer.
 | Sources without a key | 10 of 11 returned names; crt.sh was failing |
 | Sources with a key | simulated only, except those that also work without one |
 | Webhooks | tested with a local server, not with Discord or Slack |
-| Race detector on Linux, and the test suite on GitHub (Linux, Windows) | passed |
+| Test suite on Linux, Windows and macOS (Apple and Intel chips), race detector on Linux | runs on GitHub for every push |
 
 ## Speed
 
