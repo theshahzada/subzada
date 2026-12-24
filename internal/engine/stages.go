@@ -50,7 +50,7 @@ func (s *scan) plan(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	o.ZoneChecks, o.Probe, o.Network = true, true, true
+	o.ZoneChecks, o.Probe, o.Network, o.Scripts = true, true, true, true
 	if s.wild.IsWildcard(ctx, s.root) {
 		s.decide("no brute force, because " + s.root + " answers for every name")
 	} else {
@@ -162,6 +162,67 @@ func (s *scan) networks(ctx context.Context) {
 				h.Networks = append(h.Networks, *n)
 			}
 		}
+	}
+}
+
+// ---- Cloud storage ----
+
+// maxStorage limits how many buckets are asked for.
+const maxStorage = 100
+
+// findStorage collects the cloud storage that aliases, pages and scripts refer
+// to and, if the options say so, asks the providers whether it is open.
+func (s *scan) findStorage(ctx context.Context) {
+	at := map[string]*model.Storage{}
+	add := func(host string, l []model.Storage) {
+		for _, x := range l {
+			o := at[x.URL]
+			if o == nil {
+				o = &x
+				at[x.URL] = o
+			}
+			if !slices.Contains(o.Hosts, host) {
+				o.Hosts = append(o.Hosts, host)
+			}
+		}
+	}
+	s.mu.Lock()
+	for n, h := range s.hosts {
+		if !h.Status.Exists() {
+			continue
+		}
+		for _, c := range h.CNAME {
+			add(n, probe.FindStorage(strings.ToLower(c)))
+		}
+		for _, r := range h.HTTP {
+			add(n, r.Page.Storage)
+		}
+	}
+	s.mu.Unlock()
+	if len(at) == 0 {
+		return
+	}
+	o := &s.Options
+	if o.Auto && !o.Cloud {
+		o.Cloud = true
+		s.decide("access to cloud storage, because the target uses " + plural(len(at), "bucket"))
+	}
+	keys := slices.Sorted(maps.Keys(at))
+	if o.Cloud && ctx.Err() == nil {
+		ask := keys
+		if len(ask) > maxStorage {
+			s.warn(fmt.Sprintf("checked %d of %d buckets", maxStorage, len(ask)))
+			ask = ask[:maxStorage]
+		}
+		s.Observer.Phase(s.root, "cloud storage", len(ask))
+		forEach(ctx, ask, min(o.ProbeWorkers, 10), func(k string) {
+			at[k].Access = s.Prober.Access(ctx, *at[k]) // each worker has its own entry
+			s.Observer.Tick(s.root, 1)
+		})
+	}
+	for _, k := range keys {
+		slices.Sort(at[k].Hosts)
+		s.storage = append(s.storage, *at[k])
 	}
 }
 

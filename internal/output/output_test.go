@@ -160,3 +160,23 @@ func TestExtensionAndUnknownFormat(t *testing.T) {
 		t.Error("an unknown format was accepted")
 	}
 }
+
+func TestStorageAndRelatedDomains(t *testing.T) {
+	r := &model.Result{Domain: "example.com",
+		Storage: []model.Storage{{Provider: "Amazon S3", Name: "acme-img", Access: "missing", Hosts: []string{"www.example.com"}}, {Provider: "Amazon S3", Name: "acme-two"}},
+		Related: []model.Related{{Domain: "example.net", Hosts: []string{"www.example.com"}}}}
+	for _, f := range []string{"md", "html", "json"} {
+		var b strings.Builder
+		if err := Write(&b, f, []*model.Result{r}, ""); err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"acme-img", "missing", "example.net"} {
+			if !strings.Contains(b.String(), want) {
+				t.Errorf("%s lacks %s", f, want)
+			}
+		}
+		if f != "json" && !strings.Contains(b.String(), "not checked") {
+			t.Errorf("%s does not say what was not checked", f)
+		}
+	}
+}

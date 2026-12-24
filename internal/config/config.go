@@ -33,7 +33,9 @@ type Options struct {
 	Records    bool `yaml:"records"`
 	Network    bool `yaml:"network"` // routing data and reverse DNS of the addresses
 	VHosts     bool `yaml:"vhosts"`
-	Auto       bool `yaml:"auto"` // choose the stages while scanning
+	Scripts    bool `yaml:"scripts"` // read JavaScript files for names
+	Cloud      bool `yaml:"cloud"`   // ask providers about the storage that is used
+	Auto       bool `yaml:"auto"`    // choose the stages while scanning
 
 	Sources        []string      `yaml:"sources"`
 	ExcludeSources []string      `yaml:"exclude_sources"`
@@ -93,7 +95,7 @@ var builtinProfiles = map[string]string{
 	"passive":  "resolve: false",
 	"standard": "{}",
 	"gentle":   "{dns_rate: 30, dns_workers: 20, probe_rate: 3, probe_workers: 3, parallel_domains: 1}",
-	"deep": "{brute: true, permute: true, zone_checks: true, recursive: true, probe: true, network: true, vhosts: true, all_sources: true, " +
+	"deep": "{brute: true, permute: true, zone_checks: true, recursive: true, probe: true, network: true, vhosts: true, scripts: true, cloud: true, all_sources: true, " +
 		"depth: 3, recursive_zones: 10, permutations: 20000, learn: true, ports: [443, 80, 8443, 8080]}",
 }
 
@@ -276,10 +278,10 @@ func (o *Options) Validate() error {
 		return errors.New("depth must be between 1 and 10")
 	case !slices.Contains([]string{"smart", "strict", "off"}, o.WildcardMode):
 		return fmt.Errorf("wildcard mode must be smart, strict or off, not %q", o.WildcardMode)
-	case !o.Resolve && (o.Brute || o.Permute || o.ZoneChecks || o.Probe || o.Records || o.Network || o.VHosts || o.Auto || o.Screenshots != "" || o.Learn || o.AIGuesses > 0):
+	case !o.Resolve && (o.Brute || o.Permute || o.ZoneChecks || o.Probe || o.Records || o.Network || o.VHosts || o.Scripts || o.Cloud || o.Auto || o.Screenshots != "" || o.Learn || o.AIGuesses > 0):
 		return errors.New("passive mode sends nothing to the target, so it cannot be combined with active options, record collection or probing")
-	case o.VHosts && !o.Probe && !o.Auto:
-		return errors.New("virtual host discovery needs HTTP probing (--probe)")
+	case (o.VHosts || o.Scripts || o.Cloud) && !o.Probe && !o.Auto:
+		return errors.New("virtual hosts, scripts and cloud storage need HTTP probing (--probe)")
 	case o.Screenshots != "" && !o.Probe && !o.Auto:
 		return errors.New("screenshots need HTTP probing (--probe)")
 	}

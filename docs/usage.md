@@ -26,8 +26,8 @@ TARGETS
   -l, --list <file>           file with one domain per line
       --exclude <rule,...>    out of scope: a host, or *.name for all below name
       --exclude-file <file>   file with one such rule per line
-      --known <file>          names you already have, in any text format; they are
-                              checked like the others and used for guessing
+      --known <file>          names you already have, in any text format (- reads them
+                              from a pipe); they are checked and used for guessing
 
 MODES
       --passive               do not contact the target or its name servers at all
@@ -35,7 +35,7 @@ MODES
       --recursive             also search the sub-zones that were found
       --probe                 probe hosts over HTTP and HTTPS
       --all                   --active --recursive --probe --network --vhosts --learn
-                              --all-sources
+                              --scripts --cloud --all-sources
       --auto                  choose the stages from what is found, and say why
       --brute                 try the labels of a wordlist
       --permute               try variations of the names that were found
@@ -43,6 +43,8 @@ MODES
       --records               collect NS, MX, TXT, SOA and CAA records of every host
       --network               find the network and host of each address, and use reverse DNS
       --vhosts                ask web servers for names that DNS does not know
+      --scripts               read the JavaScript files of the target for more hosts
+      --cloud                 ask whether cloud storage that the target uses is open or gone
       --screenshots <dir>     save screenshots (needs Chrome, Chromium or Edge)
       --profile <name>        passive, standard, gentle, deep or your own
 
@@ -152,11 +154,12 @@ It prints every decision with its reason, and the reports list them.
 
 | Stage | Runs when |
 |---|---|
-| zone checks, probing, networks | always |
+| zone checks, probing, scripts, networks | always |
 | brute force | the domain does not answer for every name. A wordlist of more than 2,000 words is continued only if the first 2,000 found something |
 | permutation | at least five hosts are known, or names with digits or dashes |
 | recursion | there are sub-zones |
 | virtual hosts | sources know names that DNS does not |
+| access to cloud storage | the target uses some |
 
 These are fixed rules, so the same findings lead to the same decisions.
 `--auto` contacts the target like `--active --probe`.
@@ -181,11 +184,41 @@ content networks, and hosts that are aliases to other domains, are left out,
 because they belong to somebody else. Such sites are listed separately as
 `vhosts` and not as hosts.
 
+## Pages, scripts and cloud storage
+
+Probing also collects host names of the target from the pages it reads. `--scripts` does the
+same with JavaScript files: up to 10 for each host and 5 MB for each file, and only from
+hosts inside the scope. DNS checks every name found, and `explain` shows `javascript` as its
+source.
+
+Pages, scripts and aliases also show which cloud storage the target uses: Amazon S3, Google
+Cloud Storage, Azure Blob Storage and DigitalOcean Spaces. `--cloud` asks the provider about
+each, with one or two requests:
+
+| `access` | Meaning |
+|---|---|
+| `listable` | anyone can list the files |
+| `private` | it exists, and the list is refused; single files may still be public |
+| `missing` | it does not exist; somebody else may be able to create it |
+| `unknown` | no clear answer. Azure does not tell private and missing containers apart |
+
+Subzada asks for at most one entry of the list and opens no file. It does not guess the names of
+buckets, because a guessed one usually belongs to somebody else. Even a bucket in use can
+belong to a supplier, so check the owner before you test or report it.
+
+## Related domains
+
+Certificates often name other domains of the same owner. `related` lists them with the hosts
+that showed the certificate. Certificates of content networks, and those with more than 30
+other domains, do not count. Subzada sends nothing to these domains: check that
+they are in your scope and scan them on their own.
+
 ## Worth a look
 
 The summary and the reports compare hosts with each other and point out:
 
 - aliases that somebody else may be able to claim
+- cloud storage that is open to everyone or does not exist
 - sites that a server delivers without DNS
 - test systems that show the page of the production system
 - expired certificates, and those that end within 14 days

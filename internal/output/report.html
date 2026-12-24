@@ -30,6 +30,13 @@
 <div class="wrap"><table><thead><tr><th>Name</th><th>Server</th><th class="num">Web</th><th>Title</th></tr></thead><tbody>
 {{range .VHosts}}<tr><td class="host">{{.URL}}</td><td>{{.IP}}</td><td class="num">{{.StatusCode}}</td><td>{{.Title}}</td></tr>
 {{end}}</tbody></table></div>{{end}}
+{{if .Storage}}<h2>Cloud storage in use</h2>
+<div class="wrap"><table><thead><tr><th>Provider</th><th>Name</th><th>Access</th><th>Used by</th></tr></thead><tbody>
+{{range .Storage}}<tr><td>{{.Provider}}</td><td class="host">{{.Name}}</td><td>{{or .Access "not checked"}}</td><td class="host">{{join .Hosts ", "}}</td></tr>
+{{end}}</tbody></table></div>{{end}}
+{{if .Related}}<h2>Other domains on the same certificates</h2>
+<p>Not scanned. A shared certificate suggests the same owner, but does not prove it.</p>
+<ul>{{range .Related}}<li><span class="host">{{.Domain}}</span> ({{join .Hosts ", "}})</li>{{end}}</ul>{{end}}
 {{if .Strategy}}<h2>Strategy</h2>
 <ul>{{range .Strategy}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Changes}}<h2>Changes since {{date .Baseline}}</h2>

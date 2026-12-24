@@ -33,6 +33,8 @@ every file format next to each other.
 | `baseline`, `changes` | the scan compared with, and the differences |
 | `insights` | conclusions from comparing hosts: `kind`, `text`, `hosts` |
 | `vhosts` | sites delivered without DNS: `host`, `url`, `ip`, `status_code`, `title` |
+| `storage` | cloud storage in use: `provider`, `name`, `url`, `access` (after `--cloud`), `hosts` |
+| `related` | other domains on the same certificates: `domain`, `hosts` |
 | `strategy` | decisions of `--auto`, with reasons |
 | `wildcard_zones`, `warnings` | zones that answer for every name, and problems |
 

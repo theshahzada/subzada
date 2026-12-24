@@ -140,3 +140,19 @@ The domains are small, and large ones may give another picture. Free sources
 fail and limit requests, which moved the results of every tool between rounds.
 Sources with API keys were not used at all. "Existing hosts" means those that at
 least one of the tools found.
+
+### Names in pages
+
+Measured on the same day, one scan each with `--probe`, against the build just before this change.
+The new build also ran with `--scripts --cloud`.
+
+| Domain | Before | After |
+|---|---|---|
+| `badssl.com` | 31 hosts | 67 hosts, none lost |
+| `vulnweb.com` | 8 hosts | 8 hosts |
+
+`badssl.com` is a favourable case: its front page links to its subdomains, and the domain
+answers for every name, so a link is the evidence that tells a real host from the wildcard.
+All 36 further hosts were already named by a data source and had been left out as possible wildcard answers.
+Scripts, storage and related domains found nothing on either domain. They are tested with
+prepared pages, and storage also with the real providers.

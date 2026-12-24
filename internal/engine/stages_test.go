@@ -136,3 +136,33 @@ func TestVirtualHosts(t *testing.T) {
 		t.Errorf("insights: %+v", r.Insights)
 	}
 }
+
+func TestScriptsAndStorage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/app.js" {
+			w.Header().Set("Content-Type", "text/javascript")
+			fmt.Fprint(w, `fetch("https://vpn.example.com/");fetch("https://nothing.example.com");img="//acme-img.s3.amazonaws.com/x"`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<script src="/app.js"></script><a href="//api-dev.example.com">x</a>`)
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	port, _ := strconv.Atoi(u.Port())
+	e := newEngine(t, func(o *config.Options) { o.Probe, o.Scripts = true, true }, src("one", source.PDNS, "www.example.com"))
+	e.Prober = probe.New(probe.Config{Ports: []int{port}, Private: true, Scripts: true, Timeout: 2 * time.Second,
+		InScope: func(h string) bool { return strings.HasSuffix(h, ".example.com") }})
+	r := e.scan(t)
+	for name, from := range map[string]string{"vpn.example.com": "javascript", "api-dev.example.com": "http-response"} {
+		if h := find(r, name); h == nil || !slices.Contains(h.Sources, from) {
+			t.Errorf("%s: %+v", name, h)
+		}
+	}
+	if find(r, "nothing.example.com") != nil {
+		t.Error("a name in a script was believed without DNS")
+	}
+	if len(r.Storage) != 1 || r.Storage[0].Name != "acme-img" || r.Storage[0].Access != "" || !slices.Contains(r.Storage[0].Hosts, "www.example.com") {
+		t.Errorf("storage: %+v", r.Storage)
+	}
+}

@@ -12,7 +12,8 @@ import (
 
 type document struct {
 	title, icon, generator string
-	scripts                []string
+	scripts                []string // in lower case, for recognizing technology
+	sources                []string // as they are, for fetching
 }
 
 // parseHTML reads only what the prober needs, without building a tree.
@@ -51,6 +52,7 @@ func parseHTML(body []byte, contentType string) document {
 		case t.Data == "meta" && strings.EqualFold(attr(t, "name"), "generator"):
 			d.generator = clip(attr(t, "content"), 100)
 		case t.Data == "script" && attr(t, "src") != "" && len(d.scripts) < 50:
+			d.sources = append(d.sources, attr(t, "src"))
 			d.scripts = append(d.scripts, strings.ToLower(attr(t, "src")))
 		case t.Data == "link" && d.icon == "":
 			for _, rel := range strings.Fields(strings.ToLower(attr(t, "rel"))) {

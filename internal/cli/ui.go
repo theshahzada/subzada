@@ -317,6 +317,26 @@ func (u *ui) summary(r *model.Result) {
 			u.line("  Hosting  " + t)
 		}
 	}
+	if len(r.Storage) > 0 {
+		n := map[string]int{}
+		for _, x := range r.Storage {
+			n[x.Access]++
+		}
+		t := fmt.Sprintf("%d in use", len(r.Storage))
+		if r.HasMode("cloud") {
+			t += fmt.Sprintf(", %d open to everyone, %d missing", n["listable"], n["missing"])
+		} else {
+			t += " (--cloud checks whether they are open)"
+		}
+		u.line("  Storage  " + t)
+	}
+	if n := len(r.Related); n > 0 {
+		var l []string
+		for _, x := range r.Related[:min(n, 5)] {
+			l = append(l, x.Domain)
+		}
+		u.line("  Related  " + strings.Join(l, ", ") + more(n-5) + " (same certificates, not scanned)")
+	}
 	for i, x := range r.Strategy {
 		u.line([]string{"  Strategy ", "           "}[min(i, 1)] + x)
 	}

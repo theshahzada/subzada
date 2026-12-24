@@ -14,6 +14,10 @@ This project follows [semantic versioning](https://semver.org).
 - `subzada ai test` checks that the model answers
 - `--network` finds the network of each address, the hosting service, and more hosts through
   reverse DNS
+- host names in the pages of the target are used, and `--scripts` reads its JavaScript files too
+- the cloud storage that the target uses is listed, and `--cloud` checks whether it is open or missing
+- other domains on the same certificates are listed
+- `--known -` reads names from a pipe
 - `--vhosts` finds sites that a server delivers although DNS does not lead there
 - "Worth a look" in the summary and reports: conclusions from comparing hosts
 - `subzada mcp` lets AI agents read scans and reports, scan the domains you allow, and
@@ -22,7 +26,8 @@ This project follows [semantic versioning](https://semver.org).
 - CSV has the new columns `hosting` and `asn` at the end
 - `--no-history=false` now overrides `history: false` in the configuration
 
-`--all` and the profile `deep` now include `--network`, `--vhosts` and `--learn`.
+`--all` and the profile `deep` now include `--network`, `--vhosts`,
+`--learn`, `--scripts` and `--cloud`.
 
 ## [0.2.0] - 2026-12-24
 

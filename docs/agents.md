@@ -31,7 +31,7 @@ On Windows, give the full path of `subzada.exe` unless its folder is in `PATH`.
 | Tool | What it does |
 |---|---|
 | `list_scans` | domains with stored scans |
-| `get_overview` | statistics, conclusions, coverage and changes of the latest scan |
+| `get_overview` | statistics, conclusions, cloud storage, related domains, coverage and changes of the latest scan |
 | `get_hosts` | hosts, with search, priority filter and pages |
 | `get_report` | a report with the function and environment of each host, and the naming patterns |
 | `explain_host` | the evidence for one host |

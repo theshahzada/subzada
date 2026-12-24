@@ -27,6 +27,7 @@ permutation, and virtual hosts follow probing.
 | `internal/store` | history and comparison |
 | `internal/output`, `notify` | formats and webhooks |
 | `internal/names`, `model`, `rate` | host names, result types, rate limiter |
+| `internal/insight` | conclusions from comparing hosts, hosting services, related domains |
 | `internal/ai` | pattern miner, optional language models, classification, report |
 | `internal/testdns` | a DNS server for tests |
 

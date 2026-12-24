@@ -9,6 +9,7 @@
 
 **Using it**
 
+- [Workflows](workflows.md): penetration tests, bug bounties, red teams, AI agents
 - [Command line](usage.md): every option, tab completion, wildcards, coverage
 - [Configuration](configuration.md): settings, profiles, API keys, webhooks
 - [Sources and API keys](sources.md): all 41 sources, what they need, which were tried for real

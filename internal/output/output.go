@@ -2,6 +2,7 @@
 package output
 
 import (
+	"cmp"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -183,6 +184,20 @@ func writeMarkdown(w io.Writer, results []*model.Result) error {
 			b.WriteString("## Sites without DNS\n\n| Name | Server | Web | Title |\n|---|---|---|---|\n")
 			for _, v := range r.VHosts {
 				fmt.Fprintf(&b, "| %s | %s | %d | %s |\n", v.URL, v.IP, v.StatusCode, cell.Replace(v.Title))
+			}
+			b.WriteString("\n")
+		}
+		if len(r.Storage) > 0 {
+			b.WriteString("## Cloud storage in use\n\n| Provider | Name | Access | Used by |\n|---|---|---|---|\n")
+			for _, x := range r.Storage {
+				fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", x.Provider, x.Name, cmp.Or(x.Access, "not checked"), strings.Join(x.Hosts, ", "))
+			}
+			b.WriteString("\n")
+		}
+		if len(r.Related) > 0 {
+			b.WriteString("## Other domains on the same certificates\n\nNot scanned. A shared certificate suggests the same owner, but does not prove it.\n\n")
+			for _, x := range r.Related {
+				fmt.Fprintf(&b, "- %s (%s)\n", x.Domain, strings.Join(x.Hosts, ", "))
 			}
 			b.WriteString("\n")
 		}

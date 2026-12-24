@@ -480,3 +480,11 @@ func TestLearnAndReport(t *testing.T) {
 		t.Errorf("--passive --learn: %d %s", code, errOut)
 	}
 }
+
+func TestKnownNamesFromAPipe(t *testing.T) {
+	e := newEnv(t)
+	out, errs, code := e.runCtx(t.Context(), "later.example.com and invented.example.com\n", append(e.args, "-d", "example.com", "--known", "-")...)
+	if code != 0 || !strings.Contains(out, "later.example.com") || strings.Contains(out, "invented") {
+		t.Errorf("%d %s %s", code, out, errs)
+	}
+}

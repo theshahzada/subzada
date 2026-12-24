@@ -44,6 +44,7 @@ const (
 	srcHTTP     = "http-response"
 	srcKnown    = "imported"
 	srcReverse  = "reverse-dns"
+	srcScript   = "javascript"
 )
 
 // Observer follows a scan. Calls may come from several goroutines.
@@ -112,6 +113,7 @@ type scan struct {
 	visited  map[string]bool     // zones that recursion has dealt with
 	strategy []string
 	vhosts   []model.VHost
+	storage  []model.Storage
 	guesses  int // what is left of the limit for generated names
 	reports  map[string]*model.SourceReport
 	accepted map[string]bool // wildcard look-alikes that an earlier scan accepted
@@ -186,6 +188,9 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 		}
 		if o.Probe {
 			s.probe(ctx)
+		}
+		if o.Probe {
+			s.findStorage(ctx)
 		}
 		if o.VHosts && o.Probe {
 			s.findVHosts(ctx)
@@ -805,7 +810,7 @@ func (s *scan) probe(ctx context.Context) {
 		slices.Sort(todo)
 		s.Observer.Phase(s.root, "HTTP probing", len(todo))
 		var mu sync.Mutex
-		var found []string
+		var found, inScripts []string
 		forEach(ctx, todo, s.Options.ProbeWorkers, func(n string) {
 			s.mu.Lock()
 			h := s.hosts[n]
@@ -818,11 +823,13 @@ func (s *scan) probe(ctx context.Context) {
 			mu.Lock()
 			for _, r := range res {
 				found = append(found, probe.Names(r)...)
+				inScripts = append(inScripts, r.Page.ScriptHosts...)
 			}
 			mu.Unlock()
 			s.Observer.Tick(s.root, 1)
 		})
 		s.resolveFresh(ctx, srcHTTP, found)
+		s.resolveFresh(ctx, srcScript, inScripts)
 	}
 	if s.Browser != nil && ctx.Err() == nil {
 		s.screenshots(ctx)
@@ -867,7 +874,7 @@ func (s *scan) finish(ctx context.Context, q0, t0 int64) *model.Result {
 		on   bool
 		name string
 	}{{o.Resolve, "resolve"}, {o.ZoneChecks, "zone-checks"}, {o.Recursive, "recursive"}, {o.Brute, "brute"},
-		{o.Permute, "permute"}, {o.Probe, "probe"}, {o.Network, "network"}, {o.VHosts, "vhosts"}, {o.Learn, "learn"}, {o.AIGuesses > 0, "ai"}, {o.Auto, "auto"}} {
+		{o.Permute, "permute"}, {o.Probe, "probe"}, {o.Network, "network"}, {o.Scripts, "scripts"}, {o.Cloud, "cloud"}, {o.VHosts, "vhosts"}, {o.Learn, "learn"}, {o.AIGuesses > 0, "ai"}, {o.Auto, "auto"}} {
 		if m.on {
 			r.Modes = append(r.Modes, m.name)
 		}
@@ -932,6 +939,7 @@ func (s *scan) finish(ctx context.Context, q0, t0 int64) *model.Result {
 	r.Hosts = slices.DeleteFunc(slices.Clone(all), func(h *model.Host) bool { return !h.Reportable() })
 	r.Sources = s.sourceReports()
 	r.VHosts, r.Strategy = s.vhosts, s.strategy
+	r.Storage, r.Related = s.storage, insight.Related(r)
 	r.Insights = insight.Analyze(r)
 	r.Coverage = coverage(all, s.passiveSources())
 	st.Reported = len(r.Hosts)

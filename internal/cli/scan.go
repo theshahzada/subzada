@@ -135,6 +135,8 @@ func scanFlags(s *scanArgs, o *config.Options) *flag.FlagSet {
 	boolean(&o.Records, "records")
 	boolean(&o.Network, "network")
 	boolean(&o.VHosts, "vhosts")
+	boolean(&o.Scripts, "scripts")
+	boolean(&o.Cloud, "cloud")
 	boolean(&o.Auto, "auto")
 	str(&o.Screenshots, "screenshots")
 
@@ -225,7 +227,13 @@ func (a *App) scan(ctx context.Context, args []string) error {
 		return err
 	}
 	if in.knownFile != "" {
-		b, err := os.ReadFile(in.knownFile)
+		var b []byte
+		var err error
+		if in.knownFile == "-" {
+			b, err = io.ReadAll(a.Stdin)
+		} else {
+			b, err = os.ReadFile(in.knownFile)
+		}
 		if err != nil {
 			return err
 		}
@@ -330,15 +338,18 @@ func (s *scanArgs) apply(o *config.Options, fs *flag.FlagSet) error {
 	}
 	if s.all {
 		o.Recursive, o.Probe, o.AllSources, o.Network, o.VHosts, o.Learn = true, true, true, true, true, true
+		o.Scripts, o.Cloud = true, true
 		// --all --brute=false should mean what it says.
 		for name, p := range map[string]*bool{"brute": &o.Brute, "permute": &o.Permute, "zone-checks": &o.ZoneChecks,
-			"recursive": &o.Recursive, "probe": &o.Probe, "all-sources": &o.AllSources, "network": &o.Network, "vhosts": &o.VHosts, "learn": &o.Learn} {
+			"recursive": &o.Recursive, "probe": &o.Probe, "all-sources": &o.AllSources, "network": &o.Network, "vhosts": &o.VHosts, "learn": &o.Learn,
+			"scripts": &o.Scripts, "cloud": &o.Cloud} {
 			if set[name] {
 				*p = fs.Lookup(name).Value.(flag.Getter).Get().(bool)
 			}
 		}
 	}
-	if set["screenshots"] || set["ports"] || set["vhosts"] && o.VHosts {
+	if set["screenshots"] || set["ports"] || set["vhosts"] && o.VHosts ||
+		set["scripts"] && o.Scripts || set["cloud"] && o.Cloud {
 		o.Probe = true
 	}
 	if set["w"] || set["wordlist"] {
@@ -595,7 +606,7 @@ func (a *App) build(ctx context.Context, home string, in *scanArgs, o *config.Op
 		}
 		e.Prober = probe.New(probe.Config{
 			Ports: o.Ports, Timeout: o.ProbeTimeout, Retries: 1, RPS: o.ProbeRate, Redirects: o.Redirects,
-			Agent: agent, Headers: o.Headers, Favicon: o.Favicon, Private: o.ProbePrivate, Proxy: proxy, InScope: inScope,
+			Agent: agent, Headers: o.Headers, Favicon: o.Favicon, Scripts: o.Scripts || o.Auto, Private: o.ProbePrivate, Proxy: proxy, InScope: inScope,
 			Resolve: func(ctx context.Context, h string) []string { return e.Pool.Lookup(ctx, h, false).Addrs() },
 		})
 		closers = append(closers, e.Prober.Close)

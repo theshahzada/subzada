@@ -13,6 +13,7 @@ subzada -d example.com
 ```
 
 [Get started](docs/getting-started.md) ·
+[Workflows](docs/workflows.md) ·
 [Documentation](docs/README.md) ·
 [Sources and keys](docs/sources.md) ·
 [Comparison](docs/comparison.md) ·
@@ -61,6 +62,10 @@ services.
   icon hash, CDN and optional screenshots.
 - **Networks and hosting:** who announces each address, which cloud it belongs to, and
   what reverse DNS adds.
+- **Pages and scripts:** host names in the target's pages and, with `--scripts`, in its JavaScript.
+- **Cloud storage:** buckets that the target uses at Amazon, Google, Azure and DigitalOcean, and with
+  `--cloud` whether they are open to everyone or missing.
+- **Related domains** that share a certificate with the target, listed but not scanned.
 - **Virtual hosts:** sites that a server still delivers although their DNS entry is gone.
 - **`--auto`** picks the stages that fit what it finds, and gives a reason for each.
 - **Learns naming patterns:** `--learn` sees that `api-dev` and `web-prod` exist and tries
@@ -134,7 +139,9 @@ error, so pipes work: `subzada -d example.com --silent | sort`.
 | `--probe` | yes | yes | its web servers |
 | `--network` | yes, also Team Cymru | yes | nothing more |
 | `--vhosts` | yes | yes | its web servers, with up to 100 names each |
-| `--auto` | yes | many guesses | like `--active --probe`, and `--vhosts` if useful |
+| `--scripts` | yes | yes | its web servers, up to 10 files for each host |
+| `--cloud` | yes, also the storage providers | yes | like `--probe` |
+| `--auto` | yes, also Team Cymru, and storage providers if used | many guesses | like `--active --probe --scripts`, and `--vhosts` if useful |
 
 Defaults are moderate: 300 DNS queries and 40 HTTP requests per second.
 `--profile gentle` uses 30 and 3.

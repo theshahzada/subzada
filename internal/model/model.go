@@ -93,6 +93,34 @@ type HTTP struct {
 	Headers    map[string]string `json:"headers,omitempty"`
 	TLS        *TLS              `json:"tls,omitempty"`
 	Screenshot string            `json:"screenshot,omitempty"`
+	Page       Page              `json:"-"` // working data of the scan
+}
+
+// Page is what the content behind one URL refers to.
+type Page struct {
+	Hosts       []string // names in scope in the page itself
+	Scripts     []string // addresses of its scripts, in scope
+	ScriptHosts []string // names in scope in those scripts
+	Storage     []Storage
+}
+
+// Storage is a bucket or container at a cloud provider that the target uses.
+// Whether it also belongs to the target is not known.
+type Storage struct {
+	Provider string `json:"provider"`
+	Name     string `json:"name"`
+	URL      string `json:"url"`
+	// Access is empty when it was not checked. Otherwise it is listable
+	// (anyone can list the content), private, missing or unknown.
+	Access string   `json:"access,omitempty"`
+	Hosts  []string `json:"hosts"` // hosts whose content or alias refers to it
+}
+
+// Related is another registered domain that shares a certificate with hosts of
+// the target.
+type Related struct {
+	Domain string   `json:"domain"`
+	Hosts  []string `json:"hosts"`
 }
 
 // Redirect is one hop that was followed.
@@ -206,6 +234,8 @@ type Result struct {
 	Changes     []Change       `json:"changes,omitempty"`
 	Warnings    []string       `json:"warnings,omitempty"`
 	VHosts      []VHost        `json:"vhosts,omitempty"`
+	Storage     []Storage      `json:"storage,omitempty"`
+	Related     []Related      `json:"related,omitempty"`
 	Insights    []Insight      `json:"insights,omitempty"`
 	Strategy    []string       `json:"strategy,omitempty"` // decisions of the automatic mode
 }

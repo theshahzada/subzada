@@ -36,6 +36,7 @@ type Config struct {
 	Agent     string
 	Headers   map[string]string // sent to in-scope hosts only
 	Favicon   bool
+	Scripts   bool // read the scripts of pages for further names
 	Proxy     *url.URL
 	// Resolve returns addresses for a host the prober has no pinned address
 	// for, such as an in-scope redirect target.
@@ -53,6 +54,7 @@ type Prober struct {
 	cfg     Config
 	limiter *rate.Limiter
 	client  *http.Client
+	cloud   *http.Client // for storage providers
 }
 
 type pinKey struct{}
@@ -72,7 +74,7 @@ func New(cfg Config) *Prober {
 	if cfg.BodyLimit <= 0 {
 		cfg.BodyLimit = 1 << 20
 	}
-	p := &Prober{cfg: cfg, limiter: rate.New(cfg.RPS, time.Second, max(cfg.RPS/20, 1))}
+	p := &Prober{cfg: cfg, limiter: rate.New(cfg.RPS, time.Second, max(cfg.RPS/20, 1)), cloud: newCloudClient(cfg)}
 	// Five seconds cover two lost packets. A port that is still silent then is
 	// filtered. The limit is below the one for the whole request, so that the
 	// two cases can be told apart.
@@ -152,7 +154,10 @@ func Public(ip netip.Addr) bool {
 }
 
 // Close releases idle connections.
-func (p *Prober) Close() { p.client.CloseIdleConnections() }
+func (p *Prober) Close() {
+	p.client.CloseIdleConnections()
+	p.cloud.CloseIdleConnections()
+}
 
 // Host probes every configured port of host and returns the services found, in
 // the order of the ports.
@@ -182,6 +187,9 @@ func (p *Prober) Host(ctx context.Context, host string, addrs, cname []string) [
 		if r != nil {
 			out = append(out, *r)
 		}
+	}
+	if p.cfg.Scripts {
+		p.readScripts(ctx, out)
 	}
 	return out
 }
@@ -264,6 +272,10 @@ func (p *Prober) get(ctx context.Context, u string, r *model.HTTP) (*http.Respon
 }
 
 func (p *Prober) once(ctx context.Context, u string, r *model.HTTP) (*http.Response, []byte, error) {
+	return p.fetch(ctx, u, r, p.cfg.BodyLimit)
+}
+
+func (p *Prober) fetch(ctx context.Context, u string, r *model.HTTP, limit int64) (*http.Response, []byte, error) {
 	if err := p.limiter.Wait(ctx); err != nil {
 		return nil, nil, err
 	}
@@ -295,7 +307,7 @@ func (p *Prober) once(ctx context.Context, u string, r *model.HTTP) (*http.Respo
 	defer resp.Body.Close()
 	ms := time.Since(begin).Milliseconds()
 	// A body that breaks off still leaves a usable status and headers.
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, p.cfg.BodyLimit))
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, limit))
 	if p.cfg.Proxy == nil {
 		r.IP = ip
 	}
@@ -330,6 +342,7 @@ func (p *Prober) describe(ctx context.Context, r *model.HTTP, resp *http.Respons
 	}
 	doc := parseHTML(body, r.ContentType)
 	r.Title = doc.title
+	r.Page = p.page(resp.Request.URL, body, r.ContentType, doc)
 	r.Tech = fingerprint(h, resp.Cookies(), body, doc)
 	r.CDN = cdn(h, cname)
 	r.Unclaimed = ""
@@ -391,9 +404,10 @@ func selfSigned(c *x509.Certificate) bool {
 }
 
 // Names returns host names mentioned by a response: certificate names, content
-// security policy hosts and redirect targets. The caller applies the scope.
+// security policy hosts, redirect targets and names in the page. The caller
+// applies the scope.
 func Names(r model.HTTP) []string {
-	var out []string
+	out := slices.Clone(r.Page.Hosts)
 	if r.TLS != nil {
 		out = append(append(out, r.TLS.SANs...), r.TLS.SubjectCN)
 	}

@@ -22,6 +22,15 @@ func Analyze(r *model.Result) []model.Insight {
 		}
 	}
 	add("takeover", "alias to a service or name that nobody seems to use; check whether somebody else could claim it", takeover(r))
+	for _, x := range r.Storage {
+		what := x.Provider + " \"" + x.Name + "\""
+		switch x.Access {
+		case "missing":
+			add("missing-storage", "uses "+what+", which does not exist; check whether somebody else could create it", slices.Clone(x.Hosts))
+		case "listable":
+			add("open-storage", "uses "+what+", whose files anyone can list", slices.Clone(x.Hosts))
+		}
+	}
 	var v []string
 	for _, x := range r.VHosts {
 		if !slices.Contains(v, x.Name) {
