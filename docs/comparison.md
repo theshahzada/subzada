@@ -90,6 +90,24 @@ What this shows, and what not:
   do not exist: answers of two servers had been mixed up. Checking them by hand showed it. The
   cause is fixed and has a test, and the `--auto` row was measured afterwards.
 
+## With the benchmark harness
+
+Measured on 2026-12-24 with `bench real` from [benchmark.md](benchmark.md) on Windows: one run,
+two domains at a time, passive, no API keys. crt.sh failed for Subzada. Existing hosts, of 8, 8 and 4
+that the tools found together:
+
+| Tool | `vulnweb.com` | `testfire.net` | `zonetransfer.me` | Dead names | Seconds, sum |
+|---|---|---|---|---|---|
+| **Subzada** | 8 | 8 | 3 | 0 | 102 |
+| Subfinder with DNS checks (`-nW`) | 6 | 7 | 3 | 0 | 97 |
+| Subfinder | 6 | 7 | 3 | 549 | 60 |
+| Sublist3r | 6 | 4 | 0 | 2 | 46 |
+| Assetfinder | 5 | 2 | 1 | 0 | 67 |
+
+Amass was not run again. One of Sublist3r's sources failed with a program error. The host that
+Subzada missed is `email.zonetransfer.me`. In a check afterwards only `crtname` named it, a source
+that Subfinder has and Subzada does not.
+
 ## Guessing, before and after
 
 To measure guessing, a test serves an invented zone with 10 known and 39 hidden

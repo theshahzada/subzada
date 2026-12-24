@@ -23,8 +23,8 @@ that a service hides in a successful answer.
 | Networks | live, for the practice domains |
 | Virtual hosts, `--auto`, conclusions | offline DNS and web servers; `--auto` also live |
 | Cloud storage | prepared answers, and the real providers with public research data and names that nobody has (`SUBZADA_LIVE=1 go test ./internal/probe -run RealProviders`). Azure: only a missing account |
-| Language models | one real local model (Qwen3 4B) in the evaluation, a live scan and a report, see [ai.md](ai.md#real-models). Ollama, OpenAI and Claude: stand-in servers only; the Claude API was reached, but only to refuse a wrong key |
-| Agent interface | Claude Code connects and lists the tools; a live scan, a refused scan and queries with a small test client. Not yet a whole conversation with a model |
+| Language models | one real local model (Qwen3 4B) in the evaluation, a live scan and a report, see [ai.md](ai.md#real-models). Ollama, OpenAI and Claude: stand-in servers only; the Claude API was reached, but only refused a wrong key and an account without credits |
+| Agent interface | Claude Code connects and lists the tools; a live scan, a refused scan and queries with a small test client. The official MCP Python SDK passed 18 of 18 checks on Linux, with the build before the merge of the current AI layer; not repeated since. Not yet a whole conversation with a model |
 | Webhooks | tested with a local server, not with Discord or Slack |
 | Test suite on Linux, Windows and macOS (Apple and Intel chips), race detector on Linux | runs on GitHub for every push |
 

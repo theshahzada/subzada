@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/theshahzada/subzada/internal/ai"
 	"github.com/theshahzada/subzada/internal/model"
@@ -188,6 +189,8 @@ func (s *mcpServer) tools() []any {
 			map[string]any{"domain": domain}),
 		tool("explain_host", "All evidence for one host: who named it, what DNS and the web server said, how it changed.", true, []string{"host"},
 			map[string]any{"host": text("full host name")}),
+		tool("learn_patterns", "Names that follow the naming patterns of a domain's known hosts but were not seen. They are unchecked guesses; scan_domain checks the ones you pass to it. Sends nothing.", true, []string{"domain"},
+			map[string]any{"domain": domain, "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": maxProposed, "description": "names to return, default 50"}}),
 	}
 	if len(s.allowed) > 0 {
 		l = append(l, tool("scan_domain", "Run a new scan. It takes minutes and sends traffic. Allowed: "+strings.Join(s.allowed, ", ")+".", false,
@@ -223,6 +226,9 @@ func (s *mcpServer) call(ctx context.Context, q rpc) {
 	var p struct {
 		Name string          `json:"name"`
 		Args json.RawMessage `json:"arguments"`
+		Meta struct {
+			Token json.RawMessage `json:"progressToken"`
+		} `json:"_meta"`
 	}
 	var in toolArgs
 	if json.Unmarshal(q.Params, &p) != nil || len(p.Args) > 0 && json.Unmarshal(p.Args, &in) != nil {
@@ -256,6 +262,8 @@ func (s *mcpServer) call(ctx context.Context, q rpc) {
 		reply(ai.NewDigest(r, nil).Markdown(), nil)
 	case "explain_host":
 		reply(s.capture(func(a *App) error { return a.explain([]string{in.Host}) }))
+	case "learn_patterns":
+		reply(s.patterns(in.Domain, in.Limit))
 	case "scan_domain":
 		if !slices.Contains(s.allowed, in.Domain) {
 			reply(nil, fmt.Errorf("scanning %q is not allowed: the user has to start this server with --allow and the domain", in.Domain))
@@ -289,7 +297,9 @@ func (s *mcpServer) call(ctx context.Context, q rpc) {
 				delete(s.cancels, string(q.ID))
 				s.mu.Unlock()
 			}()
+			stop := s.heartbeat(c, p.Meta.Token)
 			v, err := s.scan(c, in)
+			stop()
 			if c.Err() == nil { // a cancelled request gets no answer
 				reply(v, err)
 			}
@@ -297,6 +307,67 @@ func (s *mcpServer) call(ctx context.Context, q rpc) {
 	default:
 		s.send(rpc{ID: q.ID, Error: &rpcError{-32602, "unknown tool " + p.Name}})
 	}
+}
+
+// heartbeatEvery is how often a running scan reports that it is alive.
+var heartbeatEvery = 10 * time.Second
+
+// heartbeat sends progress notifications until stop is called, if the client
+// asked for them with a progress token. Clients may give up on a call that
+// stays silent. The progress counts seconds, because nobody knows in advance
+// how long a scan takes.
+func (s *mcpServer) heartbeat(ctx context.Context, token json.RawMessage) (stop func()) {
+	if len(token) == 0 || string(token) == "null" {
+		return func() {}
+	}
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		start := time.Now()
+		t := time.NewTicker(heartbeatEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				d := time.Since(start)
+				params, err := json.Marshal(map[string]any{"progressToken": token, "progress": d.Seconds(),
+					"message": fmt.Sprintf("scan running for %ds", int(d.Seconds()))})
+				if err == nil {
+					s.send(rpc{Method: "notifications/progress", Params: params})
+				}
+			}
+		}
+	})
+	return func() { close(done); wg.Wait() }
+}
+
+// patterns returns names that follow the patterns of the latest scan.
+func (s *mcpServer) patterns(domain string, limit int) (any, error) {
+	r, err := s.load(domain)
+	if err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	var learn []string
+	seen := map[string]bool{}
+	for _, h := range r.Known() {
+		seen[h.Name] = true
+		if h.Status.Exists() || h.Status == model.Unchecked {
+			learn = append(learn, h.Name)
+		}
+	}
+	p := ai.Learn(learn, r.Domain)
+	guesses := p.Candidates(min(limit, maxProposed), func(n string) bool { return seen[n] })
+	if guesses == nil {
+		guesses = []string{}
+	}
+	return map[string]any{"domain": r.Domain, "scanned": r.Started, "patterns": p, "unchecked_guesses": guesses}, nil
 }
 
 func (s *mcpServer) list() (any, error) {

@@ -27,6 +27,7 @@
 
 - [Research](research.md): what the source code of six other tools teaches
 - [Comparison](comparison.md): measured against them, losses included
+- [Benchmark](benchmark.md): repeat the comparison yourself, and a lab with known answers
 - [Roadmap](roadmap.md): what comes next, and what will not
 - [Testing](testing.md): what was checked, and what was not
 - [Security and responsible use](../SECURITY.md)

@@ -70,7 +70,7 @@ func TestAgentInterface(t *testing.T) {
 	for _, x := range got["2"]["result"].(map[string]any)["tools"].([]any) {
 		names = append(names, x.(map[string]any)["name"].(string))
 	}
-	if !slices.Equal(names, []string{"list_scans", "get_overview", "get_hosts", "get_report", "explain_host"}) {
+	if !slices.Equal(names, []string{"list_scans", "get_overview", "get_hosts", "get_report", "explain_host", "learn_patterns"}) {
 		t.Errorf("tools without --allow: %v", names)
 	}
 	for id, want := range map[string]string{"3": `"example.com"`, "4": `"matching":1`, "5": `"live":3`, "6": "Named by"} {
@@ -106,7 +106,7 @@ func (p patient) Read(b []byte) (int, error) {
 		return n, nil
 	}
 	for range 200 {
-		if st, err := os.Stat(p.answer.Name()); err == nil && st.Size() > 0 {
+		if b, err := os.ReadFile(p.answer.Name()); err == nil && strings.Contains(string(b), `"id":`) {
 			break
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -116,6 +116,17 @@ func (p patient) Read(b []byte) (int, error) {
 
 // talkScan asks for one scan of example.com, which is allowed, and waits for it.
 func (e *env) talkScan(t *testing.T, args string) map[string]map[string]any {
+	t.Helper()
+	b := e.scanOutput(t, tool(1, "scan_domain", args))
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatalf("not one message: %q", b)
+	}
+	return map[string]map[string]any{"1": m}
+}
+
+// scanOutput returns everything the server writes for one request.
+func (e *env) scanOutput(t *testing.T, request string) []byte {
 	t.Helper()
 	conf := fmt.Sprintf("defaults:\n  sources: [anubis]\n  resolvers: [%s]\n  history: false\n", strings.ReplaceAll(e.args[3], ",", ", "))
 	if err := os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte(conf), 0o600); err != nil {
@@ -134,7 +145,7 @@ func (e *env) talkScan(t *testing.T, args string) map[string]map[string]any {
 	}
 	defer errs.Close()
 	e.app.Stdout, e.app.Stderr = out, errs
-	e.app.Stdin = patient{strings.NewReader(tool(1, "scan_domain", args) + "\n"), out}
+	e.app.Stdin = patient{strings.NewReader(request + "\n"), out}
 	if code := e.app.Main(t.Context(), []string{"mcp", "--allow", "example.com"}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
@@ -142,11 +153,64 @@ func (e *env) talkScan(t *testing.T, args string) map[string]map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
-		t.Fatalf("not one message: %q", b)
+	return b
+}
+
+// A client that asks for progress hears from a long scan until its answer.
+func TestAgentHearsProgress(t *testing.T) {
+	defer func(d time.Duration) { heartbeatEvery = d }(heartbeatEvery)
+	heartbeatEvery = time.Millisecond
+	e := newEnv(t)
+	b := e.scanOutput(t, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scan_domain","arguments":{"domain":"example.com"},"_meta":{"progressToken":"tok-1"}}}`)
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	last := -1.0
+	for i, l := range lines {
+		var m struct {
+			ID     int
+			Method string
+			Params struct {
+				Token    string `json:"progressToken"`
+				Progress float64
+			}
+		}
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			t.Fatalf("not a message: %q", l)
+		}
+		if i == len(lines)-1 {
+			if m.ID != 1 {
+				t.Errorf("the last message is not the answer: %q", l)
+			}
+		} else if m.Method != "notifications/progress" || m.Params.Token != "tok-1" || m.Params.Progress <= last {
+			t.Errorf("bad progress after %v: %q", last, l)
+		}
+		last = m.Params.Progress
 	}
-	return map[string]map[string]any{"1": m}
+	if len(lines) < 2 {
+		t.Error("no progress")
+	}
+}
+
+func TestAgentGetsGuesses(t *testing.T) {
+	e := newEnv(t)
+	e.name = []string{"www.example.com", "api.example.com"}
+	if _, errs, code := e.run(append(e.args, "example.com")...); code != 0 {
+		t.Fatal(errs)
+	}
+	got := e.talk(nil, tool(1, "learn_patterns", `{"domain":"example.com","limit":5}`), tool(2, "learn_patterns", `{"domain":"example.net"}`))
+	text, failed := toolText(got["1"])
+	var p struct {
+		Patterns struct{ Names int }
+		Guesses  []string `json:"unchecked_guesses"`
+	}
+	if err := json.Unmarshal([]byte(text), &p); failed || err != nil || p.Patterns.Names < 2 || len(p.Guesses) != 5 {
+		t.Errorf("%v %v %s", failed, err, text)
+	}
+	if slices.Contains(p.Guesses, "www.example.com") {
+		t.Errorf("a known name as a guess: %v", p.Guesses)
+	}
+	if _, failed := toolText(got["2"]); !failed {
+		t.Error("guesses without a scan")
+	}
 }
 
 func TestAgentMayScanAllowedDomains(t *testing.T) {

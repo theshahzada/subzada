@@ -1,0 +1,101 @@
+"""Checks "subzada mcp" with the official MCP Python SDK, as an agent host would.
+
+    python3 -m venv .venv && .venv/bin/pip install mcp
+    .venv/bin/python scripts/mcp-check/check.py ./subzada [domain]
+
+It starts the server with a temporary SUBZADA_HOME and --allow <domain>, does
+the handshake, lists the tools and calls each of them once. scan_domain runs in
+passive mode, so only public data sources are asked and nothing is sent to the
+domain itself. The default domain is example.com.
+"""
+
+import asyncio
+import json
+import os
+import sys
+import tempfile
+import time
+
+from mcp import ClientSession
+from mcp.client.stdio import StdioServerParameters, stdio_client
+
+
+def attr(obj, snake, camel):
+    """Version 2 of the SDK names fields in snake_case, version 1 in camelCase."""
+    return getattr(obj, snake) if hasattr(obj, snake) else getattr(obj, camel)
+
+
+def failed(result):
+    return attr(result, "is_error", "isError")
+
+
+def text(result):
+    return "".join(getattr(c, "text", "") for c in result.content)
+
+
+async def main(binary, domain):
+    home = tempfile.mkdtemp(prefix="subzada-mcp-")
+    params = StdioServerParameters(command=binary, args=["mcp", "--allow", domain],
+                                   env={**os.environ, "SUBZADA_HOME": home})
+    checks = []
+
+    def check(name, ok, detail=""):
+        checks.append((name, ok))
+        print(("PASS " if ok else "FAIL ") + name + (": " + detail if detail else ""), flush=True)
+
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            init = await session.initialize()
+            info = attr(init, "server_info", "serverInfo")
+            check("initialize", info.name == "subzada",
+                  f"protocol {attr(init, 'protocol_version', 'protocolVersion')}, server {info.name} {info.version}")
+            check("instructions", bool(init.instructions))
+            await session.send_ping()
+            check("ping", True)
+
+            tools = {t.name: t for t in (await session.list_tools()).tools}
+            check("tools/list", {"list_scans", "get_overview", "get_hosts", "explain_host", "scan_domain"} <= set(tools),
+                  ", ".join(sorted(tools)))
+            for t in tools.values():
+                check(f"schema of {t.name}", attr(t, "input_schema", "inputSchema").get("type") == "object")
+
+            r = await session.call_tool("get_overview", {"domain": domain})
+            check("get_overview before any scan is an error", failed(r), text(r)[:80])
+
+            r = await session.call_tool("scan_domain", {"domain": "not-allowed.example"})
+            check("scan of a domain that was not allowed is refused", failed(r), text(r)[:100])
+
+            start = time.time()
+            r = await session.call_tool("scan_domain", {"domain": domain, "mode": "passive"})
+            overview = json.loads(text(r)) if not failed(r) else {}
+            check("scan_domain passive", not failed(r) and overview.get("domain") == domain,
+                  f"{time.time() - start:.0f}s, {overview.get('stats', {}).get('reported', '?')} hosts")
+
+            r = await session.call_tool("list_scans", {})
+            scans = json.loads(text(r))
+            check("list_scans", any(s["domain"] == domain for s in scans), text(r)[:100])
+
+            r = await session.call_tool("get_hosts", {"domain": domain, "limit": 5})
+            hosts = json.loads(text(r))
+            check("get_hosts", not failed(r) and "hosts" in hosts, f"{hosts.get('matching')} matching")
+
+            if hosts.get("hosts"):
+                name = hosts["hosts"][0]["host"]
+                r = await session.call_tool("explain_host", {"host": name})
+                check("explain_host", not failed(r) and name in text(r), text(r).splitlines()[0] if text(r) else "")
+
+            try:
+                r = await session.call_tool("no_such_tool", {})
+                check("unknown tool is an error", failed(r))
+            except Exception as e:  # a JSON-RPC error is also correct
+                check("unknown tool is an error", True, type(e).__name__)
+
+    bad = [n for n, ok in checks if not ok]
+    print(f"\n{len(checks) - len(bad)} of {len(checks)} checks passed")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    sys.exit(asyncio.run(main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "example.com")))

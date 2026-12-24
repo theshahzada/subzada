@@ -26,6 +26,9 @@ This project follows [semantic versioning](https://semver.org).
 - "Worth a look" in the summary and reports: conclusions from comparing hosts
 - `subzada mcp` lets AI agents read scans and reports, scan the domains you allow, and
   propose names that DNS then checks
+- agents can ask for likely names with `learn_patterns`, and hear from long scans while they run
+- `scripts/bench` compares Subzada with other tools: a lab with known answers, and real domains
+  with an independent check of every name
 - sources that usually answer fast are given up sooner when they are stuck
 - CSV has the new columns `hosting` and `asn` at the end
 - `--no-history=false` now overrides `history: false` in the configuration

@@ -1,0 +1,85 @@
+# Benchmark harness
+
+`scripts/bench` compares Subzada with other tools in a way that anyone can
+repeat, and writes the results as JSON and Markdown. It has two modes.
+
+```
+go build -o bench ./scripts/bench
+./bench lab  -subzada ./subzada -httpx httpx                 # ground truth, offline
+./bench real -domains vulnweb.com,testfire.net -bin subzada=./subzada \
+             -bin sublist3r=/path/to/sublist3r.py              # real domains
+```
+
+> `real` mode asks public data sources about the domains and then checks every
+> reported name with DNS. Use only domains that you own or may test.
+
+## `lab`: ground truth on this machine
+
+The harness starts a DNS server and a web server on the loopback interface and
+builds a zone in which every answer is known:
+
+- live hosts, three in four with a web service, with status codes 200, 403,
+  404 and 500 and titles that include an HTML entity and non-ASCII letters;
+- names that do not exist;
+- a zone with a wildcard, and names that only the wildcard answers;
+- an alias to a host that is gone, as a recursive resolver reports it.
+
+Subzada gets all names and must tell the real ones from the rest. Then Subzada
+and httpx probe them, and both are scored on services found, missed and
+invented, and on status codes and titles. Nothing leaves the machine. The other
+tools are left out of this mode because they cannot check a given list of
+names: they only ask data sources.
+
+Options: `-hosts` (300), `-seed`, `-timeout`, `-out`. httpx runs with
+`-t 50 -rl 100000`, so that its default rate limit does not decide the result;
+Subzada runs with its defaults, which are 30 probe workers, and `--dns-rate 0
+--probe-rate 0`.
+
+### Results on 2026-12-24
+
+Linux container, 4 cores; Subzada built from this branch, httpx 1.13.1. Three
+runs with 5,000 live hosts, 3,773 web services and 6,751 names:
+
+| Task | Tool | Result | Seconds | CPU seconds | Max memory |
+|---|---|---|---|---|---|
+| tell real names from the rest | Subzada | 5,000 of 5,000 right, 0 wrong (no wildcard name accepted), alias to a missing host found | 0.20 to 0.24 | 0.24 to 0.28 | 32 to 39 MB |
+| probe web services, DNS included | Subzada | 3,773 found, 0 missed, 0 invented, every status code and title right | 1.14 to 1.27 | 2.72 to 3.00 | 176 to 191 MB |
+| probe web services | httpx | 3,773 found, 0 missed, 0 invented, every status code and title right | 2.66 to 3.01 | 5.71 to 6.00 | 366 to 378 MB |
+
+With 300 hosts both tools were also right on every service; Subzada took 0.1
+seconds and 29 MB, httpx 1.0 seconds and 256 MB.
+
+Windows 11, Intel i7-1270P, Subzada of the same day after merging, httpx 1.13.1, two runs of the
+same size. Both tools found every service with every status code and title again:
+
+| Task | Tool | Seconds | CPU seconds |
+|---|---|---|---|
+| tell real names from the rest | Subzada, 5,000 of 5,000 right | 0.57 and 1.45 | 1.1 and 1.2 |
+| probe web services, DNS included | Subzada | 4.9 and 5.5 | 30 and 32 |
+| probe web services | httpx | 6.8 and 7.1 | 45 and 48 |
+
+What this shows: on a clean local zone both probe correctly, and Subzada does
+it in less time and memory. What it does not show: behaviour on the internet,
+with slow or hostile servers, TLS, redirects and rate limits, and httpx's far
+broader fingerprinting. A loopback server answers in microseconds, so the
+times measure the tools themselves, not the network.
+
+## `real`: real domains, checked independently
+
+Each tool runs once per domain in its passive mode, with a time limit:
+`subzada -d D` (sources, then its own DNS check), `subfinder -d D` and
+`subfinder -d D -nW`, `assetfinder --subs-only D`, `amass enum -d D` followed by
+`amass subs -names -d D` (Amass 5 keeps its results in a database), and
+`sublist3r -d D`. Every name a tool prints is collected, whatever the format.
+
+All names are then checked with a separate DNS client against several
+resolvers (`-resolvers`, by default 1.1.1.1, 8.8.8.8 and 9.9.9.9). A name
+**exists** when two resolvers return an address that is not the wildcard answer
+of its zone; it is **dead** when they return none, **wildcard** when the address
+is the wildcard's, and **unclear** otherwise. For each tool and domain the table
+gives reported, existing, dead, wildcard, unclear, **unique** (existing hosts
+that no other tool found), **coverage** (existing hosts as a share of all
+existing hosts that any tool found), time, CPU time and peak memory. Peak memory
+comes from the operating system and is missing on Windows.
+
+Results are in [comparison.md](comparison.md#with-the-benchmark-harness).
