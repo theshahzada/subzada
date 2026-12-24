@@ -249,7 +249,7 @@ func (a *App) sources(ctx context.Context, args []string) error {
 		srcs = slices.DeleteFunc(srcs, func(s source.Source) bool { return !slices.Contains(only, s.Info().Name) })
 	}
 	ready := 0
-	fmt.Fprintf(a.Stdout, "%s\n", st.bold(fmt.Sprintf("%-16s %-8s %-9s %-13s %s", "SOURCE", "TYPE", "KEY", "STATE", "WEBSITE / KEY FORMAT")))
+	fmt.Fprintf(a.Stdout, "%s\n", st.bold(fmt.Sprintf("%-16s %-8s %-9s %-13s %-15s %s", "SOURCE", "TYPE", "KEY", "STATE", "WORKED", "WEBSITE / KEY FORMAT")))
 	for _, s := range source.Sorted(srcs) {
 		in := s.Info()
 		state, paint := "ready", st.green
@@ -269,13 +269,20 @@ func (a *App) sources(ctx context.Context, args []string) error {
 		if n := len(keys[in.Name]); n > 0 {
 			key = fmt.Sprintf("set (%d)", n)
 		}
+		worked := "-"
+		if e, ok := health.Entry(in.Name); ok && e.Runs > 0 {
+			worked = fmt.Sprintf("%d/%d", e.Runs-e.Failures, e.Runs)
+			if e.AvgMillis > 0 {
+				worked += fmt.Sprintf(" %.1fs", float64(e.AvgMillis)/1000)
+			}
+		}
 		info := in.Website
 		if in.KeyFormat != "" {
 			info += "  key: " + in.KeyFormat
 		}
-		fmt.Fprintf(a.Stdout, "%-16s %-8s %-9s %s %s\n", in.Name, in.Category, key, paint(pad(state, 13)), info)
+		fmt.Fprintf(a.Stdout, "%-16s %-8s %-9s %s %-15s %s\n", in.Name, in.Category, key, paint(pad(state, 13)), worked, info)
 	}
-	fmt.Fprintf(a.Stdout, "\n%d of %d sources can be used. Add API keys with \"subzada setup\"\nand try every source with \"subzada sources test\".\n", ready, len(srcs))
+	fmt.Fprintf(a.Stdout, "\n%d of %d sources can be used. WORKED counts past scans\nand the usual time. Add API keys with \"subzada setup\"\nand try every source with \"subzada sources test\".\n", ready, len(srcs))
 	return nil
 }
 

@@ -11,7 +11,7 @@
 
 - [Command line](usage.md): every option, tab completion, wildcards, coverage
 - [Configuration](configuration.md): settings, profiles, API keys, webhooks
-- [Sources and API keys](sources.md): all 38 sources, what they need, which were tried for real
+- [Sources and API keys](sources.md): all 41 sources, what they need, which were tried for real
 - [Output formats](output.md): every file format and the JSON fields
 
 **Extending it**
@@ -22,7 +22,8 @@
 
 **Background**
 
-- [Research](research.md): what the source code of five other tools teaches
+- [Research](research.md): what the source code of six other tools teaches
 - [Comparison](comparison.md): measured against them, losses included
+- [Roadmap](roadmap.md): what comes next, and what will not
 - [Testing](testing.md): what was checked, and what was not
 - [Security and responsible use](../SECURITY.md)

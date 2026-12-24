@@ -178,9 +178,16 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 		}
 		return ok
 	}
-	others := func() bool {
+	started := 0
+	// others reports whether a silent source is the odd one out. When most
+	// sources are silent, the connection here is the more likely cause, so they
+	// get a second period before the plain rule applies.
+	others := func(again bool) bool {
 		mu.Lock()
 		defer mu.Unlock()
+		if !again && answered*3 < started {
+			return false
+		}
 		// Two sources that answered without knowing a name are an answer too.
 		return found > 0 || answered >= 2
 	}
@@ -189,6 +196,7 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 	var start func(Source)
 	start = func(s Source) {
 		mu.Lock()
+		started++
 		running++
 		mu.Unlock()
 		wg.Go(func() {
@@ -311,7 +319,7 @@ func set(l []string) map[string]bool {
 	return m
 }
 
-func (r *Runner) runOne(parent context.Context, s Source, domain string, emit func(source, name string) bool, others func() bool, obs Observer) (rep model.SourceReport, slow bool) {
+func (r *Runner) runOne(parent context.Context, s Source, domain string, emit func(source, name string) bool, others func(again bool) bool, obs Observer) (rep model.SourceReport, slow bool) {
 	found := 0
 	in := s.Info()
 	if obs != nil {
@@ -332,15 +340,18 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 		if r.cfg.Health.Failing(in.Name) {
 			wait /= 3 // it gets a chance to recover, but not much time
 		}
-		t := time.AfterFunc(wait, func() {
+		check := func(again bool) {
 			mu.Lock()
 			silent := found == 0
 			mu.Unlock()
-			if silent && others() {
+			if silent && others(again) {
 				stop(errSlow)
 			}
-		})
-		defer t.Stop()
+		}
+		first := time.AfterFunc(wait, func() { check(false) })
+		defer first.Stop()
+		second := time.AfterFunc(2*wait, func() { check(true) })
+		defer second.Stop()
 	}
 	seen := map[string]struct{}{}
 	q := &Query{

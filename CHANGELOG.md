@@ -4,6 +4,14 @@ This project follows [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+- `--known <file>`: check names you already have and use them for guessing
+- guessing goes on in rounds until nothing new turns up, tries the word without its
+  number (`web03` gives `web`) and starts series (`mail` gives `mail2`)
+- recursion also visits zones that only guessing revealed
+- `unclaimed` marks aliases to a hosting service that says the address is unused
+- new sources `racent`, `myssl` and `netlas`
+- `subzada sources` shows how often and how fast each source worked for you
+- sources get more time when nearly all of them are slow
 - removed the list of closed services from the program and the documentation
 
 ## [0.1.0] - 2026-12-24

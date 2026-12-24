@@ -223,6 +223,7 @@ func changes(o, h *model.Host) []model.Change {
 			continue
 		}
 		add("http_status "+p.URL, strconv.Itoa(w.StatusCode), strconv.Itoa(p.StatusCode))
+		add("unclaimed "+p.URL, w.Unclaimed, p.Unclaimed)
 		add("title "+p.URL, w.Title, p.Title)
 		add("server "+p.URL, w.Server, p.Server)
 	}

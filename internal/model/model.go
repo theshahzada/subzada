@@ -69,25 +69,28 @@ func (h *Host) Reportable() bool {
 
 // HTTP is the result of probing one URL.
 type HTTP struct {
-	URL           string            `json:"url"`
-	FinalURL      string            `json:"final_url,omitempty"`
-	StatusCode    int               `json:"status_code"`
-	Title         string            `json:"title,omitempty"`
-	Server        string            `json:"server,omitempty"`
-	ContentType   string            `json:"content_type,omitempty"`
-	ContentLength int64             `json:"content_length"`
-	BodySHA256    string            `json:"body_sha256,omitempty"`
-	FaviconHash   *int32            `json:"favicon_hash,omitempty"`
-	Tech          []string          `json:"tech,omitempty"`
-	CDN           string            `json:"cdn,omitempty"`
-	IP            string            `json:"ip,omitempty"`
-	Protocol      string            `json:"protocol,omitempty"`
-	Redirects     []Redirect        `json:"redirects,omitempty"`
-	Location      string            `json:"location,omitempty"`
-	ResponseMS    int64             `json:"response_ms"`
-	Headers       map[string]string `json:"headers,omitempty"`
-	TLS           *TLS              `json:"tls,omitempty"`
-	Screenshot    string            `json:"screenshot,omitempty"`
+	URL           string   `json:"url"`
+	FinalURL      string   `json:"final_url,omitempty"`
+	StatusCode    int      `json:"status_code"`
+	Title         string   `json:"title,omitempty"`
+	Server        string   `json:"server,omitempty"`
+	ContentType   string   `json:"content_type,omitempty"`
+	ContentLength int64    `json:"content_length"`
+	BodySHA256    string   `json:"body_sha256,omitempty"`
+	FaviconHash   *int32   `json:"favicon_hash,omitempty"`
+	Tech          []string `json:"tech,omitempty"`
+	CDN           string   `json:"cdn,omitempty"`
+	// Unclaimed names the hosting service that the host is an alias of, when
+	// the service answers that nobody uses this address.
+	Unclaimed  string            `json:"unclaimed,omitempty"`
+	IP         string            `json:"ip,omitempty"`
+	Protocol   string            `json:"protocol,omitempty"`
+	Redirects  []Redirect        `json:"redirects,omitempty"`
+	Location   string            `json:"location,omitempty"`
+	ResponseMS int64             `json:"response_ms"`
+	Headers    map[string]string `json:"headers,omitempty"`
+	TLS        *TLS              `json:"tls,omitempty"`
+	Screenshot string            `json:"screenshot,omitempty"`
 }
 
 // Redirect is one hop that was followed.

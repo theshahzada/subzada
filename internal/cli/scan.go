@@ -35,6 +35,7 @@ import (
 type scanArgs struct {
 	domains, exclude               list
 	listFile, excludeFile, cfg     string
+	knownFile, known               string // known is the content of the file
 	profile, format, outFile       string
 	resolverFile                   string
 	json, silent, verbose, noColor bool
@@ -117,6 +118,7 @@ func scanFlags(s *scanArgs, o *config.Options) *flag.FlagSet {
 	fs.Var(&s.exclude, "exclude", "")
 	str(&s.listFile, "l", "list")
 	str(&s.excludeFile, "exclude-file")
+	str(&s.knownFile, "known")
 	str(&s.cfg, "config")
 	str(&s.profile, "profile")
 
@@ -210,6 +212,13 @@ func (a *App) scan(ctx context.Context, args []string) error {
 	domains, err := a.targets(&in)
 	if err != nil {
 		return err
+	}
+	if in.knownFile != "" {
+		b, err := os.ReadFile(in.knownFile)
+		if err != nil {
+			return err
+		}
+		in.known = string(b)
 	}
 	if in.excludeFile != "" {
 		l, err := readLines(in.excludeFile)
@@ -514,6 +523,7 @@ func (a *App) build(ctx context.Context, home string, in *scanArgs, o *config.Op
 		return fail(usageError{err})
 	}
 	e := &engine.Engine{
+		Known:   in.known,
 		Version: a.Version, Options: *o, Runner: runner, Exclude: in.exclude, CT: ct, Observer: u, AXFRPort: a.AXFRPort,
 	}
 	if o.History {

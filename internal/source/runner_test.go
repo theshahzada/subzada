@@ -330,3 +330,41 @@ func TestHealthPausesAndRecovers(t *testing.T) {
 		t.Errorf("explicit source: %s", got)
 	}
 }
+
+// When nearly every source is silent, the connection is slow and not the
+// sources, so they get more time.
+func TestPatienceOnASlowConnection(t *testing.T) {
+	late := func(name string) Source {
+		return New(Info{Name: name, Category: PDNS, Rate: 10000}, func(ctx context.Context, q *Query) error {
+			select {
+			case <-time.After(300 * time.Millisecond):
+				q.Emit(name + ".example.com")
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
+	}
+	quick := New(Info{Name: "quick", Category: PDNS, Rate: 10000}, func(_ context.Context, q *Query) error {
+		q.Emit("quick.example.com")
+		return nil
+	})
+	srcs := []Source{quick, late("a"), late("b"), late("c"), late("d")}
+	got := statuses(t, RunnerConfig{Sources: srcs, Patience: 200 * time.Millisecond})
+	for _, n := range []string{"a", "b", "c", "d"} {
+		if got[n] != "ok" {
+			t.Errorf("%s: %s", n, got[n])
+		}
+	}
+	if got = statuses(t, RunnerConfig{Sources: srcs[:2], Patience: 200 * time.Millisecond}); got["a"] != "failed" {
+		t.Errorf("one slow source among quick ones: %s", got["a"])
+	}
+}
+
+func TestRacentWithoutMatches(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"code":0,"data":[]}`)) }))
+	defer srv.Close()
+	if got := statuses(t, RunnerConfig{Sources: []Source{racent(srv.URL)}}); got["racent"] != "ok" {
+		t.Errorf("status %s", got["racent"])
+	}
+}

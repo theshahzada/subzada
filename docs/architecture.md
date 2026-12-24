@@ -6,6 +6,9 @@ previous scan ───┘                                                  │
    report <─ comparison <─ priorities <─ HTTP probing <─ permutation┘
 ```
 
+Permutation works in rounds: what one round finds is material for the next. If
+guessing reveals a zone that no source mentioned, recursion visits it afterwards.
+
 Every name passes the same checks, whichever stage found it, and names found
 late, for example in a certificate, go back to the DNS checks.
 

@@ -28,7 +28,7 @@ to everyone. `api` and `mail` have their duties. But somewhere there is also a
 `staging-old` that nobody has visited in years, with its door still open. The
 family tree on the wall shows five names, while the kingdom has fifty.
 
-Subzada is the genealogist. It reads the public records, questions up to 38 witnesses,
+Subzada is the genealogist. It reads the public records, questions up to 41 witnesses,
 turns away the impostors, and puts a family tree on the table with evidence
 for every name, and an honest estimate of how many are still missing.
 
@@ -45,7 +45,7 @@ services.
 
 ## What it does
 
-- **38 passive sources.** 11 work without an API key. If one fails, slower
+- **41 passive sources.** 13 work without an API key. If one fails, slower
   reserve sources of the same kind take its place, and a source that keeps
   failing is paused for a while.
 - **DNS checks** over several tested resolvers, with retries on another
@@ -53,7 +53,10 @@ services.
 - **Wildcard filtering per zone**, not only at the top. A name that looks like a
   wildcard answer is kept only when independent evidence says it is real.
 - **Active discovery** when you ask for it: brute force, permutations, zone
-  transfer, NSEC walking, SRV records and recursion into busy sub-zones.
+  transfer, NSEC walking, SRV records and recursion into busy sub-zones. Every
+  find feeds the next guesses until nothing new turns up or the limit is reached.
+- **Builds on what you have.** `--known hosts.txt` takes the output of any other
+  tool, checks every name and guesses from it.
 - **HTTP probing:** status, title, server, technology, redirects, certificate,
   icon hash, CDN and optional screenshots.
 - **History:** every scan is compared with the last one. A host that a source
@@ -63,7 +66,8 @@ services.
   thorough scan from a thin one.
 - **Evidence for every host.** `subzada explain www.example.com` shows who named
   it, what DNS said, how it changed and why it has its priority.
-- **Priorities with reasons**, for example "alias to a missing host" or
+- **Priorities with reasons**, for example "alias to a missing host", "alias to a
+  hosting service that says nobody uses this address" or
   "administration name", so you know where to look first.
 - **Reports** as text, JSON, JSON Lines, CSV, Markdown, or one HTML file with
   search, filters and sorting that works offline.
@@ -92,6 +96,7 @@ subzada -d example.com --passive              # sends nothing to the target at a
 subzada -d example.com --active --probe       # guess names, then probe web services
 subzada -d example.com --all -o report.html   # everything, with a report
 subzada -l domains.txt -o results.json        # many domains
+subzada -d example.com --known old.txt        # also check and use names you have
 subzada -d example.com --watch 12h --notify   # keep looking, report changes
 ```
 

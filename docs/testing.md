@@ -17,7 +17,8 @@ that a service hides in a successful answer.
 | Completion in bash and PowerShell | worked |
 | Completion in zsh and fish | not tried |
 | Hidden key input in a Linux terminal | worked, the key is not shown |
-| Sources without a key | 10 of 11 returned names; crt.sh was failing |
+| Sources without a key | 12 of 13 returned names; crt.sh was failing |
+| Unclaimed addresses | texts taken from unused names at each service; no real unclaimed alias was available to test |
 | Sources with a key | simulated only, except those that also work without one |
 | Webhooks | tested with a local server, not with Discord or Slack |
 | Test suite on Linux, Windows and macOS (Apple and Intel chips), race detector on Linux | runs on GitHub for every push |

@@ -45,8 +45,14 @@ A host has `host`, `status`, `sources`, `a`, `aaaa`, `cname`, `records`,
 
 Each entry of `http` has `url`, `final_url`, `status_code`, `title`, `server`,
 `content_type`, `content_length`, `body_sha256`, `favicon_hash`, `tech`, `cdn`,
-`ip`, `protocol`, `redirects`, `location`, `response_ms`, `headers`, `tls` and
+`unclaimed`, `ip`, `protocol`, `redirects`, `location`, `response_ms`, `headers`, `tls` and
 `screenshot`. Empty fields are left out.
+
+`unclaimed` names a hosting service when the host is an alias to it and the
+service itself answers that nobody uses the address. Somebody else may be able to
+register it. This is a hint to check and no proof: some services ask for proof of
+ownership first. Known services: GitHub Pages, Amazon S3, Heroku, Surge, Pantheon,
+Bitbucket, Ghost and Canny.
 
 ## Priorities
 

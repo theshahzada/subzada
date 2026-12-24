@@ -32,14 +32,16 @@ var swaps = [][]string{
 var affixes = []string{"dev", "test", "staging", "stg", "qa", "uat", "prod", "api", "admin", "internal", "old", "new", "beta", "v2", "backup"}
 
 // Generate returns up to limit candidates for root, the best first. hosts are
-// names that are known to exist.
-func Generate(hosts []string, root string, limit int) []string {
+// names that are known to exist. Candidates that skip accepts are left out and do
+// not count; skip may be nil.
+func Generate(hosts []string, root string, limit int, skip func(string) bool) []string {
 	if limit <= 0 {
 		return nil
 	}
 	known := make(map[string]bool, len(hosts))
 	vocab := map[string]int{}
 	seps := map[string]int{}
+	numbered := 0 // names of the target that end in a number
 	var bases []string
 	for _, h := range hosts {
 		if known[h] || !names.Under(h, root) || strings.Contains(h, "_") {
@@ -51,7 +53,11 @@ func Generate(hosts []string, root string, limit int) []string {
 			toks := strings.Split(l, "-")
 			seps["-"] += len(toks) - 1
 			for _, t := range toks {
-				if w := strings.TrimRight(t, "0123456789"); len(w) >= 2 && len(w) <= 12 {
+				w := strings.TrimRight(t, "0123456789")
+				if w != "" && w != t {
+					numbered++
+				}
+				if len(w) >= 2 && len(w) <= 12 {
 					vocab[w]++
 				}
 			}
@@ -81,6 +87,7 @@ func Generate(hosts []string, root string, limit int) []string {
 	if seps["-"] == 0 {
 		joiners = []string{"-", ""}
 	}
+	first := 25 + 10*min(numbered, 3) // a target that numbers its hosts does so again
 	for _, h := range bases {
 		label, rest, _ := strings.Cut(h, ".")
 		toks := strings.Split(label, "-")
@@ -94,6 +101,11 @@ func Generate(hosts []string, root string, limit int) []string {
 				add(with(n), rest, 100)
 			}
 			word := strings.TrimRight(t, "0123456789")
+			if word == t && i == len(toks)-1 && len(t) > 1 { // mail suggests mail2
+				for _, n := range []string{"1", "2", "01", "02"} {
+					add(with(t+n), rest, first)
+				}
+			}
 			for _, g := range swaps {
 				if !slices.Contains(g, word) {
 					continue
@@ -140,7 +152,9 @@ func Generate(hosts []string, root string, limit int) []string {
 
 	out := make([]string, 0, len(score))
 	for h := range score {
-		out = append(out, h)
+		if skip == nil || !skip(h) {
+			out = append(out, h)
+		}
 	}
 	slices.SortFunc(out, func(a, b string) int {
 		return cmp.Or(cmp.Compare(score[b], score[a]), cmp.Compare(a, b))
@@ -160,7 +174,8 @@ func topWords(vocab map[string]int, n int) []string {
 }
 
 // neighbours returns tokens with nearby numbers and the same zero padding:
-// web03 gives web01, web02, web04 and so on.
+// web03 gives web01, web02, web04 and so on. It adds the word without a number
+// and the start of the series in the other common padding.
 func neighbours(tok string) []string {
 	word := strings.TrimRight(tok, "0123456789")
 	digits := tok[len(word):]
@@ -170,12 +185,21 @@ func neighbours(tok string) []string {
 	n, _ := strconv.Atoi(digits)
 	lo, hi := max(n-3, 0), n+3
 	if n < 10 {
-		lo, hi = 0, 10
+		lo, hi = 0, max(10, hi)
 	}
 	var out []string
 	for i := lo; i <= hi; i++ {
 		if i != n {
 			out = append(out, fmt.Sprintf("%s%0*d", word, len(digits), i))
+		}
+	}
+	if len(word) > 1 {
+		out = append(out, word)
+		switch len(digits) {
+		case 1:
+			out = append(out, word+"01", word+"02")
+		case 2:
+			out = append(out, word+"1", word+"2")
 		}
 	}
 	return out

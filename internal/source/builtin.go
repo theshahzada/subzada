@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -24,6 +25,9 @@ func Builtin(endpoints map[string]string) []Source {
 		crtsh(base("crtsh", "https://crt.sh")),
 		certspotter(base("certspotter", "https://api.certspotter.com")),
 		merklemap(base("merklemap", "https://api.merklemap.com")),
+		racent(base("racent", "https://face.racent.com")),
+		netlas(base("netlas", "https://app.netlas.io")),
+		mySSL(base("myssl", "https://myssl.com")),
 		hackertarget(base("hackertarget", "https://api.hackertarget.com")),
 		rapiddns(base("rapiddns", "https://rapiddns.io")),
 		anubis(base("anubis", "https://anubisdb.com")),
@@ -112,6 +116,50 @@ func certspotter(base string) Source {
 					}
 				}
 				after = page[len(page)-1].ID
+			}
+			return nil
+		})
+}
+
+// racent searches certificate logs independently of crt.sh and stands in for it.
+func racent(base string) Source {
+	return New(Info{Name: "racent", Website: "https://www.racent.com", Category: CT, Reserve: true, Subzones: true},
+		func(ctx context.Context, q *Query) error {
+			for page := 1; page <= 20; page++ {
+				var r struct {
+					Code    int             `json:"code"`
+					Message string          `json:"message"`
+					Data    json.RawMessage `json:"data"` // an empty list when nothing matches
+				}
+				var data struct {
+					Pages int `json:"total_pages"`
+					List  []struct {
+						CN    string   `json:"subjectcn"`
+						Names []string `json:"dnsnames"`
+					} `json:"list"`
+				}
+				u := fmt.Sprintf("%s/tool/query_ctlog?keyword=%s&page=%d", base, q.Domain, page)
+				if err := q.JSON(ctx, Get(u, nil), &r); err != nil {
+					return err
+				}
+				if r.Code != 0 {
+					return apiError(r.Message)
+				}
+				if strings.HasPrefix(string(r.Data), "[") {
+					return nil
+				}
+				if err := json.Unmarshal(r.Data, &data); err != nil {
+					return err
+				}
+				for _, c := range data.List {
+					q.Emit(c.CN)
+					for _, n := range c.Names {
+						q.Emit(n)
+					}
+				}
+				if page >= data.Pages || len(data.List) == 0 {
+					return nil
+				}
 			}
 			return nil
 		})
@@ -623,6 +671,59 @@ func github(base string) Source {
 				if len(r.Items) == 0 || page*100 >= r.Total {
 					return nil
 				}
+			}
+			return nil
+		})
+}
+
+// netlas documents its search as open, but without a key it soon refuses.
+func netlas(base string) Source {
+	return New(Info{Name: "netlas", Website: "https://netlas.io", Category: PDNS, Key: RequiredKey, Subzones: true},
+		func(ctx context.Context, q *Query) error {
+			const size = 20
+			for page := range 20 {
+				var r struct {
+					Items []struct {
+						Data struct {
+							Domain string `json:"domain"`
+						} `json:"data"`
+					} `json:"items"`
+				}
+				u := fmt.Sprintf("%s/api/domains/?q=%s&source_type=include&start=%d", base, url.QueryEscape("domain:*."+q.Domain), page*size)
+				if err := q.JSON(ctx, func(k string) Request {
+					return Request{URL: u, Header: map[string]string{"Authorization": bearer(k)}}
+				}, &r); err != nil {
+					return err
+				}
+				for _, i := range r.Items {
+					q.Emit(i.Data.Domain)
+				}
+				if len(r.Items) < size {
+					return nil
+				}
+			}
+			return nil
+		})
+}
+
+// mySSL lists hosts whose TLS configuration somebody had tested.
+func mySSL(base string) Source {
+	return New(Info{Name: "myssl", Website: "https://myssl.com", Category: PDNS, Reserve: true},
+		func(ctx context.Context, q *Query) error {
+			var r struct {
+				Code int `json:"code"`
+				Data []struct {
+					Domain string `json:"domain"`
+				} `json:"data"`
+			}
+			if err := q.JSON(ctx, Get(base+"/api/v1/discover_sub_domain?domain="+q.Domain, nil), &r); err != nil {
+				return err
+			}
+			if r.Code != 0 {
+				return apiError("")
+			}
+			for _, d := range r.Data {
+				q.Emit(d.Domain)
 			}
 			return nil
 		})

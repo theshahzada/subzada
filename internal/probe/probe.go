@@ -332,6 +332,10 @@ func (p *Prober) describe(ctx context.Context, r *model.HTTP, resp *http.Respons
 	r.Title = doc.title
 	r.Tech = fingerprint(h, resp.Cookies(), body, doc)
 	r.CDN = cdn(h, cname)
+	r.Unclaimed = ""
+	if u, err := url.Parse(r.URL); err == nil && u.Hostname() == resp.Request.URL.Hostname() {
+		r.Unclaimed = unclaimed(resp.StatusCode, body, cname)
+	}
 	if t := tlsInfo(resp.TLS, resp.Request.URL.Hostname()); t != nil {
 		r.TLS = t
 	}

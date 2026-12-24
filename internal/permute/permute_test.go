@@ -9,7 +9,7 @@ import (
 
 func TestGenerateLearnsFromTheTarget(t *testing.T) {
 	hosts := []string{"web03.example.com", "api-dev.example.com", "shop-dev.example.com", "mail.eu.example.com", "example.com", "other.org"}
-	got := Generate(hosts, "example.com", 2000)
+	got := Generate(hosts, "example.com", 2000, nil)
 	for _, want := range []string{
 		"web01.example.com", "web04.example.com", // numbers, same padding
 		"api-staging.example.com", // swapped environment
@@ -34,16 +34,16 @@ func TestGenerateLearnsFromTheTarget(t *testing.T) {
 
 func TestGenerateLimits(t *testing.T) {
 	hosts := []string{"a1.example.com", "b-dev.example.com"}
-	if got := Generate(hosts, "example.com", 7); len(got) != 7 {
+	if got := Generate(hosts, "example.com", 7, nil); len(got) != 7 {
 		t.Errorf("got %d candidates, want 7", len(got))
 	}
-	if !slices.Equal(Generate(hosts, "example.com", 50), Generate(hosts, "example.com", 50)) {
+	if !slices.Equal(Generate(hosts, "example.com", 50, nil), Generate(hosts, "example.com", 50, nil)) {
 		t.Error("the order is not deterministic")
 	}
-	if got := Generate(hosts, "example.com", 0); got != nil {
+	if got := Generate(hosts, "example.com", 0, nil); got != nil {
 		t.Error("limit 0 must disable permutation")
 	}
-	if got := Generate(nil, "example.com", 10); len(got) != 0 {
+	if got := Generate(nil, "example.com", 10, nil); len(got) != 0 {
 		t.Errorf("nothing to learn from, but got %v", got)
 	}
 }

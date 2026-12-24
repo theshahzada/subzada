@@ -116,4 +116,5 @@ var techniques = map[string]string{
 	"input": "given as the target", "history": "known from an earlier scan", "dns-records": "mentioned in a DNS record",
 	"zone-transfer": "zone transfer", "nsec-walk": "NSEC walk", "srv-records": "SRV record", "bruteforce": "guessed from the wordlist",
 	"permutation": "guessed from similar names", "http-response": "mentioned by a web server or certificate",
+	"imported": "in the file given with --known",
 }

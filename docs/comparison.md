@@ -42,6 +42,46 @@ the zone allows transfers, and all 8 on both other domains. The other tools were
 run in their default, passive mode. Amass has active methods too, and they were
 not measured, so this shows what the mode adds and not that Amass cannot do it.
 
+## Version after 0.1.0
+
+One more run on the same day, with two scans at a time and the same independent
+check. The sources were unsteady: crt.sh failed throughout, and in an attempt with
+four scans at a time nearly every source stalled, so that attempt is not counted.
+
+| Tool | `vulnweb.com` | `testfire.net` | `zonetransfer.me` | Dead | Seconds, sum |
+|---|---|---|---|---|---|
+| **Subzada, new** | 8 | 8 | 5 | 0 | 147 |
+| Subzada 0.1.0 | 8 | 8 | 3 | 0 | 121 |
+| Subfinder with DNS checks (`-nW`) | 6 | 7 | 3 | 0 | 94 |
+| Subzada, new, `--active --recursive` | 8 | 8 | 17 | 0 | 149 |
+| Subzada 0.1.0, `--active --recursive` | 8 | 8 | 17 | 0 | 153 |
+
+This is a single run. The two extra hosts depend on which sources answered in that
+minute and do not prove a better version. The new version took longer in the
+default mode, mostly in one scan of 85 seconds. With active methods both versions find
+everything there is, so these domains cannot show better guessing.
+
+SubdomainX was read but not run, so there are no numbers for it.
+
+## Guessing, before and after
+
+To measure guessing, a test serves an invented zone with 10 known and 39 hidden
+names, three of which nobody could guess. The zone was written before the change,
+by the same author, so the result shows the direction and not what a real domain will
+give. One detail, counting on past ten, was changed after seeing the result, and
+gave one more name.
+
+| Limit for generated names | 0.1.0: found / queries | New: found / queries |
+|---|---|---|
+| 300 | 22 / 407 | 28 / 409 |
+| 600 | 23 / 749 | 31 / 715 |
+| 1200 | 23 / 1014 | 32 / 1317 |
+| 5000 (default) | 23 / 1600 | 32 / 2928 |
+
+At about the same number of queries the new version finds more. With the default
+limit it also asks more. Repeat it with
+`go test -run TestGuessingYield -v ./internal/engine`.
+
 ## A domain with a wildcard
 
 `badssl.com` answers for every name, and certificates list about 20,000 invented

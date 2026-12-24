@@ -78,6 +78,9 @@ func Apply(h *model.Host, root string) {
 		}
 	}
 	for _, p := range h.HTTP {
+		if p.Unclaimed != "" {
+			once(50, "alias to "+p.Unclaimed+", which says that nobody uses this address: check for takeover")
+		}
 		for _, t := range p.Tech {
 			if pts := techRules[t]; pts > 0 {
 				once(pts, "runs "+t)

@@ -1,0 +1,33 @@
+# Roadmap
+
+A change goes in when it finds more real hosts, reports fewer false ones, or saves
+time, and when that can be measured. Nothing here is a promise.
+
+## Done after 0.1.0
+
+| Weakness | Change | Measured |
+|---|---|---|
+| Guessing stopped after two rounds and never tried `web` or `mail2` | rounds until nothing new turns up, better series | see [comparison.md](comparison.md#guessing-before-and-after) |
+| Zones that only guessing reveals were not searched | a second visit after guessing | test with an offline zone |
+| Results of other tools could not be used | `--known` | test with an offline zone |
+| An alias to an unused address at a live service went unnoticed | `unclaimed` | tests with the texts the services send |
+| No stand-in for crt.sh without a key | `racent` | live |
+| On a slow connection, nearly all sources were given up | they get a second period | test, and seen in a real scan |
+
+## Next
+
+1. **Larger measurements.** The comparison uses four small domains. A larger set
+   needs domains whose owners agree.
+2. **Sources with keys.** Most are tested against prepared answers only. Reports
+   from people who have keys are welcome.
+3. **Speed.** Waiting for silent sources takes most of a default scan.
+   Results are shown earlier than that, but the end could come sooner.
+4. **More technologies** in probing, as long as each has a specific mark.
+5. **Guesses from history:** words that worked in earlier scans of the same
+   domain could go first.
+
+## Not planned
+
+- A database or a server. Plain files are enough for one person's scans.
+- Attempts to register an unclaimed address or to exploit anything.
+- Reading search engine pages, which breaks their terms.

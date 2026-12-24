@@ -24,6 +24,8 @@ TARGETS
   -l, --list <file>           file with one domain per line
       --exclude <rule,...>    out of scope: a host, or *.name for all below name
       --exclude-file <file>   file with one such rule per line
+      --known <file>          names you already have, in any text format; they are
+                              checked like the others and used for guessing
 
 MODES
       --passive               do not contact the target or its name servers at all

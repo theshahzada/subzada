@@ -12,6 +12,7 @@ import (
 	"context"
 	"hash/maphash"
 	"iter"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -40,6 +41,7 @@ const (
 	srcBrute    = "bruteforce"
 	srcPermute  = "permutation"
 	srcHTTP     = "http-response"
+	srcKnown    = "imported"
 )
 
 // Observer follows a scan. Calls may come from several goroutines.
@@ -65,6 +67,7 @@ type Engine struct {
 	Browser  *probe.Browser // optional
 	Store    *store.Store   // optional
 	Words    []string
+	Known    string // optional text with names that the user already has
 	Exclude  []string
 	CT       map[string]bool // sources that report certificate names
 	Observer Observer
@@ -89,6 +92,8 @@ type scan struct {
 	hosts    map[string]*host
 	tried    map[uint64]struct{} // guesses already asked for
 	hints    map[string]bool     // names without address that have children
+	visited  map[string]bool     // zones that recursion has dealt with
+	guesses  int                 // what is left of the limit for generated names
 	reports  map[string]*model.SourceReport
 	accepted map[string]bool // wildcard look-alikes that an earlier scan accepted
 	warnings []string
@@ -108,6 +113,7 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 	s := &scan{
 		Engine: e, root: root, scope: scope, started: time.Now().UTC(),
 		hosts: map[string]*host{}, tried: map[uint64]struct{}{}, hints: map[string]bool{},
+		visited: map[string]bool{}, guesses: e.Options.Permutations,
 		reports: map[string]*model.SourceReport{}, accepted: map[string]bool{}, seed: maphash.MakeSeed(),
 	}
 	o := &e.Options
@@ -124,14 +130,26 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 	s.passive(ctx)
 	if o.Resolve {
 		s.mine(ctx)
+		var before []zoneCount
 		if o.Recursive {
 			s.recurse(ctx)
+			before = s.zones(nil, math.MaxInt)
 		}
 		if o.Brute {
 			s.guess(ctx, "brute force", srcBrute, join(e.Words, root), len(e.Words))
 		}
 		if o.Permute {
 			s.permute(ctx)
+		}
+		if o.Recursive && (o.Brute || o.Permute) {
+			// Guessing can reveal zones that no source mentioned. The ones that
+			// were known before had their chance.
+			for _, z := range before {
+				s.visited[z.name] = true
+			}
+			if n := len(s.existing()); s.recurse(ctx) && o.Permute && len(s.existing()) > n {
+				s.permute(ctx)
+			}
 		}
 		s.retryFailed(ctx)
 		if o.Records {
@@ -193,6 +211,11 @@ func (s *scan) passive(ctx context.Context) {
 				if n, ok, fresh := s.add(h.Name, srcHistory); ok && fresh {
 					offer(n)
 				}
+			}
+		}
+		for _, raw := range names.Extract(s.Known, s.root) {
+			if n, _, fresh := s.add(raw, srcKnown); fresh {
+				offer(n)
 			}
 		}
 		s.ask(ctx, s.root, false, offer)
@@ -435,6 +458,15 @@ func (s *scan) first(name string) bool {
 	return true
 }
 
+// wasTried reports whether name was guessed before.
+func (s *scan) wasTried(name string) bool {
+	k := maphash.String(s.seed, name)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, dup := s.tried[k]
+	return dup || s.hosts[name] != nil
+}
+
 func (s *scan) try(ctx context.Context, name, src string) bool {
 	a := s.Pool.Lookup(ctx, name, false)
 	switch {
@@ -526,17 +558,19 @@ const (
 	recursiveWord = 300 // labels tried below each sub-zone
 )
 
-func (s *scan) recurse(ctx context.Context) {
-	visited := map[string]bool{}
+// recurse searches the sub-zones that were not visited yet and reports whether
+// there were any.
+func (s *scan) recurse(ctx context.Context) (any bool) {
 	for range s.Options.Depth {
-		zones := s.zones(visited, s.Options.RecursiveZones)
+		zones := s.zones(s.visited, s.Options.RecursiveZones)
 		if len(zones) == 0 || ctx.Err() != nil {
-			return
+			return any
 		}
+		any = true
 		for _, z := range zones {
-			visited[z.name] = true
+			s.visited[z.name] = true
 			if ctx.Err() != nil {
-				return
+				return any
 			}
 			if z.hosts >= minZoneHosts {
 				s.Observer.Phase(s.root, "recursion into "+z.name, 0)
@@ -548,6 +582,7 @@ func (s *scan) recurse(ctx context.Context) {
 			}
 		}
 	}
+	return any
 }
 
 type zoneCount struct {
@@ -592,11 +627,18 @@ func (s *scan) zones(skip map[string]bool, limit int) []zoneCount {
 
 // ---- Stage 4: permutation ----
 
-const permuteBatch = 1000
+const (
+	permuteBatch  = 1000
+	permuteRounds = 6
+)
 
+// permute guesses in rounds, because every find can suggest further names. It
+// ends when a round finds nothing or the limit for generated names is used up.
 func (s *scan) permute(ctx context.Context) {
-	limit := s.Options.Permutations
-	for round := 0; round < 2 && limit > 0 && ctx.Err() == nil; round++ {
+	for range permuteRounds {
+		if s.guesses <= 0 || ctx.Err() != nil {
+			return
+		}
 		var known []string
 		s.mu.Lock()
 		for n, h := range s.hosts {
@@ -605,7 +647,7 @@ func (s *scan) permute(ctx context.Context) {
 			}
 		}
 		s.mu.Unlock()
-		list := permute.Generate(known, s.root, limit)
+		list := permute.Generate(known, s.root, s.guesses, s.wasTried)
 		if len(list) == 0 {
 			return
 		}
@@ -614,6 +656,7 @@ func (s *scan) permute(ctx context.Context) {
 		for batch := range slices.Chunk(list, permuteBatch) {
 			n := s.guess(ctx, "", srcPermute, slices.Values(batch), len(batch))
 			hits += n
+			s.guesses -= len(batch)
 			// The list is sorted by plausibility, so once two batches in a row
 			// find nothing, the rest will hardly find more.
 			if n > 0 {
@@ -625,7 +668,6 @@ func (s *scan) permute(ctx context.Context) {
 		if hits == 0 {
 			return
 		}
-		limit /= 4 // a short second round builds on the new finds
 	}
 }
 

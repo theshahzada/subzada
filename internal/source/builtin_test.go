@@ -90,6 +90,24 @@ var fixtures = map[string]fixture{
 			fmt.Fprintf(w, `{"count":2,"results":[{"hostname":"p%s.example.com"}]}`, r.URL.Query().Get("page"))
 		}
 	}, []string{"p0.example.com", "p1.example.com"}},
+	"racent": {"", func(w http.ResponseWriter, r *http.Request) {
+		if p := r.URL.Query().Get("page"); expect(w, r, r.URL.Path == "/tool/query_ctlog", r.URL.Query().Get("keyword") == "example.com", p <= "2") {
+			fmt.Fprintf(w, `{"code":0,"data":{"total_pages":2,"list":[{"subjectcn":"c%[1]s.example.com","dnsnames":["n%[1]s.example.com"]}]}}`, p)
+		}
+	}, []string{"c1.example.com", "n1.example.com", "c2.example.com", "n2.example.com"}},
+	"netlas": {testKey, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if !expect(w, r, r.URL.Path == "/api/domains/", r.Header.Get("Authorization") == "Bearer "+testKey, q.Get("q") == "domain:*.example.com") {
+			return
+		}
+		if q.Get("start") == "0" {
+			fmt.Fprint(w, `{"items":[{"data":{"domain":"a.example.com"}}`+strings.Repeat(`,{"data":{"domain":"b.example.com"}}`, 19)+`]}`)
+		} else if expect(w, r, q.Get("start") == "20") {
+			fmt.Fprint(w, `{"items":[{"data":{"domain":"c.example.com"}}]}`)
+		}
+	}, []string{"a.example.com", "b.example.com", "c.example.com"}},
+	"myssl": {"", reply("/api/v1/discover_sub_domain", "query", "domain", "example.com", `{"code":0,"data":[{"ip":"192.0.2.1","domain":"a.example.com"}]}`),
+		[]string{"a.example.com"}},
 	"hackertarget": {testKey, reply("/hostsearch/", "query", "apikey", testKey, "a.example.com,192.0.2.1\nb.example.com,192.0.2.2\n"),
 		[]string{"a.example.com", "b.example.com"}},
 	"rapiddns": {"", func(w http.ResponseWriter, r *http.Request) {

@@ -14,10 +14,14 @@ quota are an agreement between you and that service.
 - When the first sources have found fewer than 25 names after 8 seconds, the
   reserve sources start without waiting for the slow ones.
 - A source without a single name after 30 seconds is given up if others had
-  names, and after 10 seconds if it also failed the last time. `--sources`,
+  names. If fewer than a third of the sources have answered by then, the
+  connection is probably slow, and they get 30 more seconds. The wait is shorter, 10 seconds, for a source that also failed the last time. `--sources`,
   `--all-sources` and `--source-timeout` turn this off.
 - A source that failed in three scans in a row is paused for an hour, then for
   longer, up to a day. `--sources <name>` or `--all-sources` uses it anyway.
+
+The column WORKED of `subzada sources` shows in how many of your scans a source
+answered, and how long it usually took.
 
 ## Adding keys
 
@@ -56,8 +60,11 @@ key was available. Run `subzada sources test` after adding a key.
 | `intelx` | search engine | required | simulated | <https://intelx.io> | `HOST:KEY`, such as `2.intelx.io:KEY` |
 | `leakix` | internet scanner | required | simulated | <https://leakix.net> |  |
 | `merklemap` | certificates | required | simulated | <https://www.merklemap.com> |  |
+| `myssl` | passive DNS, reserve | none | live | <https://myssl.com> |  |
+| `netlas` | passive DNS | required | live, without a key, which is soon refused; not with one | <https://netlas.io> |  |
 | `profundis` | passive DNS | required | simulated | <https://docs.profundis.io/api/subdomain-enumeration/> |  |
 | `quake` | internet scanner | required | simulated | <https://quake.360.net> |  |
+| `racent` | certificates, reserve | none | live | <https://www.racent.com> |  |
 | `rapiddns` | passive DNS | none | live | <https://rapiddns.io> |  |
 | `robtex` | passive DNS | required | simulated | <https://www.robtex.com/api/> |  |
 | `securitytrails` | passive DNS | required | simulated | <https://securitytrails.com> |  |
@@ -73,4 +80,4 @@ key was available. Run `subzada sources test` after adding a key.
 | `zoomeye` | internet scanner | required | simulated | <https://www.zoomeye.ai> | `zoomeye.ai:KEY` worldwide, `zoomeye.org:KEY` in China |
 
 `crtsh` is often overloaded. Its certificates also reach Subzada through other
-certificate sources.
+certificate sources, and `racent` stands in when it fails.
