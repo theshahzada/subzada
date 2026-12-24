@@ -42,7 +42,7 @@ the zone allows transfers, and all 8 on both other domains. The other tools were
 run in their default, passive mode. Amass has active methods too, and they were
 not measured, so this shows what the mode adds and not that Amass cannot do it.
 
-## Version after 0.1.0
+## Version 0.2.0
 
 One more run on the same day, with two scans at a time and the same independent
 check. The sources were unsteady: crt.sh failed throughout, and in an attempt with
@@ -50,10 +50,10 @@ four scans at a time nearly every source stalled, so that attempt is not counted
 
 | Tool | `vulnweb.com` | `testfire.net` | `zonetransfer.me` | Dead | Seconds, sum |
 |---|---|---|---|---|---|
-| **Subzada, new** | 8 | 8 | 5 | 0 | 147 |
+| **Subzada 0.2.0** | 8 | 8 | 5 | 0 | 147 |
 | Subzada 0.1.0 | 8 | 8 | 3 | 0 | 121 |
 | Subfinder with DNS checks (`-nW`) | 6 | 7 | 3 | 0 | 94 |
-| Subzada, new, `--active --recursive` | 8 | 8 | 17 | 0 | 149 |
+| Subzada 0.2.0, `--active --recursive` | 8 | 8 | 17 | 0 | 149 |
 | Subzada 0.1.0, `--active --recursive` | 8 | 8 | 17 | 0 | 153 |
 
 This is a single run. The two extra hosts depend on which sources answered in that
