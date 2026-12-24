@@ -151,7 +151,8 @@ It sends no DNS queries. Without `-d` it sends invented names only, so it needs 
 |---|---|---|---|---|---|
 | Qwen3 4B (Q4_K_M) | llama.cpp b13683, `--reasoning-budget 0`, laptop processor, 24 December 2026 | 1 more name of 94, with 94 guesses | 44 and 42 of 50 in two runs, about 150 to 200 s | 5 of 5 checks, about 180 s | none |
 | Claude models | | **not tested yet** | | | |
-| Ollama, OpenAI | stand-in servers only | not tested yet | | | |
+| Llama 3.2 3B (Q4_K_M) | Ollama in WSL 2, laptop processor, 24 December 2026 | not recorded | no answer within the limit of 3 minutes | 4 of 5 checks, 91 s | none |
+| OpenAI | stand-in servers only | not tested yet | | | |
 
 On 37 hidden hosts of `badssl.com` the small model found nothing more with 1 guess. A scan of
 the practice domain `testfire.net` with `--ai` and `redact` also worked: DNS rejected the model's
@@ -159,6 +160,9 @@ guesses, no false host was reported, and the real domain did not reach the model
 
 What this says: a small local model is good enough to classify hosts and to write the assessment,
 and **not worth using for guessing**. Use `--learn` there, or a stronger model that you have measured.
+Llama 3.2 3B is too slow and too weak for this work on a processor without a graphics card: it
+suspected a takeover of `testfire.net` for which the scan had no evidence. When it did not answer in
+time, the scan and the report were complete without it. Ollama in WSL also stops when Windows puts WSL to sleep.
 The prompts were improved with the help of these questions, and one author wrote both, so the
 numbers compare models with each other better than they predict a real target.
 
