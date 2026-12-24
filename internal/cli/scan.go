@@ -44,6 +44,8 @@ type scanArgs struct {
 	passive, active, all           bool
 	noHistory, noCheck, noFavicon  bool
 	notify                         bool
+	ai                             bool   // --ai
+	aiProvider, aiModel            string // override the configuration file
 }
 
 // intList is a comma-separated list of ports.
@@ -152,6 +154,12 @@ func scanFlags(s *scanArgs, o *config.Options) *flag.FlagSet {
 	integer(&o.Depth, "depth")
 	integer(&o.RecursiveZones, "recursive-zones")
 	integer(&o.Permutations, "permutations")
+	boolean(&o.Learn, "learn")
+	integer(&o.LearnGuesses, "learn-guesses")
+	boolean(&s.ai, "ai")
+	integer(&o.AIGuesses, "ai-guesses")
+	str(&s.aiProvider, "ai-provider")
+	str(&s.aiModel, "ai-model")
 	fs.Var(intList{&o.Ports}, "ports", "")
 	integer(&o.ProbeRate, "probe-rate")
 	integer(&o.ProbeWorkers, "probe-workers")
@@ -321,10 +329,10 @@ func (s *scanArgs) apply(o *config.Options, fs *flag.FlagSet) error {
 		o.Brute, o.Permute, o.ZoneChecks = true, true, true
 	}
 	if s.all {
-		o.Recursive, o.Probe, o.AllSources, o.Network, o.VHosts = true, true, true, true, true
+		o.Recursive, o.Probe, o.AllSources, o.Network, o.VHosts, o.Learn = true, true, true, true, true, true
 		// --all --brute=false should mean what it says.
 		for name, p := range map[string]*bool{"brute": &o.Brute, "permute": &o.Permute, "zone-checks": &o.ZoneChecks,
-			"recursive": &o.Recursive, "probe": &o.Probe, "all-sources": &o.AllSources, "network": &o.Network, "vhosts": &o.VHosts} {
+			"recursive": &o.Recursive, "probe": &o.Probe, "all-sources": &o.AllSources, "network": &o.Network, "vhosts": &o.VHosts, "learn": &o.Learn} {
 			if set[name] {
 				*p = fs.Lookup(name).Value.(flag.Getter).Get().(bool)
 			}
@@ -335,6 +343,12 @@ func (s *scanArgs) apply(o *config.Options, fs *flag.FlagSet) error {
 	}
 	if set["w"] || set["wordlist"] {
 		o.Brute = true
+	}
+	if s.ai && o.AIGuesses == 0 {
+		o.AIGuesses = 200
+	}
+	if (o.Learn || o.AIGuesses > 0) && !o.Brute && !o.Permute && !o.Auto && !set["permute"] && o.Resolve {
+		o.Permute = true // learned guesses belong to the guessing stages
 	}
 	if set["no-history"] { // --no-history=false overrides the configuration
 		o.History = !s.noHistory
@@ -531,6 +545,9 @@ func (a *App) build(ctx context.Context, home string, in *scanArgs, o *config.Op
 	}
 	if o.History {
 		e.Store = store.Open(filepath.Join(home, "history"), o.HistoryKeep)
+	}
+	if err := a.guessers(e, in, o, file, client); err != nil {
+		return fail(err)
 	}
 	if o.Brute || o.Auto || o.VHosts {
 		if e.Words = wordlist.Builtin(); o.Wordlist != "" {

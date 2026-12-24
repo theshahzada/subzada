@@ -90,33 +90,6 @@ func (s *scan) brute(ctx context.Context) {
 	s.guess(ctx, "brute force", srcBrute, join(words, s.root), len(words))
 }
 
-// ---- Suggestions from a language model ----
-
-// maxSuggestions limits what one answer can cost in DNS queries.
-const maxSuggestions = 500
-
-func (s *scan) suggest(ctx context.Context) {
-	if ctx.Err() != nil {
-		return
-	}
-	s.Observer.Phase(s.root, "asking the language model", 0)
-	var known []string
-	for _, n := range s.existing() {
-		if n != s.root {
-			known = append(known, strings.TrimSuffix(n, "."+s.root))
-		}
-	}
-	labels, err := s.Suggest(ctx, s.root, known)
-	if err != nil {
-		if ctx.Err() == nil {
-			s.warn("no suggestions from the language model: " + err.Error())
-		}
-		return
-	}
-	labels = labels[:min(len(labels), maxSuggestions)]
-	s.guess(ctx, "checking suggestions", srcAI, join(labels, s.root), len(labels))
-}
-
 // ---- Addresses ----
 
 // maxReverse limits reverse lookups. Large targets use address pools, whose

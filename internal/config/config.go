@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/theshahzada/subzada/internal/ai"
 )
 
 // Options are the settings of a scan. The yaml names are the keys used in the
@@ -51,6 +53,9 @@ type Options struct {
 	Depth          int    `yaml:"depth"`
 	RecursiveZones int    `yaml:"recursive_zones"`
 	Permutations   int    `yaml:"permutations"`
+	Learn          bool   `yaml:"learn"`         // guesses from the learned naming patterns
+	LearnGuesses   int    `yaml:"learn_guesses"` // limit for them
+	AIGuesses      int    `yaml:"ai_guesses"`    // guesses from a language model; 0 is off
 
 	Ports        []int             `yaml:"ports"`
 	ProbeRate    int               `yaml:"probe_rate"`
@@ -77,7 +82,7 @@ func Default() Options {
 	return Options{
 		Resolve: true, SourceRetries: 2, CheckResolver: true,
 		DNSRate: 300, DNSWorkers: 150, DNSTimeout: 2 * time.Second, DNSRetries: 3, WildcardMode: "smart",
-		Depth: 2, RecursiveZones: 5, Permutations: 5000,
+		Depth: 2, RecursiveZones: 5, Permutations: 5000, LearnGuesses: 2000,
 		Ports: []int{443, 80}, ProbeRate: 40, ProbeWorkers: 30, ProbeTimeout: 10 * time.Second, Redirects: 5, Favicon: true,
 		Domains: 2, History: true, HistoryKeep: 30,
 	}
@@ -89,7 +94,7 @@ var builtinProfiles = map[string]string{
 	"standard": "{}",
 	"gentle":   "{dns_rate: 30, dns_workers: 20, probe_rate: 3, probe_workers: 3, parallel_domains: 1}",
 	"deep": "{brute: true, permute: true, zone_checks: true, recursive: true, probe: true, network: true, vhosts: true, all_sources: true, " +
-		"depth: 3, recursive_zones: 10, permutations: 20000, ports: [443, 80, 8443, 8080]}",
+		"depth: 3, recursive_zones: 10, permutations: 20000, learn: true, ports: [443, 80, 8443, 8080]}",
 }
 
 // File is the configuration file.
@@ -99,6 +104,7 @@ type File struct {
 	Rates    map[string]string    `yaml:"rates"`
 	Profiles map[string]yaml.Node `yaml:"profiles"`
 	Webhooks Strings              `yaml:"webhooks"`
+	AI       ai.Config            `yaml:"ai"` // optional language model
 }
 
 // WebhookURLs returns the addresses that --notify posts to. The variable
@@ -262,13 +268,15 @@ func (o *Options) Validate() error {
 		return errors.New("parallel domains must be between 1 and 50")
 	case o.DNSRate < 0 || o.ProbeRate < 0:
 		return errors.New("rates cannot be negative (0 means unlimited)")
-	case o.DNSRetries < 0 || o.SourceRetries < 0 || o.Redirects < 0 || o.Permutations < 0 || o.RecursiveZones < 0:
-		return errors.New("retries, redirects, permutations and recursive zones cannot be negative")
+	case o.DNSRetries < 0 || o.SourceRetries < 0 || o.Redirects < 0 || o.Permutations < 0 || o.RecursiveZones < 0 || o.LearnGuesses < 0 || o.AIGuesses < 0:
+		return errors.New("retries, redirects, permutations, recursive zones and guess limits cannot be negative")
+	case o.AIGuesses > 5000:
+		return errors.New("AI guesses are limited to 5000")
 	case o.Depth < 1 || o.Depth > 10:
 		return errors.New("depth must be between 1 and 10")
 	case !slices.Contains([]string{"smart", "strict", "off"}, o.WildcardMode):
 		return fmt.Errorf("wildcard mode must be smart, strict or off, not %q", o.WildcardMode)
-	case !o.Resolve && (o.Brute || o.Permute || o.ZoneChecks || o.Probe || o.Records || o.Network || o.VHosts || o.Auto || o.Screenshots != ""):
+	case !o.Resolve && (o.Brute || o.Permute || o.ZoneChecks || o.Probe || o.Records || o.Network || o.VHosts || o.Auto || o.Screenshots != "" || o.Learn || o.AIGuesses > 0):
 		return errors.New("passive mode sends nothing to the target, so it cannot be combined with active options, record collection or probing")
 	case o.VHosts && !o.Probe && !o.Auto:
 		return errors.New("virtual host discovery needs HTTP probing (--probe)")

@@ -40,6 +40,9 @@ These names are valid under `defaults:` and in profiles.
 | `wordlist` | built in | file with one label per line |
 | `depth`, `recursive_zones` | `2`, `5` | rounds, and sub-zones in each |
 | `permutations` | `5000` | limit for generated names |
+| `learn` | `false` | also guess from the learned naming patterns (`--learn`) |
+| `learn_guesses` | `2000` | limit for those guesses |
+| `ai_guesses` | `0` | guesses from a language model; `--ai` sets 200 (see [ai.md](ai.md)) |
 | `ports` | `[443, 80]` | ports to probe |
 | `probe_rate`, `probe_workers` | `40`, `30` | requests per second, hosts at once |
 | `probe_timeout`, `redirects` | `10s`, `5` | limits for one request |
@@ -58,7 +61,7 @@ These names are valid under `defaults:` and in profiles.
 | `standard` | none |
 | `passive` | `resolve: false` |
 | `gentle` | 30 DNS queries/s, 3 HTTP requests/s, one domain at a time |
-| `deep` | every stage and source, depth 3, 20,000 permutations, ports 443, 80, 8443, 8080 |
+| `deep` | every stage and source, learned patterns, depth 3, 20,000 permutations, ports 443, 80, 8443, 8080 |
 
 Your own profiles go under `profiles:` and may replace a built-in one.
 

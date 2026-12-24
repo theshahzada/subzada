@@ -27,6 +27,7 @@ permutation, and virtual hosts follow probing.
 | `internal/store` | history and comparison |
 | `internal/output`, `notify` | formats and webhooks |
 | `internal/names`, `model`, `rate` | host names, result types, rate limiter |
+| `internal/ai` | pattern miner, optional language models, classification, report |
 | `internal/testdns` | a DNS server for tests |
 
 ## Decisions
@@ -56,11 +57,14 @@ ruled out is kept as `unconfirmed`, so the next scan does not call it new.
 scope, and private addresses are skipped unless you ask for them.
 
 **Decisions are rules.** `--auto`, priorities and conclusions follow fixed rules with
-stated reasons, so a result can be checked and repeated. The engine has one optional
-hook, `Suggest`, through which other code can propose names. Proposals pass the same DNS and
-wildcard checks as any guess.
+stated reasons, so a result can be checked and repeated.
 
 **A virtual host is no host.** It is listed separately, because DNS does not confirm it.
+
+**AI is an extension, never a dependency.** The engine only knows `Guesser`, a function
+that proposes names. The pattern miner and a language model are two such functions in
+`internal/ai`. Their names pass the same DNS and wildcard checks as every other guess, and
+a failing model is only a warning.
 
 **Few dependencies.** One DNS library, one YAML library and the extended Go
 standard library.

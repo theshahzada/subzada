@@ -364,3 +364,56 @@ func TestInterruptedScanKeepsResults(t *testing.T) {
 		t.Errorf("stopping took %v", d)
 	}
 }
+
+func TestGuessers(t *testing.T) {
+	s := newEngine(t, func(o *config.Options) { o.Permute, o.Permutations = true, 1 },
+		src("web", source.PDNS, "www.example.com", "api-dev.example.com"))
+	var gotKnown []string
+	calls := 0
+	s.Guessers = []Guesser{
+		{Name: "learned-patterns", Limit: 3, Generate: func(_ context.Context, known []string, root string, limit int, skip func(string) bool) ([]string, error) {
+			calls++
+			gotKnown = known
+			if root != "example.com" || limit != 3 || !skip("www.example.com") {
+				t.Errorf("root %s limit %d", root, limit)
+			}
+			// More than the limit, one that exists, one that does not, one outside the scope.
+			return []string{"api-staging.example.com", "api-nothing.example.com", "vpn.example.org", "secret-xfr.example.com"}, nil
+		}},
+		{Name: "ai-model", Limit: 5, Generate: func(context.Context, []string, string, int, func(string) bool) ([]string, error) {
+			return []string{"vpn.example.com"}, errors.New("model offline")
+		}},
+	}
+	r := s.scan(t)
+	if calls != 1 || !slices.Contains(gotKnown, "api-dev.example.com") {
+		t.Fatalf("calls %d known %v", calls, gotKnown)
+	}
+	srcs := map[string][]string{}
+	for _, h := range r.Hosts {
+		srcs[h.Name] = h.Sources
+	}
+	if got := srcs["api-staging.example.com"]; !slices.Contains(got, "learned-patterns") {
+		t.Errorf("api-staging sources %v", got)
+	}
+	if _, ok := srcs["secret-xfr.example.com"]; ok {
+		t.Error("a name beyond the guesser's limit was tried")
+	}
+	if _, ok := srcs["api-nothing.example.com"]; ok {
+		t.Error("a name that does not exist was reported")
+	}
+	if got := srcs["vpn.example.com"]; !slices.Contains(got, "ai-model") {
+		t.Errorf("names returned with an error must still be checked: %v", got)
+	}
+	if !slices.ContainsFunc(s.rec.warnings, func(w string) bool { return strings.Contains(w, "ai-model: model offline") }) {
+		t.Errorf("warnings %v", s.rec.warnings)
+	}
+}
+
+func TestGuessersNeedActiveMode(t *testing.T) {
+	s := newEngine(t, nil, src("web", source.PDNS, "www.example.com"))
+	s.Guessers = []Guesser{{Name: "x", Limit: 5, Generate: func(context.Context, []string, string, int, func(string) bool) ([]string, error) {
+		t.Error("a guesser ran without --active")
+		return nil, nil
+	}}}
+	s.scan(t)
+}

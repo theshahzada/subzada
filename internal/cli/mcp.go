@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/theshahzada/subzada/internal/ai"
 	"github.com/theshahzada/subzada/internal/model"
 	"github.com/theshahzada/subzada/internal/names"
 	"github.com/theshahzada/subzada/internal/store"
@@ -183,6 +184,8 @@ func (s *mcpServer) tools() []any {
 			"limit":    map[string]any{"type": "integer", "minimum": 1, "maximum": 200, "description": "default 50"},
 			"offset":   map[string]any{"type": "integer", "minimum": 0},
 		}),
+		tool("get_report", "A Markdown report of the latest scan: possible takeovers, where to look first, each host's function and environment, and the naming patterns of the target.", true, []string{"domain"},
+			map[string]any{"domain": domain}),
 		tool("explain_host", "All evidence for one host: who named it, what DNS and the web server said, how it changed.", true, []string{"host"},
 			map[string]any{"host": text("full host name")}),
 	}
@@ -191,23 +194,29 @@ func (s *mcpServer) tools() []any {
 			[]string{"domain"}, map[string]any{
 				"domain": map[string]any{"type": "string", "enum": s.allowed},
 				"mode": map[string]any{"type": "string", "enum": scanModes,
-					"description": "passive sends nothing to the target; standard checks names with DNS (default); probe adds web servers; auto chooses the stages"},
+					"description": "passive sends nothing to the target; standard checks names with DNS (default); learn adds guesses from the naming patterns; probe adds web servers; auto chooses the stages"},
+				"names": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": maxProposed,
+					"description": "full host names below the domain that you think may exist, for example from the patterns in get_report; DNS checks each one, so not in passive mode"},
 			}))
 	}
 	return l
 }
 
-var scanModes = []string{"passive", "standard", "probe", "auto"}
+var scanModes = []string{"passive", "standard", "learn", "probe", "auto"}
+
+// maxProposed limits what one call can cost in DNS queries.
+const maxProposed = 500
 
 type toolArgs struct {
-	Domain   string `json:"domain"`
-	Host     string `json:"host"`
-	Search   string `json:"search"`
-	Priority string `json:"priority"`
-	Mode     string `json:"mode"`
-	NewOnly  bool   `json:"new_only"`
-	Limit    int    `json:"limit"`
-	Offset   int    `json:"offset"`
+	Domain   string   `json:"domain"`
+	Host     string   `json:"host"`
+	Search   string   `json:"search"`
+	Priority string   `json:"priority"`
+	Mode     string   `json:"mode"`
+	Names    []string `json:"names"`
+	NewOnly  bool     `json:"new_only"`
+	Limit    int      `json:"limit"`
+	Offset   int      `json:"offset"`
 }
 
 func (s *mcpServer) call(ctx context.Context, q rpc) {
@@ -238,6 +247,13 @@ func (s *mcpServer) call(ctx context.Context, q rpc) {
 		reply(s.overview(in.Domain))
 	case "get_hosts":
 		reply(s.hosts(in))
+	case "get_report":
+		r, err := s.load(in.Domain)
+		if err != nil {
+			reply(nil, err)
+			return
+		}
+		reply(ai.NewDigest(r, nil).Markdown(), nil)
 	case "explain_host":
 		reply(s.capture(func(a *App) error { return a.explain([]string{in.Host}) }))
 	case "scan_domain":
@@ -250,6 +266,10 @@ func (s *mcpServer) call(ctx context.Context, q rpc) {
 		}
 		if !slices.Contains(scanModes, in.Mode) {
 			reply(nil, fmt.Errorf("unknown mode %q", in.Mode))
+			return
+		}
+		if len(in.Names) > maxProposed || len(in.Names) > 0 && in.Mode == "passive" {
+			reply(nil, fmt.Errorf("names: at most %d, and not in passive mode", maxProposed))
 			return
 		}
 		if !s.busy.TryLock() {
@@ -352,8 +372,20 @@ func (s *mcpServer) hosts(in toolArgs) (any, error) {
 func (s *mcpServer) scan(ctx context.Context, in toolArgs) (any, error) {
 	args := []string{"--silent", "--no-history=false", "-d", in.Domain}
 	switch in.Mode {
-	case "passive", "probe", "auto":
+	case "passive", "learn", "probe", "auto":
 		args = append(args, "--"+in.Mode)
+	}
+	if len(in.Names) > 0 {
+		f, err := os.CreateTemp("", "subzada-*")
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(f.Name())
+		_, err = f.WriteString(strings.Join(in.Names, "\n"))
+		if err := errors.Join(err, f.Close()); err != nil {
+			return nil, err
+		}
+		args = append(args, "--known", f.Name())
 	}
 	if _, err := s.capture(func(a *App) error { return a.scan(ctx, args) }); err != nil {
 		return nil, err

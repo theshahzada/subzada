@@ -44,7 +44,6 @@ const (
 	srcHTTP     = "http-response"
 	srcKnown    = "imported"
 	srcReverse  = "reverse-dns"
-	srcAI       = "ai-suggestion"
 )
 
 // Observer follows a scan. Calls may come from several goroutines.
@@ -71,14 +70,25 @@ type Engine struct {
 	Browser  *probe.Browser    // optional
 	Store    *store.Store      // optional
 	Words    []string
-	// Suggest is optional. It returns labels that may exist below root, given
-	// some that do. What it returns is only ever used as a guess.
-	Suggest  func(ctx context.Context, root string, known []string) ([]string, error)
 	Known    string // optional text with names that the user already has
 	Exclude  []string
 	CT       map[string]bool // sources that report certificate names
 	Observer Observer
 	AXFRPort string // optional, "53" by default
+	// Guessers propose further names after permutation, in active mode. They
+	// are optional, and every name they propose is checked like any guess.
+	Guessers []Guesser
+}
+
+// Guesser is an extra source of guesses, such as the pattern miner or a
+// language model in package ai. The engine knows nothing about how it works.
+type Guesser struct {
+	Name  string // used as the source name of what it finds
+	Limit int    // most names to ask for in one scan
+	// Generate returns up to limit names below root. known are names that
+	// exist; skip reports names that were already tried. An error is shown
+	// as a warning, and any names returned with it are still checked.
+	Generate func(ctx context.Context, known []string, root string, limit int, skip func(string) bool) ([]string, error)
 }
 
 type host struct {
@@ -154,8 +164,8 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 		if o.Permute {
 			s.permute(ctx)
 		}
-		if s.Suggest != nil {
-			s.suggest(ctx)
+		if o.Brute || o.Permute {
+			s.extraGuesses(ctx)
 		}
 		if o.Recursive && (o.Brute || o.Permute) {
 			// Guessing can reveal zones that no source mentioned. The ones that
@@ -696,6 +706,34 @@ func (s *scan) permute(ctx context.Context) {
 	}
 }
 
+// extraGuesses runs the optional guessers, each once, on what is known now.
+func (s *scan) extraGuesses(ctx context.Context) {
+	for _, g := range s.Guessers {
+		if ctx.Err() != nil || g.Limit <= 0 || g.Generate == nil {
+			return
+		}
+		var known []string
+		s.mu.Lock()
+		for n, h := range s.hosts {
+			if h.Status == model.Live || h.Status == model.Dangling {
+				known = append(known, n)
+			}
+		}
+		s.mu.Unlock()
+		slices.Sort(known)
+		list, err := g.Generate(ctx, known, s.root, g.Limit, s.wasTried)
+		if err != nil && ctx.Err() == nil {
+			s.warn(g.Name + ": " + err.Error())
+		}
+		if len(list) > g.Limit {
+			list = list[:g.Limit]
+		}
+		if len(list) > 0 {
+			s.guess(ctx, "guesses from "+g.Name, g.Name, slices.Values(list), len(list))
+		}
+	}
+}
+
 // retryFailed gives names without a usable answer another chance now that the
 // resolvers are less busy.
 func (s *scan) retryFailed(ctx context.Context) {
@@ -829,7 +867,7 @@ func (s *scan) finish(ctx context.Context, q0, t0 int64) *model.Result {
 		on   bool
 		name string
 	}{{o.Resolve, "resolve"}, {o.ZoneChecks, "zone-checks"}, {o.Recursive, "recursive"}, {o.Brute, "brute"},
-		{o.Permute, "permute"}, {o.Probe, "probe"}, {o.Network, "network"}, {o.VHosts, "vhosts"}, {s.Suggest != nil && o.Resolve, "ai"}, {o.Auto, "auto"}} {
+		{o.Permute, "permute"}, {o.Probe, "probe"}, {o.Network, "network"}, {o.VHosts, "vhosts"}, {o.Learn, "learn"}, {o.AIGuesses > 0, "ai"}, {o.Auto, "auto"}} {
 		if m.on {
 			r.Modes = append(r.Modes, m.name)
 		}

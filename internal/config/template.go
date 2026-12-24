@@ -31,6 +31,14 @@ const templateTail = `
 # accepts JSON. The variable SUBZADA_WEBHOOK overrides this.
 # webhooks: [https://hooks.example.com/abc]
 
+# Optional language model for --ai and "subzada report --ai" (see docs/ai.md).
+# Keys come only from environment variables, never from this file.
+# ai:
+#   provider: ollama        # ollama, openai (any compatible API) or anthropic
+#   model: ""               # empty: Ollama's first installed model
+#   allow_remote: false     # needed for any service outside this network
+#   redact: false           # hide the domain from the model
+
 # Your own profiles, selected with --profile <name>.
 # profiles:
 #   bounty:

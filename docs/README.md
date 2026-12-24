@@ -13,6 +13,7 @@
 - [Configuration](configuration.md): settings, profiles, API keys, webhooks
 - [Sources and API keys](sources.md): all 41 sources, what they need, which were tried for real
 - [Output formats](output.md): every file format and the JSON fields
+- [AI help](ai.md): learned naming patterns, optional models, reports, privacy
 
 **Extending it**
 

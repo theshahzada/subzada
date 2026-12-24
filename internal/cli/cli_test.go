@@ -422,3 +422,61 @@ func TestNearest(t *testing.T) {
 		}
 	}
 }
+
+func TestLearnAndReport(t *testing.T) {
+	e := newEnv(t)
+	// The zone has api, www and later; the miner learns from api and www.
+	e.name = []string{"www.example.com", "api.example.com"}
+	out, errOut, code := e.scan("example.com", "--learn", "--permutations", "0", "--json")
+	if code != 0 {
+		t.Fatalf("%d %s", code, errOut)
+	}
+	var doc struct{ Scans []model.Result }
+	if err := json.Unmarshal([]byte(out), &doc); err != nil || len(doc.Scans) != 1 {
+		t.Fatalf("%v: %s", err, out)
+	}
+	results := doc.Scans
+	if !strings.Contains(errOut, "guesses from learned-patterns") || !slices.Contains(results[0].Modes, "permute") {
+		t.Errorf("--learn did not run: modes %v\n%s", results[0].Modes, errOut)
+	}
+
+	out, errOut, code = e.run("report", "-d", "example.com")
+	if code != 0 || !strings.Contains(out, "# Attack surface of example.com") || !strings.Contains(out, "## Naming patterns") || strings.Contains(out, "Assessment") {
+		t.Fatalf("report: %d %s %s", code, out, errOut)
+	}
+
+	// A local Ollama stand-in.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			io.WriteString(w, `{"models":[{"name":"tiny"}]}`)
+		default:
+			io.WriteString(w, `{"message":{"role":"assistant","content":"## Summary\nA small surface."}}`)
+		}
+	}))
+	defer srv.Close()
+	cfg := filepath.Join(e.home, "ai.yaml")
+	os.WriteFile(cfg, []byte("ai: {provider: ollama, base_url: \""+srv.URL+"\"}\n"), 0o600)
+	md := filepath.Join(e.home, "r.md")
+	if _, errOut, code := e.run("report", "-d", "example.com", "--ai", "--config", cfg, "-o", md); code != 0 {
+		t.Fatalf("report --ai: %d %s", code, errOut)
+	}
+	if b, _ := os.ReadFile(md); !strings.Contains(string(b), "Written by ollama (tiny)") || !strings.Contains(string(b), "A small surface.") {
+		t.Errorf("report --ai:\n%s", b)
+	}
+	if out, errOut, code := e.run("ai", "test", "--config", cfg); code != 0 || !strings.Contains(out, "ollama (tiny) answered") {
+		t.Errorf("ai test: %d %s %s", code, out, errOut)
+	}
+	// A remote provider is refused without allow_remote.
+	remote := filepath.Join(e.home, "remote.yaml")
+	os.WriteFile(remote, []byte("ai: {provider: openai, model: m}\n"), 0o600)
+	if _, errOut, code := e.run("report", "-d", "example.com", "--ai", "--config", remote); code == 0 || !strings.Contains(errOut, "allow_remote") {
+		t.Errorf("remote provider: %d %s", code, errOut)
+	}
+	if _, _, code := e.run("report"); code == 0 {
+		t.Error("report without a domain succeeded")
+	}
+	if _, errOut, code := e.scan("example.com", "--passive", "--learn"); code == 0 || !strings.Contains(errOut, "passive") {
+		t.Errorf("--passive --learn: %d %s", code, errOut)
+	}
+}

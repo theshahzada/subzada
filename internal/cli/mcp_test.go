@@ -70,7 +70,7 @@ func TestAgentInterface(t *testing.T) {
 	for _, x := range got["2"]["result"].(map[string]any)["tools"].([]any) {
 		names = append(names, x.(map[string]any)["name"].(string))
 	}
-	if !slices.Equal(names, []string{"list_scans", "get_overview", "get_hosts", "explain_host"}) {
+	if !slices.Equal(names, []string{"list_scans", "get_overview", "get_hosts", "get_report", "explain_host"}) {
 		t.Errorf("tools without --allow: %v", names)
 	}
 	for id, want := range map[string]string{"3": `"example.com"`, "4": `"matching":1`, "5": `"live":3`, "6": "Named by"} {
@@ -114,34 +114,69 @@ func (p patient) Read(b []byte) (int, error) {
 	return 0, io.EOF
 }
 
-func TestAgentMayScanAllowedDomains(t *testing.T) {
-	e := newEnv(t)
+// talkScan asks for one scan of example.com, which is allowed, and waits for it.
+func (e *env) talkScan(t *testing.T, args string) map[string]map[string]any {
+	t.Helper()
 	conf := fmt.Sprintf("defaults:\n  sources: [anubis]\n  resolvers: [%s]\n  history: false\n", strings.ReplaceAll(e.args[3], ",", ", "))
 	if err := os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var err error
-	if e.app.Stdout, err = os.Create(filepath.Join(t.TempDir(), "out")); err != nil {
+	old := *e.app
+	defer func() { *e.app = old }()
+	out, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	defer e.app.Stdout.Close()
-	if e.app.Stderr, err = os.Create(filepath.Join(t.TempDir(), "err")); err != nil {
+	defer out.Close()
+	errs, err := os.Create(filepath.Join(t.TempDir(), "err"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	defer e.app.Stderr.Close()
-	e.app.Stdin = patient{strings.NewReader(tool(1, "scan_domain", `{"domain":"example.com","mode":"standard"}`) + "\n"), e.app.Stdout}
+	defer errs.Close()
+	e.app.Stdout, e.app.Stderr = out, errs
+	e.app.Stdin = patient{strings.NewReader(tool(1, "scan_domain", args) + "\n"), out}
 	if code := e.app.Main(t.Context(), []string{"mcp", "--allow", "example.com"}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	b, err := os.ReadFile(e.app.Stdout.Name())
+	b, err := os.ReadFile(out.Name())
 	if err != nil {
 		t.Fatal(err)
 	}
 	var m map[string]any
 	if err := json.Unmarshal(b, &m); err != nil {
-		t.Fatalf("other output than the protocol: %q", b)
+		t.Fatalf("not one message: %q", b)
 	}
+	return map[string]map[string]any{"1": m}
+}
+
+func TestAgentMayScanAllowedDomains(t *testing.T) {
+	e := newEnv(t)
+	m := e.talkScan(t, `{"domain":"example.com","mode":"standard"}`)["1"]
 	if text, failed := toolText(m); failed || !strings.Contains(text, `"live":3`) {
 		t.Errorf("%v %s", failed, text)
+	}
+}
+
+// An agent can propose names itself. DNS decides which of them are real.
+func TestAgentProposesNames(t *testing.T) {
+	e := newEnv(t)
+	got := e.talkScan(t, `{"domain":"example.com","mode":"learn","names":["later.example.com","invented.example.com","www.example.org"]}`)
+	if text, failed := toolText(got["1"]); failed {
+		t.Fatal(text)
+	}
+	got = e.talk(nil, tool(2, "get_hosts", `{"domain":"example.com"}`), tool(3, "get_report", `{"domain":"example.com"}`), tool(4, "get_report", `{"domain":"example.net"}`))
+	hosts, _ := toolText(got["2"])
+	if !strings.Contains(hosts, "later.example.com") || strings.Contains(hosts, "invented") || strings.Contains(hosts, "example.org") {
+		t.Errorf("hosts: %s", hosts)
+	}
+	if report, failed := toolText(got["3"]); failed || !strings.Contains(report, "## Naming patterns") {
+		t.Errorf("report: %s", report)
+	}
+	if _, failed := toolText(got["4"]); !failed {
+		t.Error("a report without a scan")
+	}
+	got = e.talkScan(t, `{"domain":"example.com","mode":"passive","names":["www.example.com"]}`)
+	if _, failed := toolText(got["1"]); !failed {
+		t.Error("names were accepted in passive mode")
 	}
 }

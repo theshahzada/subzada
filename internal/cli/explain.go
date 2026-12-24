@@ -121,5 +121,6 @@ var techniques = map[string]string{
 	"zone-transfer": "zone transfer", "nsec-walk": "NSEC walk", "srv-records": "SRV record", "bruteforce": "guessed from the wordlist",
 	"permutation": "guessed from similar names", "http-response": "mentioned by a web server or certificate",
 	"imported": "in the file given with --known", "reverse-dns": "reverse DNS of a known address",
-	"ai-suggestion": "suggested by a language model, then confirmed by DNS",
+	"learned-patterns": "guessed from the naming patterns of the target",
+	"ai-model":         "guessed by a language model, then confirmed by DNS",
 }

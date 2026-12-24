@@ -8,7 +8,8 @@ Finds the subdomains of a domain, checks them and describes what runs there.
 USAGE
   subzada -d example.com [options]        or simply: subzada example.com
   subzada -l domains.txt [options]        or: cat domains.txt | subzada [options]
-  subzada setup | sources | history | diff | explain | mcp | export | config
+  subzada setup | sources | history | diff | explain | report | ai | mcp | export
+  subzada config | completion | version
 
 EXAMPLES
   subzada -d example.com                      passive sources, checked with DNS
@@ -33,7 +34,8 @@ MODES
       --active                --brute --permute --zone-checks
       --recursive             also search the sub-zones that were found
       --probe                 probe hosts over HTTP and HTTPS
-      --all                   --active --recursive --probe --network --vhosts --all-sources
+      --all                   --active --recursive --probe --network --vhosts --learn
+                              --all-sources
       --auto                  choose the stages from what is found, and say why
       --brute                 try the labels of a wordlist
       --permute               try variations of the names that were found
@@ -65,6 +67,14 @@ GUESSING
       --depth <n>             rounds of recursion (default 2)
       --recursive-zones <n>   sub-zones searched in each round (default 5)
       --permutations <n>      limit for generated names (default 5000)
+      --learn                 also guess from the naming patterns that were learned
+      --learn-guesses <n>     limit for those guesses (default 2000)
+
+AI (optional; see docs/ai.md)
+      --ai                    also ask the configured model for guesses (200)
+      --ai-guesses <n>        limit for the model's guesses
+      --ai-provider <name>    ollama, openai or anthropic, instead of the configuration
+      --ai-model <name>       model, instead of the configuration
 
 HTTP PROBING
       --ports <n,...>         ports to probe (default 443,80)
@@ -104,6 +114,10 @@ OTHER COMMANDS
   subzada diff -d <domain> [--from <id>] [--to <id>] [--json]
   subzada explain <host>                show why a host is in the results
   subzada mcp [--allow <domain,...>]    serve results to AI agents; scan allowed domains
+  subzada report -d <domain> [--ai] [-o <file>]
+                                        attack surface report of the last scan,
+                                        with an assessment by the model if --ai
+  subzada ai test                       check that the configured model answers
   subzada export -d <domain> [--scan <id>] [-f <format>] [-o <file>]
                                         write a stored scan without scanning again
   subzada config init | path | show

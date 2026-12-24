@@ -36,6 +36,10 @@ var techRules = map[string]int{
 	"Argo CD": 25, "Keycloak": 10, "Django debug": 40, "Laravel debug": 40, "Directory listing": 25, "Harbor": 15, "MinIO": 15,
 }
 
+// guessed are the sources that only guess, so a host found by one of them alone
+// is in no public dataset.
+var guessed = map[string]bool{"permutation": true, "bruteforce": true, "learned-patterns": true, "ai-model": true}
+
 // Apply sets Score, Priority and Reasons on h. root is the scanned domain.
 func Apply(h *model.Host, root string) {
 	h.Score, h.Reasons = 0, nil
@@ -105,7 +109,7 @@ func Apply(h *model.Host, root string) {
 			once(5, "self-signed certificate")
 		}
 	}
-	if len(h.Sources) == 1 && (h.Sources[0] == "permutation" || h.Sources[0] == "bruteforce" || h.Sources[0] == "ai-suggestion") {
+	if len(h.Sources) == 1 && guessed[h.Sources[0]] {
 		add(10, "absent from public datasets")
 	}
 	switch {

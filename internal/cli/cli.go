@@ -80,6 +80,10 @@ func (a *App) Main(ctx context.Context, args []string) int {
 			err = a.explain(args[1:])
 		case "mcp":
 			err = a.mcp(ctx, args[1:])
+		case "report":
+			err = a.aiReport(ctx, args[1:])
+		case "ai":
+			err = a.aiCommand(ctx, args[1:])
 		case "config":
 			err = a.config(args[1:])
 		case "scan":

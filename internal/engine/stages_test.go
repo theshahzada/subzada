@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -114,29 +112,6 @@ func TestAutomaticMode(t *testing.T) {
 	e.Prober = probe.New(probe.Config{})
 	if r = e.scan(t); r.HasMode("brute") || !strings.Contains(strings.Join(r.Strategy, ""), "answers for every name") {
 		t.Errorf("wildcard: %v, %v", r.Modes, r.Strategy)
-	}
-}
-
-func TestSuggestions(t *testing.T) {
-	e := newEngine(t, nil, src("one", source.PDNS, "www.example.com", "vpn.example.com"))
-	var known []string
-	e.Suggest = func(_ context.Context, root string, k []string) ([]string, error) {
-		known = k
-		return []string{"api-dev", "invented", "any.wild", "www"}, nil
-	}
-	r := e.scan(t)
-	if h := find(r, "api-dev.example.com"); h == nil || !slices.Equal(h.Sources, []string{"ai-suggestion"}) {
-		t.Errorf("api-dev: %+v", h)
-	}
-	if find(r, "invented.example.com") != nil || find(r, "any.wild.example.com") != nil {
-		t.Errorf("suggestions were believed: %v", hostNames(r))
-	}
-	if !slices.Contains(known, "vpn") || slices.Contains(known, "example.com") {
-		t.Errorf("known: %v", known)
-	}
-	e.Suggest = func(context.Context, string, []string) ([]string, error) { return nil, errors.New("model is offline") }
-	if r = e.scan(t); find(r, "www.example.com") == nil || !strings.Contains(strings.Join(r.Warnings, " "), "model is offline") {
-		t.Errorf("a failed suggestion must not stop the scan: %v", r.Warnings)
 	}
 }
 

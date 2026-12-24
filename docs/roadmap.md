@@ -24,8 +24,8 @@ See the [changelog](../CHANGELOG.md), and [comparison.md](comparison.md) for the
    needs domains whose owners agree.
 2. **Sources with keys.** Most are tested against prepared answers only. Reports
    from people who have keys are welcome.
-3. **Optional language models** for name suggestions and explanations: off by
-   default, with support for local models. Being worked on separately.
+3. **Measure language models.** How many real hosts `--ai` finds has not been measured on
+   real domains yet.
 4. **More technologies** in probing, as long as each has a specific mark.
 5. **Guesses from history:** words that worked in earlier scans of the same
    domain could go first.

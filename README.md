@@ -63,10 +63,14 @@ services.
   what reverse DNS adds.
 - **Virtual hosts:** sites that a server still delivers although their DNS entry is gone.
 - **`--auto`** picks the stages that fit what it finds, and gives a reason for each.
+- **Learns naming patterns:** `--learn` sees that `api-dev` and `web-prod` exist and tries
+  `api-prod` and `web-dev`. No AI model needed.
+- **[Optional AI](docs/ai.md):** a model on your own machine or a service of your choice can add
+  guesses, which DNS checks, and an assessment to `subzada report`. Off by default.
 - **Conclusions across hosts:** public copies of the production site, hosts outside the usual
   network, certificates about to end, one application on many hosts.
-- **Ready for AI agents:** [`subzada mcp`](docs/agents.md) lets an agent read your scans, and scan
-  only the domains you allow.
+- **Ready for AI agents:** [`subzada mcp`](docs/agents.md) lets an agent read your scans, propose
+  names that DNS checks, and scan only the domains you allow.
 - **History:** every scan is compared with the last one. A host that a source
   simply missed this time is not reported as removed and later as new.
 - **An estimate of what is missing.** From how much the sources overlap,

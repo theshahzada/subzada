@@ -22,6 +22,7 @@ that a service hides in a successful answer.
 | Sources with a key | simulated only, except those that also work without one |
 | Networks | live, for the practice domains |
 | Virtual hosts, `--auto`, conclusions | offline DNS and web servers; `--auto` also live |
+| Language models | stand-in servers for all three kinds of provider, also in a live scan of a practice domain; not yet a real model |
 | Agent interface | Claude Code connects and lists the tools; a live scan, a refused scan and queries with a small test client. Not yet a whole conversation with a model |
 | Webhooks | tested with a local server, not with Discord or Slack |
 | Test suite on Linux, Windows and macOS (Apple and Intel chips), race detector on Linux | runs on GitHub for every push |

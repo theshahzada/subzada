@@ -5,16 +5,24 @@ This project follows [semantic versioning](https://semver.org).
 ## [Unreleased]
 
 - `--auto` chooses the stages from what is found, and says why
+- `--learn` guesses names from the patterns the target uses, such as
+  `{service}-{env}.{region}`, without any model
+- `--ai` adds guesses from a language model: Ollama on your machine, an
+  OpenAI-compatible service or Anthropic. DNS checks every guess. Off by default
+- `subzada report` writes a report of the last scan with hosts grouped by function and
+  environment; with `--ai`, a model adds an assessment
+- `subzada ai test` checks that the model answers
 - `--network` finds the network of each address, the hosting service, and more hosts through
   reverse DNS
 - `--vhosts` finds sites that a server delivers although DNS does not lead there
 - "Worth a look" in the summary and reports: conclusions from comparing hosts
-- `subzada mcp` lets AI agents read scans, and scan the domains you allow
+- `subzada mcp` lets AI agents read scans and reports, scan the domains you allow, and
+  propose names that DNS then checks
 - sources that usually answer fast are given up sooner when they are stuck
 - CSV has the new columns `hosting` and `asn` at the end
 - `--no-history=false` now overrides `history: false` in the configuration
 
-`--all` and the profile `deep` now include `--network` and `--vhosts`.
+`--all` and the profile `deep` now include `--network`, `--vhosts` and `--learn`.
 
 ## [0.2.0] - 2026-12-24
 
