@@ -71,7 +71,8 @@ services.
 - **Learns naming patterns:** `--learn` sees that `api-dev` and `web-prod` exist and tries
   `api-prod` and `web-dev`. No AI model needed.
 - **[Optional AI](docs/ai.md):** a model on your own machine or a service of your choice can add
-  guesses, which DNS checks, and an assessment to `subzada report`. Off by default.
+  guesses, which DNS checks, and an assessment to `subzada report`. Off by default. `subzada ai eval`
+  measures what your model really adds.
 - **Conclusions across hosts:** public copies of the production site, hosts outside the usual
   network, certificates about to end, one application on many hosts.
 - **Ready for AI agents:** [`subzada mcp`](docs/agents.md) lets an agent read your scans, propose

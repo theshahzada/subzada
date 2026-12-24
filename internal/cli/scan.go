@@ -44,8 +44,9 @@ type scanArgs struct {
 	passive, active, all           bool
 	noHistory, noCheck, noFavicon  bool
 	notify                         bool
-	ai                             bool   // --ai
-	aiProvider, aiModel            string // override the configuration file
+	ai                             bool          // --ai
+	aiProvider, aiModel            string        // override the configuration file
+	usage                          func() string // what the model consumed
 }
 
 // intList is a comma-separated list of ports.
@@ -707,6 +708,11 @@ func (a *App) report(u *ui, in *scanArgs, format string, results []*model.Result
 	}
 	for _, r := range results {
 		u.summary(r)
+	}
+	if in.usage != nil {
+		if s := in.usage(); s != "" {
+			u.info(s)
+		}
 	}
 	return nil
 }

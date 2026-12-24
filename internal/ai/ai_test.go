@@ -102,14 +102,14 @@ func TestOllama(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer, err := p.Complete(context.Background(), Request{System: "sys", Prompt: "hi", JSON: true})
+	answer, err := p.Complete(context.Background(), Request{System: "sys", Prompt: "hi", Schema: namesSchema})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if answer != `{"names":["dev"]}` {
 		t.Errorf("answer %q", answer)
 	}
-	if got["model"] != "qwen3:8b" || got["format"] != "json" || got["stream"] != false {
+	if got["model"] != "qwen3:8b" || got["format"].(map[string]any)["type"] != "object" || got["stream"] != false {
 		t.Errorf("request %v", got)
 	}
 	if msgs := got["messages"].([]any); len(msgs) != 2 || msgs[0].(map[string]any)["role"] != "system" {

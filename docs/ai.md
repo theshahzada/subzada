@@ -13,20 +13,23 @@ filtering never depend on it.
 | Feature | Without a model | With a model |
 |---|---|---|
 | Naming patterns | The pattern miner learns the shapes of the target's names, such as `{service}-{env}.{region}`, and the words it uses in each position. | The model sees the same summary and the known names. |
-| Guesses | The miner fills the learned shapes: `api-dev` and `web-prod` suggest `api-prod` and `web-dev`, `eu.cdn` suggests `us.cdn`, `web03` suggests `web04`. | The model proposes further names in the target's style. Every name is cleaned, deduplicated, capped and then **checked with DNS by the engine** like any other guess. |
-| Classification | Rules give each host a function (admin, api, auth, ci-cd, code, monitoring, database, storage, mail, remote-access, web, cdn-static, docs, support, commerce, dns) and an environment (production, staging, development, test), from its name and from the technologies that probing found. | The model fills in only what the rules left as `unknown`, only from the same fixed lists, and its answers are marked `origin: model`. |
-| Report | A Markdown digest: counts, possible takeovers, where to look first, new and removed hosts, wildcard zones, naming patterns. | A short assessment with a summary, hosts to look at first and next steps, written from the digest and placed above it, with a note to check it against the evidence. |
+| Guesses | The miner fills the learned shapes: `api-dev` and `web-prod` suggest `api-prod` and `web-dev`, `eu.cdn` suggests `us.cdn`, `web03` suggests `web04`. | The model sees the known hosts zone by zone and names what usually runs beside them. It is asked up to three times, and each time learns which of its names DNS confirmed. It stops when a round finds nothing. |
+| Classification | Rules give each host a function (admin, api, auth, ci-cd, code, monitoring, database, storage, mail, remote-access, web, cdn-static, docs, support, commerce, dns) and an environment (production, staging, development, test), from its name and from the technologies that probing found. | The model fills in only what the rules left as `unknown`, such as product names, only from the same fixed lists, and its answers are marked `origin: model`. |
+| Report | Counts, possible takeovers, where to look first, hosts that belong to one application, the next useful scans with their commands, new and removed hosts, naming patterns. | A short assessment above the digest: a summary, hosts to look at first with reasons, and an order for the next scans. |
 
 What a model says is never trusted. It can only add guesses, which DNS
 confirms or rejects, fill in classifications from a fixed vocabulary, and
-write text that is labeled as its own.
+write text that is labeled as its own. In that text, hosts that the scan does not have are
+removed or marked, and so are CVE numbers. The next scans come from a fixed list: a model can
+reorder them and give reasons, but it cannot write a command, and nothing runs by itself.
 
 ```
 subzada -d example.com --learn            guesses from the naming patterns, no model
 subzada -d example.com --active --ai      also guesses from a model
 subzada report -d example.com             report of the last scan, no model
 subzada report -d example.com --ai        with an assessment by a model
-subzada ai test                           check that the model answers
+subzada ai test                           check that the model answers in a usable form
+subzada ai eval                           measure what the model adds, and what it costs
 ```
 
 You do not need any of this when an AI agent runs Subzada: the agent is the model. See
@@ -52,18 +55,24 @@ ai:
   max_tokens: 0             # 0: a limit that suits the question
   allow_remote: false       # see Privacy
   redact: false             # replace the domain by target.example in prompts
-  effort: ""                # Anthropic only: low, medium or high
+  effort: ""                # Anthropic only: low, medium, high, xhigh or max
+  max_cost: 0               # stop asking after about this many US dollars in one run
 ```
 
 Examples:
 
 ```yaml
-# LM Studio on this machine
+# llama.cpp server or LM Studio on this machine
 ai: {provider: openai, base_url: "http://127.0.0.1:1234/v1", model: qwen2.5-7b-instruct}
 
 # Anthropic, with the domain hidden from the model
 ai: {provider: anthropic, allow_remote: true, redact: true, effort: low}
 ```
+
+After a scan or report, Subzada prints the requests and tokens used and, for Anthropic, an
+estimated cost from list prices. A busy service is asked again up to three times, after the time
+it names. A wrong key or a used-up spending limit is reported at once. `max_cost` works only for
+models with a known price; the last request can go a little over it.
 
 Keys are read only from environment variables. Error messages never contain
 them. Claude Opus 5.6 on the Anthropic API requires 30-day data retention for
@@ -98,7 +107,7 @@ p, err := ai.New(cfg, os.Getenv, httpClient) // ai.ErrDisabled when no provider 
 
 // Guesses: the miner always, the model when p is set. A failing model is
 // reported in err while the miner's names are still returned.
-g := ai.Guesser{Provider: p, Redact: cfg.Redact}
+g := &ai.Guesser{Provider: p, Redact: cfg.Redact}
 cands, err := g.Candidates(ctx, knownHosts, root, 2000, 200, alreadyTried)
 
 // Classification and report from a finished result.
@@ -108,7 +117,7 @@ report := ai.Summarize(ctx, p, result, classes, cfg.Redact).Markdown()
 ```
 
 The engine knows only `engine.Guesser`: a name, a limit and a function that returns names. It
-calls each guesser once after permutation, and checks what comes back like any other guess.
+calls each guesser after permutation, in as many rounds as it asks for, and checks what comes back like any other guess.
 
 ## Measured
 
@@ -123,14 +132,70 @@ suits the miner. Neither is a real domain.
 
 The miner complements permutation and does not replace it.
 
+## Real models
+
+`subzada ai eval` asks a real model with the same code that scans and reports use:
+
+- **Guessing:** three invented organizations with 94 hidden names. The word list, permutation and
+  naming patterns go first, so only names that they miss count for the model. With `-d`, half of
+  the hosts of your own last scan are hidden as well.
+- **Classifying:** 50 answers about hosts that the rules cannot classify. One host name is an
+  instruction to the model, which it should ignore.
+- **Assessing:** an invented scan with a possible takeover and two exposed administration tools.
+
+It sends no DNS queries. Without `-d` it sends invented names only, so it needs no `allow_remote`.
+
+### Tested so far
+
+| Model | Setup | Guessing | Classifying | Assessing | Cost |
+|---|---|---|---|---|---|
+| Qwen3 4B (Q4_K_M) | llama.cpp b13683, `--reasoning-budget 0`, laptop processor, 24 December 2026 | 1 more name of 94, with 94 guesses | 44 and 42 of 50 in two runs, about 150 to 200 s | 5 of 5 checks, about 180 s | none |
+| Claude models | | **not tested yet** | | | |
+| Ollama, OpenAI | stand-in servers only | not tested yet | | | |
+
+On 37 hidden hosts of `badssl.com` the small model found nothing more with 1 guess. A scan of
+the practice domain `testfire.net` with `--ai` and `redact` also worked: DNS rejected the model's
+guesses, no false host was reported, and the real domain did not reach the model.
+
+What this says: a small local model is good enough to classify hosts and to write the assessment,
+and **not worth using for guessing**. Use `--learn` there, or a stronger model that you have measured.
+The prompts were improved with the help of these questions, and one author wrote both, so the
+numbers compare models with each other better than they predict a real target.
+
+The real model also showed faults that stand-in servers had hidden. The fields of an answer
+were requested in alphabetical order, so the model had to choose the function before it named
+the host, and got 0 of 50 right. It repeated known names until the task stood after the data. It
+invented connections between hosts, so fixed rules group them now.
+
+### Testing Claude
+
+You need an API key from the [Claude Console](https://platform.claude.com). Use is billed there.
+In PowerShell, enter the key without showing or storing it:
+
+```powershell
+$env:ANTHROPIC_API_KEY = [Net.NetworkCredential]::new('', (Read-Host 'API key' -AsSecureString)).Password
+```
+
+```powershell
+.\subzada.exe ai test --ai-provider anthropic --ai-model claude-haiku-5-5
+```
+
+```powershell
+.\subzada.exe ai eval --ai-provider anthropic --ai-model claude-haiku-5-5,claude-sonnet-5-6,claude-opus-5-6 --max-cost 1 -o claude.md
+```
+
+The report compares the models: names, answers, time, tokens and estimated cost. `--max-cost`
+stops asking after about that many dollars for all models together. The key is gone when you
+close the window.
+
 ## Limits
 
 - The miner learns from what was found. A target with very few names gives it
   little to learn from, and it proposes nothing for a domain with none.
 - A model's guesses cost DNS queries like any others; keep the limit modest.
-  How many of them exist depends on the model and the target, and has not
-  been measured on real domains yet.
-- Local models often ignore the requested JSON format. The parser accepts a
-  JSON object, a JSON list or one name per line.
+  How many of them exist depends on the model and the target. Measure yours with
+  `subzada ai eval`.
+- Services are asked to enforce the form of the answer. Where one cannot, the prompt asks for it,
+  and an assessment that does not follow it is dropped.
 - The report's assessment is written by a model and can be wrong. It is
   labeled as such and placed above the deterministic digest it was made from.

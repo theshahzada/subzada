@@ -120,6 +120,10 @@ OTHER COMMANDS
                                         attack surface report of the last scan,
                                         with an assessment by the model if --ai
   subzada ai test                       check that the configured model answers
+  subzada ai eval [--ai-provider <name>] [--ai-model <name,...>] [-d <domain>]
+                  [--only guess | classify | assess] [--max-cost <usd>] [-o <file>]
+                                        measure and compare what models add;
+                                        -d also uses the last scan of a domain
   subzada export -d <domain> [--scan <id>] [-f <format>] [-o <file>]
                                         write a stored scan without scanning again
   subzada config init | path | show

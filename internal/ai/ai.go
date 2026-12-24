@@ -23,7 +23,10 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -50,7 +53,8 @@ type Config struct {
 	MaxTokens   int           `yaml:"max_tokens"`   // 0: a limit that suits the question
 	AllowRemote bool          `yaml:"allow_remote"` // send names to a service outside this network
 	Redact      bool          `yaml:"redact"`       // replace the domain by a stand-in in prompts
-	Effort      string        `yaml:"effort"`       // Anthropic only: low, medium, high; empty is the API default
+	Effort      string        `yaml:"effort"`       // Anthropic only: low to max; empty is the API default
+	MaxCost     float64       `yaml:"max_cost"`     // stop asking after about this many US dollars in one run; 0 is no limit
 }
 
 // Enabled reports whether c names a provider.
@@ -63,14 +67,17 @@ func (c Config) Enabled() bool {
 type Request struct {
 	System    string
 	Prompt    string
-	MaxTokens int  // what the answer needs; the configuration can override it
-	JSON      bool // ask for a JSON object; the answer is still checked
+	MaxTokens int // what the answer needs; the configuration can override it
+	// Schema asks for a JSON object of this form; the answer is still checked.
+	Schema *Schema
 }
 
 // Provider answers requests.
 type Provider interface {
 	Name() string  // provider name, for messages
 	Model() string // model name, possibly resolved on first use
+	// Complete returns the answer. With ErrTruncated it also returns the part
+	// that arrived.
 	Complete(ctx context.Context, r Request) (string, error)
 }
 
@@ -130,7 +137,13 @@ func New(cfg Config, getenv func(string) string, client *http.Client) (Provider,
 	// A redirect could take the prompt and the key to another machine.
 	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	client = &own
-	b := base{cfg: cfg, base: strings.TrimRight(cfg.BaseURL, "/"), key: key, client: client}
+	if cfg.MaxCost < 0 {
+		return nil, errors.New("ai.max_cost cannot be negative")
+	}
+	if name == Anthropic && !slices.Contains([]string{"", "low", "medium", "high", "xhigh", "max"}, strings.ToLower(cfg.Effort)) {
+		return nil, fmt.Errorf("unknown ai.effort %q: use low, medium, high, xhigh or max", cfg.Effort)
+	}
+	b := &base{cfg: cfg, base: strings.TrimRight(cfg.BaseURL, "/"), key: key, client: client, wait: sleep}
 	switch name {
 	case Ollama:
 		return &ollama{base: b}, nil
@@ -167,6 +180,30 @@ type base struct {
 	base   string
 	key    string
 	client *http.Client
+	wait   func(context.Context, time.Duration) error // replaced in tests
+
+	useMu sync.Mutex
+	use   Usage
+}
+
+// Usage returns what was consumed so far.
+func (b *base) Usage() Usage {
+	b.useMu.Lock()
+	defer b.useMu.Unlock()
+	return b.use
+}
+
+// count records one answered request.
+func (b *base) count(model string, in, out int) {
+	b.useMu.Lock()
+	defer b.useMu.Unlock()
+	b.use.Requests++
+	b.use.Input += in
+	b.use.Output += out
+	if c, ok := cost(model, in, out); ok && b.base == defaults[Anthropic].base {
+		b.use.CostUSD += c
+		b.use.Priced = true
+	}
 }
 
 func (b *base) Model() string { return b.cfg.Model }
@@ -182,6 +219,13 @@ func (b *base) tokens(r Request) int {
 // use up the limit on the way.
 var errNoText = errors.New("the model returned no text; if it is one that thinks first, raise ai.max_tokens")
 
+// ErrTruncated is returned with the first part of an answer that hit the limit
+// for its length.
+var ErrTruncated = errors.New("the answer was cut off at the length limit; raise ai.max_tokens")
+
+// errBudget is returned instead of asking when ai.max_cost is used up.
+var errBudget = errors.New("the cost limit ai.max_cost is reached")
+
 // cloudModel reports whether an Ollama model runs on Ollama's servers although
 // it is reached through the local program.
 func cloudModel(name string) bool {
@@ -191,9 +235,78 @@ func cloudModel(name string) bool {
 // maxAnswer bounds what is read from a provider.
 const maxAnswer = 4 << 20
 
-// do sends one request with the configured time limit and returns the body of
-// a successful answer. Error messages never contain the key.
+// Busy services are asked again a few times, but not for long: a scan should
+// not hang on an optional helper.
+const (
+	maxRetries = 3
+	maxWait    = time.Minute
+)
+
+// statusError is an answer other than success.
+type statusError struct {
+	code  int
+	text  string
+	after time.Duration // when the service says to come back, or 0
+}
+
+func (e *statusError) Error() string { return e.text }
+
+// again reports whether the same request may succeed later. A used-up
+// spending limit also has status 429, and waiting does not help there.
+func (e *statusError) again() bool {
+	switch e.code {
+	case 429, 500, 502, 503, 504, 529:
+		return !strings.Contains(e.text, "enforced_spend_limit_reached") && !strings.Contains(e.text, "insufficient_quota")
+	}
+	return false
+}
+
+func sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// do sends a request, and again when the service is busy. It returns the body
+// of a successful answer. Error messages never contain the key.
 func (b *base) do(ctx context.Context, req *http.Request) ([]byte, error) {
+	if u := b.Usage(); b.cfg.MaxCost > 0 && u.CostUSD >= b.cfg.MaxCost {
+		return nil, errBudget
+	}
+	for try := 0; ; try++ {
+		body, err := b.once(ctx, req)
+		var se *statusError
+		if err == nil || !errors.As(err, &se) || !se.again() || try == maxRetries {
+			return body, err
+		}
+		d := cmp.Or(se.after, time.Second<<(2*try)) // 1, 4 and 16 seconds
+		if d > maxWait {
+			return nil, err
+		}
+		if b.wait(ctx, d) != nil {
+			return nil, err
+		}
+		if req.GetBody != nil {
+			if req.Body, err = req.GetBody(); err != nil {
+				return nil, err
+			}
+		}
+		b.retried()
+	}
+}
+
+func (b *base) retried() {
+	b.useMu.Lock()
+	b.use.Retries++
+	b.useMu.Unlock()
+}
+
+func (b *base) once(ctx context.Context, req *http.Request) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, b.cfg.Timeout)
 	defer cancel()
 	req = req.WithContext(ctx)
@@ -215,7 +328,11 @@ func (b *base) do(ctx context.Context, req *http.Request) ([]byte, error) {
 		if len(msg) > 300 {
 			msg = msg[:300] + "..."
 		}
-		return nil, b.scrub(fmt.Errorf("%s answered %s: %s", req.URL.Host, resp.Status, msg))
+		se := &statusError{code: resp.StatusCode, text: b.clean(fmt.Sprintf("%s answered %s: %s", req.URL.Host, resp.Status, msg))}
+		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
+			se.after = time.Duration(s) * time.Second
+		}
+		return nil, se
 	}
 	return body, nil
 }
@@ -224,7 +341,14 @@ func (b *base) scrub(err error) error {
 	if b.key == "" || err == nil {
 		return err
 	}
-	return errors.New(strings.ReplaceAll(err.Error(), b.key, "[key]"))
+	return errors.New(b.clean(err.Error()))
+}
+
+func (b *base) clean(s string) string {
+	if b.key == "" {
+		return s
+	}
+	return strings.ReplaceAll(s, b.key, "[key]")
 }
 
 // Disabled is a Provider that always fails. It lets callers treat "no model"

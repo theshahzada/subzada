@@ -86,6 +86,9 @@ type Engine struct {
 type Guesser struct {
 	Name  string // used as the source name of what it finds
 	Limit int    // most names to ask for in one scan
+	// Rounds splits the limit over several calls, so that later ones can learn
+	// from what earlier ones found. It ends early when a round finds nothing.
+	Rounds int
 	// Generate returns up to limit names below root. known are names that
 	// exist; skip reports names that were already tried. An error is shown
 	// as a warning, and any names returned with it are still checked.
@@ -711,30 +714,30 @@ func (s *scan) permute(ctx context.Context) {
 	}
 }
 
-// extraGuesses runs the optional guessers, each once, on what is known now.
+// extraGuesses runs the optional guessers on what is known by then.
 func (s *scan) extraGuesses(ctx context.Context) {
 	for _, g := range s.Guessers {
-		if ctx.Err() != nil || g.Limit <= 0 || g.Generate == nil {
-			return
-		}
-		var known []string
-		s.mu.Lock()
-		for n, h := range s.hosts {
-			if h.Status == model.Live || h.Status == model.Dangling {
-				known = append(known, n)
+		rounds, left := max(g.Rounds, 1), g.Limit
+		for i := 0; i < rounds && left > 0 && g.Generate != nil && ctx.Err() == nil; i++ {
+			var known []string
+			s.mu.Lock()
+			for n, h := range s.hosts {
+				if h.Status == model.Live || h.Status == model.Dangling {
+					known = append(known, n)
+				}
 			}
-		}
-		s.mu.Unlock()
-		slices.Sort(known)
-		list, err := g.Generate(ctx, known, s.root, g.Limit, s.wasTried)
-		if err != nil && ctx.Err() == nil {
-			s.warn(g.Name + ": " + err.Error())
-		}
-		if len(list) > g.Limit {
-			list = list[:g.Limit]
-		}
-		if len(list) > 0 {
-			s.guess(ctx, "guesses from "+g.Name, g.Name, slices.Values(list), len(list))
+			s.mu.Unlock()
+			slices.Sort(known)
+			ask := (left + rounds - i - 1) / (rounds - i)
+			list, err := g.Generate(ctx, known, s.root, ask, s.wasTried)
+			if err != nil && ctx.Err() == nil {
+				s.warn(g.Name + ": " + err.Error())
+			}
+			list = list[:min(len(list), ask)]
+			if len(list) == 0 || s.guess(ctx, "guesses from "+g.Name, g.Name, slices.Values(list), len(list)) == 0 {
+				break
+			}
+			left -= len(list)
 		}
 	}
 }

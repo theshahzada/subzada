@@ -451,7 +451,7 @@ func TestLearnAndReport(t *testing.T) {
 		case "/api/tags":
 			io.WriteString(w, `{"models":[{"name":"tiny"}]}`)
 		default:
-			io.WriteString(w, `{"message":{"role":"assistant","content":"## Summary\nA small surface."}}`)
+			io.WriteString(w, `{"message":{"role":"assistant","content":"{\"ready\":true,\"summary\":\"A small surface.\"}"}}`)
 		}
 	}))
 	defer srv.Close()
@@ -466,6 +466,14 @@ func TestLearnAndReport(t *testing.T) {
 	}
 	if out, errOut, code := e.run("ai", "test", "--config", cfg); code != 0 || !strings.Contains(out, "ollama (tiny) answered") {
 		t.Errorf("ai test: %d %s %s", code, out, errOut)
+	}
+	// The evaluation compares models, and a -d scan is only sent out if allowed.
+	out, errOut, code = e.run("ai", "eval", "--ai-model", "tiny,other", "--only", "assess", "--config", cfg)
+	if code != 0 || !strings.Contains(out, "# Comparison") || !strings.Contains(out, "| other | 0 of 0 asked |") {
+		t.Errorf("ai eval: %d %s %s", code, out, errOut)
+	}
+	if _, errOut, code := e.run("ai", "eval", "-d", "example.com", "--ai-provider", "openai", "--ai-model", "m"); code == 0 || !strings.Contains(errOut, "allow_remote") {
+		t.Errorf("ai eval with a scan: %d %s", code, errOut)
 	}
 	// A remote provider is refused without allow_remote.
 	remote := filepath.Join(e.home, "remote.yaml")

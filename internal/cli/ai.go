@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/theshahzada/subzada/internal/ai"
+	"github.com/theshahzada/subzada/internal/aieval"
 	"github.com/theshahzada/subzada/internal/config"
 	"github.com/theshahzada/subzada/internal/engine"
 	"github.com/theshahzada/subzada/internal/model"
@@ -26,6 +28,19 @@ func aiConfig(file *config.File, provider, model string) ai.Config {
 		c.Model = model
 	}
 	return c
+}
+
+// aiRounds is how often a scan asks the model, each time with what DNS said
+// about its earlier names.
+const aiRounds = 3
+
+// aiUsage says what the model consumed, or nothing if it was not asked.
+func aiUsage(p ai.Provider) string {
+	u := ai.UsageOf(p)
+	if u.Requests == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s (%s): %s", p.Name(), p.Model(), u)
 }
 
 // guessers adds the optional guessers that the options ask for.
@@ -47,8 +62,9 @@ func (a *App) guessers(e *engine.Engine, in *scanArgs, o *config.Options, file *
 	if err != nil {
 		return usageError{fmt.Errorf("--ai: %w", err)}
 	}
-	g := ai.Guesser{Provider: p, Redact: cfg.Redact}
-	e.Guessers = append(e.Guessers, engine.Guesser{Name: ai.OriginModel, Limit: o.AIGuesses, Generate: g.FromModel})
+	g := &ai.Guesser{Provider: p, Redact: cfg.Redact}
+	e.Guessers = append(e.Guessers, engine.Guesser{Name: ai.OriginModel, Limit: o.AIGuesses, Rounds: aiRounds, Generate: g.FromModel})
+	in.usage = func() string { return aiUsage(p) }
 	return nil
 }
 
@@ -106,6 +122,11 @@ func (a *App) aiReport(ctx context.Context, args []string) error {
 		}
 	}
 	text := ai.Summarize(ctx, p, r, classes, cfg.Redact).Markdown()
+	if p != nil {
+		if u := aiUsage(p); u != "" {
+			fmt.Fprintln(a.Stderr, u)
+		}
+	}
 	if *out == "" {
 		_, err := fmt.Fprint(a.Stdout, text)
 		return err
@@ -135,14 +156,16 @@ func loadScan(domain, id string) (*model.Result, error) {
 	return s.Load(domain, id)
 }
 
-// aiCommand handles "subzada ai test".
+// aiCommand handles "subzada ai test" and "subzada ai eval".
 func (a *App) aiCommand(ctx context.Context, args []string) error {
-	if len(args) == 0 || args[0] != "test" {
-		return usagef("use \"subzada ai test\"")
+	if len(args) == 0 || args[0] != "test" && args[0] != "eval" {
+		return usagef("use \"subzada ai test\" or \"subzada ai eval\"")
 	}
 	fs := newFlags("ai")
 	provider, modelName := fs.String("ai-provider", "", ""), fs.String("ai-model", "", "")
 	cfgFlag := fs.String("config", "", "")
+	domain, out := fs.String("d", "", ""), fs.String("o", "", "")
+	maxCost, only := fs.Float64("max-cost", 1, ""), fs.String("only", "", "")
 	if err := parse(fs, args[1:]); err != nil {
 		return err
 	}
@@ -160,25 +183,87 @@ func (a *App) aiCommand(ctx context.Context, args []string) error {
 		fmt.Fprintf(a.Stdout, "No provider in %s; trying Ollama on this machine.\n", path)
 		cfg.Provider = ai.Ollama
 	}
+	if *domain == "" {
+		cfg.AllowRemote = true // only invented names are sent
+	}
+	if args[0] == "eval" {
+		return a.aiEval(ctx, cfg, evalArgs{*domain, *out, *only, *maxCost})
+	}
 	p, err := ai.New(cfg, os.Getenv, nil)
 	if err != nil {
 		return err
 	}
 	start := time.Now()
-	answer, err := p.Complete(ctx, ai.Request{Prompt: "Answer with the single word: ready", MaxTokens: 400})
-	if err != nil {
+	if err := ai.Check(ctx, p); err != nil {
 		if errors.Is(err, context.Canceled) {
 			return err
 		}
-		return fmt.Errorf("%s did not answer: %w", p.Name(), err)
+		return fmt.Errorf("%s (%s) cannot be used: %w", p.Name(), p.Model(), err)
 	}
-	fmt.Fprintf(a.Stdout, "%s (%s) answered in %.1fs: %q\n", p.Name(), p.Model(), time.Since(start).Seconds(), clip(answer, 60))
+	fmt.Fprintf(a.Stdout, "%s (%s) answered in the requested form in %.1fs\n%s\n", p.Name(), p.Model(), time.Since(start).Seconds(), aiUsage(p))
 	return nil
 }
 
-func clip(s string, n int) string {
-	if len(s) <= n {
-		return s
+type evalArgs struct {
+	domain, out, only string
+	maxCost           float64 // for all models together
+}
+
+// aiEval measures one or, separated by commas, several models.
+func (a *App) aiEval(ctx context.Context, cfg ai.Config, in evalArgs) error {
+	if in.only != "" && !slices.Contains(aieval.Tasks, in.only) {
+		return usagef("--only takes %s", strings.Join(aieval.Tasks, ", "))
 	}
-	return strings.ToValidUTF8(s[:n], "") + "..."
+	if in.maxCost <= 0 {
+		return usagef("--max-cost needs an amount in US dollars above 0")
+	}
+	o := aieval.Options{Only: in.only, Rounds: aiRounds, Redact: cfg.Redact}
+	if in.domain != "" {
+		d, err := names.ParseRoot(in.domain)
+		if err != nil {
+			return usageError{err}
+		}
+		if o.Scan, err = loadScan(d, ""); err != nil {
+			return err
+		}
+	}
+	var reports []*aieval.Report
+	left := in.maxCost
+	for m := range strings.SplitSeq(cfg.Model, ",") {
+		cfg.Model, cfg.MaxCost = strings.TrimSpace(m), left
+		p, err := ai.New(cfg, os.Getenv, nil)
+		if err != nil {
+			return usageError{err}
+		}
+		if err := ai.Check(ctx, p); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if len(reports) == 0 {
+				return fmt.Errorf("%s (%s) cannot be used: %w", p.Name(), p.Model(), err)
+			}
+			fmt.Fprintf(a.Stderr, "subzada: %s is left out: %v\n", cfg.Model, err)
+			continue
+		}
+		o.Log = func(s string) { fmt.Fprintf(a.Stderr, "%s: %s...\n", p.Model(), s) }
+		r := aieval.Run(ctx, p, o)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		reports = append(reports, r)
+		if left -= r.Usage.CostUSD; left <= 0 {
+			fmt.Fprintln(a.Stderr, "subzada: the cost limit is reached; raise it with --max-cost")
+			break
+		}
+	}
+	text := aieval.Markdown(reports)
+	if in.out == "" {
+		_, err := fmt.Fprint(a.Stdout, text)
+		return err
+	}
+	if err := os.WriteFile(in.out, []byte(text), 0o644); err != nil {
+		return err
+	}
+	fmt.Fprintln(a.Stderr, "Wrote", in.out)
+	return nil
 }

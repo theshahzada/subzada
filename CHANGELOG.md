@@ -11,7 +11,11 @@ This project follows [semantic versioning](https://semver.org).
   OpenAI-compatible service or Anthropic. DNS checks every guess. Off by default
 - `subzada report` writes a report of the last scan with hosts grouped by function and
   environment; with `--ai`, a model adds an assessment
-- `subzada ai test` checks that the model answers
+- `subzada ai test` checks that the model answers in a usable form, and `subzada ai eval` measures
+  and compares models: names only they find, classification, assessment, time, tokens and cost
+- a model learns from DNS which of its guesses exist, in up to three rounds
+- reports list hosts that belong to one application and the next useful scans, without any model
+- claims of a model about hosts that the scan does not have are removed or marked
 - `--network` finds the network of each address, the hosting service, and more hosts through
   reverse DNS
 - host names in the pages of the target are used, and `--scripts` reads its JavaScript files too

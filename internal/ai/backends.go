@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 type chatMessage struct {
@@ -42,7 +43,7 @@ func post(ctx context.Context, url string, body any) (*http.Request, error) {
 // ---- Ollama ----
 
 type ollama struct {
-	base
+	*base
 	once  sync.Mutex
 	model string
 }
@@ -111,8 +112,8 @@ func (o *ollama) Complete(ctx context.Context, r Request) (string, error) {
 		"model": model, "messages": messages(r), "stream": false,
 		"options": map[string]any{"num_predict": o.tokens(r), "temperature": 0.2},
 	}
-	if r.JSON {
-		body["format"] = "json"
+	if r.Schema != nil {
+		body["format"] = r.Schema.JSON
 	}
 	req, err := post(ctx, o.base.base+"/api/chat", body)
 	if err != nil {
@@ -126,6 +127,9 @@ func (o *ollama) Complete(ctx context.Context, r Request) (string, error) {
 	var out struct {
 		Message chatMessage `json:"message"`
 		Error   string      `json:"error"`
+		Done    string      `json:"done_reason"`
+		Input   int         `json:"prompt_eval_count"`
+		Output  int         `json:"eval_count"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return "", fmt.Errorf("unexpected answer from Ollama: %w", err)
@@ -133,15 +137,33 @@ func (o *ollama) Complete(ctx context.Context, r Request) (string, error) {
 	if out.Error != "" {
 		return "", errors.New("Ollama: " + out.Error)
 	}
-	if strings.TrimSpace(out.Message.Content) == "" {
-		return "", errNoText
-	}
-	return strings.TrimSpace(out.Message.Content), nil
+	o.count(model, out.Input, out.Output)
+	return finish(out.Message.Content, out.Done == "length")
 }
 
 // ---- OpenAI-compatible ----
 
-type openAI struct{ base }
+type openAI struct {
+	*base
+	plain atomic.Bool // the service does not know response_format
+}
+
+// finish turns the text of an answer into the result of Complete.
+func finish(s string, cut bool) (string, error) {
+	s = strings.TrimSpace(s)
+	// Some local servers leave a model's thoughts in the text.
+	if strings.HasPrefix(s, "<think>") {
+		_, after, _ := strings.Cut(s, "</think>")
+		s = strings.TrimSpace(after)
+	}
+	switch {
+	case s == "":
+		return "", errNoText
+	case cut:
+		return s, ErrTruncated
+	}
+	return s, nil
+}
 
 func (o *openAI) Name() string { return OpenAI }
 
@@ -151,6 +173,10 @@ func (o *openAI) Complete(ctx context.Context, r Request) (string, error) {
 		limit = "max_completion_tokens" // OpenAI's newer models refuse the old name
 	}
 	body := map[string]any{"model": o.cfg.Model, "messages": messages(r), limit: o.tokens(r)}
+	if r.Schema != nil && !o.plain.Load() {
+		body["response_format"] = map[string]any{"type": "json_schema",
+			"json_schema": map[string]any{"name": r.Schema.Name, "strict": true, "schema": r.Schema.JSON}}
+	}
 	req, err := post(ctx, o.base.base+"/chat/completions", body)
 	if err != nil {
 		return "", err
@@ -159,10 +185,21 @@ func (o *openAI) Complete(ctx context.Context, r Request) (string, error) {
 		req.Header.Set("Authorization", "Bearer "+o.key)
 	}
 	raw, err := o.do(ctx, req)
+	var se *statusError
+	if body["response_format"] != nil && errors.As(err, &se) && (se.code == 400 || se.code == 422) {
+		// Not every service can enforce a form. The prompt asks for it too.
+		o.plain.Store(true)
+		o.retried()
+		return o.Complete(ctx, r)
+	}
 	if err != nil {
 		return "", err
 	}
 	var out struct {
+		Usage struct {
+			Input  int `json:"prompt_tokens"`
+			Output int `json:"completion_tokens"`
+		} `json:"usage"`
 		Choices []struct {
 			Message      chatMessage `json:"message"`
 			FinishReason string      `json:"finish_reason"`
@@ -174,10 +211,8 @@ func (o *openAI) Complete(ctx context.Context, r Request) (string, error) {
 	if len(out.Choices) == 0 {
 		return "", errors.New("the model returned no answer")
 	}
-	if strings.TrimSpace(out.Choices[0].Message.Content) == "" {
-		return "", errNoText
-	}
-	return strings.TrimSpace(out.Choices[0].Message.Content), nil
+	o.count(o.cfg.Model, out.Usage.Input, out.Usage.Output)
+	return finish(out.Choices[0].Message.Content, out.Choices[0].FinishReason == "length")
 }
 
 // ---- Anthropic Messages API ----
@@ -191,7 +226,7 @@ const DefaultAnthropicModel = "claude-opus-5-6"
 var withFallback = []string{"claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-6", "claude-sonnet-5-5"}
 
 type anthropic struct {
-	base
+	*base
 	mu       sync.Mutex
 	answered string // the model that wrote the last answer
 }
@@ -205,6 +240,17 @@ func (a *anthropic) Model() string {
 }
 
 func (a *anthropic) Complete(ctx context.Context, r Request) (string, error) {
+	s, err := a.ask(ctx, r)
+	if errors.Is(err, errForm) { // asking once more can succeed
+		a.retried()
+		s, err = a.ask(ctx, r)
+	}
+	return s, err
+}
+
+var errForm = errors.New("the model did not produce the requested form")
+
+func (a *anthropic) ask(ctx context.Context, r Request) (string, error) {
 	model, limit := cmp.Or(a.cfg.Model, DefaultAnthropicModel), a.tokens(r)
 	if a.cfg.MaxTokens <= 0 {
 		limit = max(limit, 16_000) // thinking counts too; only what is used is billed
@@ -216,8 +262,15 @@ func (a *anthropic) Complete(ctx context.Context, r Request) (string, error) {
 	if r.System != "" {
 		body["system"] = r.System
 	}
+	config := map[string]any{}
 	if e := strings.ToLower(a.cfg.Effort); e != "" {
-		body["output_config"] = map[string]any{"effort": e}
+		config["effort"] = e
+	}
+	if r.Schema != nil {
+		config["format"] = map[string]any{"type": "json_schema", "schema": r.Schema.JSON}
+	}
+	if len(config) > 0 {
+		body["output_config"] = config
 	}
 	fallback := a.base.base == defaults[Anthropic].base && slices.Contains(withFallback, model)
 	if fallback {
@@ -231,7 +284,7 @@ func (a *anthropic) Complete(ctx context.Context, r Request) (string, error) {
 		req.Header.Set("anthropic-beta", "server-side-fallback-2026-07-01")
 	}
 	req.Header.Set("x-api-key", a.key)
-	req.Header.Set("anthropic-version", "2023-06-01")
+	req.Header.Set("anthropic-version", "2026-10-21")
 	raw, err := a.do(ctx, req)
 	if err != nil {
 		return "", err
@@ -242,6 +295,10 @@ func (a *anthropic) Complete(ctx context.Context, r Request) (string, error) {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"content"`
+		Usage struct {
+			Input  int `json:"input_tokens"`
+			Output int `json:"output_tokens"`
+		} `json:"usage"`
 		StopReason  string `json:"stop_reason"`
 		StopDetails *struct {
 			Category    string `json:"category"`
@@ -250,6 +307,10 @@ func (a *anthropic) Complete(ctx context.Context, r Request) (string, error) {
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return "", fmt.Errorf("unexpected answer from Anthropic: %w", err)
+	}
+	a.count(cmp.Or(out.Model, model), out.Usage.Input, out.Usage.Output)
+	if out.StopReason == "schema_enforcement_failed" {
+		return "", errForm
 	}
 	if out.StopReason == "refusal" {
 		why := "the model declined the request"
@@ -264,11 +325,8 @@ func (a *anthropic) Complete(ctx context.Context, r Request) (string, error) {
 			b.WriteString(c.Text)
 		}
 	}
-	if b.Len() == 0 {
-		return "", errNoText
-	}
 	a.mu.Lock()
 	a.answered = out.Model
 	a.mu.Unlock()
-	return strings.TrimSpace(b.String()), nil
+	return finish(b.String(), out.StopReason == "max_tokens")
 }
