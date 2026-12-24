@@ -113,7 +113,8 @@ func NewHTTPClient(proxy *url.URL) *http.Client {
 			if len(via) >= 5 {
 				return errors.New("too many redirects")
 			}
-			if !sameSite(req.URL.Hostname(), via[0].URL.Hostname()) {
+			// Nor from https to http, where others could read the key.
+			if !sameSite(req.URL.Hostname(), via[0].URL.Hostname()) || via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
 				return http.ErrUseLastResponse
 			}
 			return nil

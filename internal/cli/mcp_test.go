@@ -43,6 +43,36 @@ func tool(id int, name, args string) string {
 	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, id, name, args)
 }
 
+// What a hostile page may talk an agent into must lead nowhere.
+func TestAgentCannotLeaveItsLimits(t *testing.T) {
+	e := newEnv(t)
+	if _, errs, code := e.run(append(e.args, "example.com")...); code != 0 {
+		t.Fatal(errs)
+	}
+	secret := filepath.Join(e.home, "config.yaml")
+	before, _ := os.ReadFile(secret)
+	got := e.talk([]string{"--allow", "example.com"},
+		tool(1, "get_overview", `{"domain":"../../example.com"}`), tool(2, "get_report", `{"domain":"..\\..\\example.com"}`),
+		tool(3, "explain_host", `{"host":"--config=/etc/passwd"}`), tool(4, "explain_host", `{"host":"../config.yaml"}`),
+		tool(5, "scan_domain", `{"domain":"example.org"}`), tool(6, "scan_domain", `{"domain":"example.com --notify"}`),
+		tool(7, "scan_domain", `{"domain":"example.com","mode":"probe --screenshots x"}`), tool(8, "run_command", `{"command":"whoami"}`),
+		tool(9, "scan_domain", `{"domain":"sub.example.com"}`), tool(10, "scan_domain", `{"domain":"EXAMPLE.ORG#example.com"}`))
+	for id := 1; id <= 10; id++ {
+		m := got[fmt.Sprint(id)]
+		if text, failed := toolText(m); !failed || strings.Contains(text, "keys:") {
+			t.Errorf("request %d was served: %s", id, text)
+		}
+	}
+	if after, _ := os.ReadFile(secret); string(after) != string(before) {
+		t.Error("the configuration changed")
+	}
+	// Names are data for a file, never options.
+	inject := e.talkScan(t, `{"domain":"example.com","mode":"standard","names":["--ai","-o","x\n--notify","www.example.org","$(whoami).example.com"]}`)
+	if text, _ := toolText(inject["1"]); !strings.Contains(text, `"exist":[]`) {
+		t.Error(text)
+	}
+}
+
 func TestAgentInterface(t *testing.T) {
 	e := newEnv(t)
 	if _, errs, code := e.run(append(e.args, "example.com")...); code != 0 {

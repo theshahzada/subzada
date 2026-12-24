@@ -46,7 +46,7 @@ These names are valid under `defaults:` and in profiles.
 | `ports` | `[443, 80]` | ports to probe |
 | `probe_rate`, `probe_workers` | `40`, `30` | requests per second, hosts at once |
 | `probe_timeout`, `redirects` | `10s`, `5` | limits for one request |
-| `probe_private` | `false` | also probe private addresses |
+| `probe_private` | `false` | also contact private addresses: probing, screenshots and zone transfers |
 | `favicon` | `true` | fetch the icon and hash it |
 | `headers`, `user_agent` | none | sent when probing; the User-Agent also to sources |
 | `screenshots`, `browser` | off, found | directory, and the browser to use |
@@ -71,6 +71,8 @@ Use `subzada setup`, edit `keys:` in the file, or set
 `SUBZADA_KEY_<SOURCE>`, such as `SUBZADA_KEY_SHODAN`. The variable wins and may
 hold several keys separated by commas. With several keys, Subzada moves on when
 one is rejected or out of quota.
+
+[.env.example](../.env.example) lists the variables; Subzada does not read `.env` files itself.
 
 Keys never appear in results, reports or error messages. The file is created so
 that only you can read it, and Subzada warns when others can.

@@ -25,7 +25,9 @@ var Services = []string{
 
 // Transfer attempts a zone transfer of zone from each of its name servers and
 // returns every owner name and host target received. port is normally "53".
-func (p *Pool) Transfer(ctx context.Context, zone string, servers []string, port string) (found []string, from string) {
+// allow says which addresses may be contacted, because the owner of the zone
+// can name any address as a server, also one in the network of the user.
+func (p *Pool) Transfer(ctx context.Context, zone string, servers []string, port string, allow func(ip string) bool) (found []string, from string) {
 	for _, ns := range servers {
 		ips := []string{ns}
 		if net.ParseIP(ns) == nil {
@@ -35,6 +37,9 @@ func (p *Pool) Transfer(ctx context.Context, zone string, servers []string, port
 			if ctx.Err() != nil {
 				return nil, ""
 			}
+			if !allow(ip) {
+				continue
+			}
 			if got := transfer(ctx, zone, net.JoinHostPort(ip, port)); len(got) > 0 {
 				return got, ns
 			}
@@ -43,7 +48,15 @@ func (p *Pool) Transfer(ctx context.Context, zone string, servers []string, port
 	return nil, ""
 }
 
+// A hostile server could send a zone that never ends.
+var (
+	maxTransfer     = 500_000 // names
+	maxTransferTime = 3 * time.Minute
+)
+
 func transfer(ctx context.Context, zone, addr string) []string {
+	ctx, cancel := context.WithTimeout(ctx, maxTransferTime)
+	defer cancel()
 	d := net.Dialer{Timeout: 5 * time.Second}
 	c, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
@@ -60,6 +73,10 @@ func transfer(ctx context.Context, zone, addr string) []string {
 	var out []string
 	for env := range ch {
 		if env.Error != nil {
+			continue
+		}
+		if len(out) >= maxTransfer {
+			_ = c.Close() // ends the loop
 			continue
 		}
 		for _, rr := range env.RR {

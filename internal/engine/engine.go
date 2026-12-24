@@ -13,6 +13,7 @@ import (
 	"hash/maphash"
 	"iter"
 	"math"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -627,7 +628,11 @@ func (s *scan) mine(ctx context.Context) {
 	if port == "" {
 		port = "53"
 	}
-	if got, from := s.Pool.Transfer(ctx, s.root, servers, port); len(got) > 0 {
+	allow := func(a string) bool {
+		ip, err := netip.ParseAddr(a)
+		return s.Options.ProbePrivate || s.AXFRPort != "" || err == nil && probe.Public(ip)
+	}
+	if got, from := s.Pool.Transfer(ctx, s.root, servers, port, allow); len(got) > 0 {
 		s.warn("name server " + from + " allows zone transfers to anyone")
 		s.resolveFresh(ctx, srcTransfer, got)
 	}

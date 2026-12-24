@@ -94,7 +94,7 @@ func (o *ollama) pick(ctx context.Context) (string, error) {
 			return o.model, nil
 		}
 	}
-	return "", errors.New("Ollama has no local model installed: run \"ollama pull\" with a model name, or set ai.model")
+	return "", errors.New("no local model is installed in Ollama: run \"ollama pull\" with a model name, or set ai.model")
 }
 
 func (o *ollama) auth(req *http.Request) {

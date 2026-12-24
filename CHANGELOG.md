@@ -39,6 +39,17 @@ This project follows [semantic versioning](https://semver.org).
 - names in coloured output of other tools are read correctly
 - reports say "not checked" instead of 0 when a scan did not look for addresses or web services
 
+Security:
+
+- pages can no longer make the browser for screenshots contact your computer or private network,
+  and it no longer receives API keys from the environment
+- screenshots use `--proxy`; before, they went past it
+- zone transfers contact public addresses only, unless `--probe-private` is set, and are limited in size and time
+- private targets behind redirects are also refused with `--proxy`, and hidden forms of private IPv6 addresses are recognized
+- sources do not follow a redirect from https to http, which could show an API key
+- more invisible control characters are removed from terminal output
+- releases contain the licences of the libraries
+
 `--all` and the profile `deep` now include `--network`, `--vhosts`,
 `--learn`, `--scripts` and `--cloud`.
 

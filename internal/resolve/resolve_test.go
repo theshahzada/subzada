@@ -370,14 +370,32 @@ func TestWildcardWithRotatingPool(t *testing.T) {
 	}
 }
 
+func anywhere(string) bool { return true }
+
+// The owner of a zone chooses its name servers, also their addresses.
+func TestTransferIsBounded(t *testing.T) {
+	s := testdns.Start(t, zoneText)
+	s.Transfer.Store(true)
+	p := pool(t, Config{}, s)
+	if got, _ := p.Transfer(t.Context(), "example.com", []string{"ns1.example.com"}, s.Port, func(string) bool { return false }); len(got) != 0 {
+		t.Errorf("a forbidden address was contacted: %v", got)
+	}
+	defer func(n int) { maxTransfer = n }(maxTransfer)
+	maxTransfer = 1
+	all, _ := p.Transfer(t.Context(), "example.com", []string{"ns1.example.com"}, s.Port, anywhere)
+	if len(all) == 0 {
+		t.Error("nothing kept")
+	}
+}
+
 func TestTransfer(t *testing.T) {
 	s := testdns.Start(t, zoneText)
 	p := pool(t, Config{}, s)
-	if got, _ := p.Transfer(t.Context(), "example.com", []string{"ns1.example.com"}, s.Port); len(got) != 0 {
+	if got, _ := p.Transfer(t.Context(), "example.com", []string{"ns1.example.com"}, s.Port, anywhere); len(got) != 0 {
 		t.Errorf("a refused transfer gave %v", got)
 	}
 	s.Transfer.Store(true)
-	got, from := p.Transfer(t.Context(), "example.com", []string{"ns9.example.com", "ns1.example.com"}, s.Port)
+	got, from := p.Transfer(t.Context(), "example.com", []string{"ns9.example.com", "ns1.example.com"}, s.Port, anywhere)
 	if from != "ns1.example.com" || !slices.Contains(got, "deep.node.example.com") || !slices.Contains(got, "sip.example.com") {
 		t.Errorf("from %q: %v", from, got)
 	}

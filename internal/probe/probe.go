@@ -94,6 +94,9 @@ func New(cfg Config) *Prober {
 			if err != nil {
 				return nil, err
 			}
+			if cfg.Proxy == nil && net.ParseIP(host) != nil && len(p.reachable([]string{host})) == 0 {
+				return nil, &net.OpError{Op: "dial", Net: network, Err: errPrivate}
+			}
 			if cfg.Proxy != nil || net.ParseIP(host) != nil {
 				return dialer.DialContext(ctx, network, addr)
 			}
@@ -140,15 +143,44 @@ func (p *Prober) reachable(addrs []string) []string {
 	return out
 }
 
+// allowed checks the target of a request that goes through a proxy. The proxy
+// makes the connection, so the check while connecting does not see the target.
+func (p *Prober) allowed(ctx context.Context, host string) bool {
+	if p.cfg.Proxy == nil || p.cfg.Private || p.cfg.Resolve == nil {
+		return true
+	}
+	if pn, ok := ctx.Value(pinKey{}).(pin); ok && pn.host == host {
+		return true // checked by Host
+	}
+	if net.ParseIP(host) != nil {
+		return len(p.reachable([]string{host})) > 0
+	}
+	all := p.cfg.Resolve(ctx, host)
+	return len(all) > 0 && len(p.reachable(all)) == len(all)
+}
+
 var notPublic = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("fec0::/10"), netip.MustParsePrefix("64:ff9b:1::/48"), netip.MustParsePrefix("::/96"),
 }
+
+var (
+	nat64 = netip.MustParsePrefix("64:ff9b::/96")
+	to4   = netip.MustParsePrefix("2002::/16")
+)
 
 // Public reports whether ip is an address on the internet.
 func Public(ip netip.Addr) bool {
 	ip = ip.Unmap()
 	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
 		return false
+	}
+	// These IPv6 addresses contain an IPv4 address, which is the real target.
+	if b := ip.As16(); nat64.Contains(ip) {
+		return Public(netip.AddrFrom4([4]byte(b[12:16])))
+	} else if to4.Contains(ip) {
+		return Public(netip.AddrFrom4([4]byte(b[2:6])))
 	}
 	return !slices.ContainsFunc(notPublic, func(p netip.Prefix) bool { return p.Contains(ip) })
 }
@@ -292,6 +324,9 @@ func (p *Prober) fetch(ctx context.Context, u string, r *model.HTTP, limit int64
 	req.Header.Set("User-Agent", p.cfg.Agent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
 	req.Header.Set("Accept-Language", "en")
+	if !p.allowed(ctx, req.URL.Hostname()) {
+		return nil, nil, &net.OpError{Op: "dial", Net: "tcp", Err: errPrivate}
+	}
 	for k, v := range p.cfg.Headers {
 		req.Header.Set(k, v)
 	}

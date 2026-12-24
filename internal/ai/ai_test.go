@@ -124,7 +124,7 @@ func TestOllamaWithoutModels(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"models":[]}`) }))
 	defer srv.Close()
 	p, _ := New(Config{Provider: "ollama", BaseURL: srv.URL}, nil, nil)
-	if _, err := p.Complete(context.Background(), Request{Prompt: "x"}); err == nil || !strings.Contains(err.Error(), "no local model installed") {
+	if _, err := p.Complete(context.Background(), Request{Prompt: "x"}); err == nil || !strings.Contains(err.Error(), "no local model is installed") {
 		t.Fatalf("got %v", err)
 	}
 }

@@ -613,7 +613,7 @@ func (a *App) build(ctx context.Context, home string, in *scanArgs, o *config.Op
 		closers = append(closers, e.Prober.Close)
 	}
 	if o.Screenshots != "" {
-		if e.Browser, err = probe.FindBrowser(o.Browser, o.Screenshots, agent); err != nil {
+		if e.Browser, err = probe.FindBrowser(o.Browser, o.Screenshots, agent, o.ProbePrivate, proxy); err != nil {
 			return fail(err)
 		}
 	}

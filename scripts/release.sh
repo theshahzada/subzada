@@ -13,7 +13,7 @@ for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 wi
 	exe=subzada
 	[ "$os" = windows ] && exe=subzada.exe
 	CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" -o "dist/$name/$exe" ./cmd/subzada
-	cp README.md LICENSE CHANGELOG.md "dist/$name/"
+	cp README.md LICENSE THIRD_PARTY_LICENSES CHANGELOG.md "dist/$name/"
 	if [ "$os" = windows ]; then
 		(cd dist && "$python" -m zipfile -c "$name.zip" "$name/")
 	else

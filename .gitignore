@@ -1,7 +1,17 @@
 /subzada
 /subzada.exe
 /dist/
+/bench-results/
 *.test
 *.out
+*.log
+
+# Private settings and keys
 /config.yaml
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
