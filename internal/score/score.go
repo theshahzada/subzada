@@ -105,7 +105,7 @@ func Apply(h *model.Host, root string) {
 			once(5, "self-signed certificate")
 		}
 	}
-	if len(h.Sources) == 1 && (h.Sources[0] == "permutation" || h.Sources[0] == "bruteforce") {
+	if len(h.Sources) == 1 && (h.Sources[0] == "permutation" || h.Sources[0] == "bruteforce" || h.Sources[0] == "ai-suggestion") {
 		add(10, "absent from public datasets")
 	}
 	switch {

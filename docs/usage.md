@@ -8,7 +8,7 @@ Finds the subdomains of a domain, checks them and describes what runs there.
 USAGE
   subzada -d example.com [options]        or simply: subzada example.com
   subzada -l domains.txt [options]        or: cat domains.txt | subzada [options]
-  subzada setup | sources | history | diff | explain | export | config | completion | version
+  subzada setup | sources | history | diff | explain | mcp | export | config
 
 EXAMPLES
   subzada -d example.com                      passive sources, checked with DNS
@@ -16,6 +16,7 @@ EXAMPLES
   subzada -d example.com --active             adds brute force, permutation and zone checks
   subzada -d example.com --probe              adds HTTP probing
   subzada -d example.com --all -o report.html everything, with a report for the browser
+  subzada -d example.com --auto               let the results decide what else is worth doing
   subzada -d example.com --new-only           only what the last scan did not have
   subzada -d example.com --watch 12h --notify keep looking, and send what changes to a webhook
 
@@ -32,11 +33,14 @@ MODES
       --active                --brute --permute --zone-checks
       --recursive             also search the sub-zones that were found
       --probe                 probe hosts over HTTP and HTTPS
-      --all                   --active --recursive --probe --all-sources
+      --all                   --active --recursive --probe --network --vhosts --all-sources
+      --auto                  choose the stages from what is found, and say why
       --brute                 try the labels of a wordlist
       --permute               try variations of the names that were found
       --zone-checks           try zone transfer, NSEC walking and SRV records
       --records               collect NS, MX, TXT, SOA and CAA records of every host
+      --network               find the network and host of each address, and use reverse DNS
+      --vhosts                ask web servers for names that DNS does not know
       --screenshots <dir>     save screenshots (needs Chrome, Chromium or Edge)
       --profile <name>        passive, standard, gentle, deep or your own
 
@@ -99,6 +103,7 @@ OTHER COMMANDS
   subzada history [-d <domain>]         list stored scans
   subzada diff -d <domain> [--from <id>] [--to <id>] [--json]
   subzada explain <host>                show why a host is in the results
+  subzada mcp [--allow <domain,...>]    serve results to AI agents; scan allowed domains
   subzada export -d <domain> [--scan <id>] [-f <format>] [-o <file>]
                                         write a stored scan without scanning again
   subzada config init | path | show
@@ -125,6 +130,57 @@ Documentation: https://github.com/theshahzada/subzada
 | zsh | add `eval "$(subzada completion zsh)"` to `~/.zshrc`, after `compinit` |
 | fish | `subzada completion fish > ~/.config/fish/completions/subzada.fish` |
 | PowerShell | add `subzada completion powershell \| Out-String \| Invoke-Expression` to `$PROFILE` |
+
+## Let Subzada decide: `--auto`
+
+`--auto` looks at what the passive sources found and picks the stages that fit.
+It prints every decision with its reason, and the reports list them.
+
+| Stage | Runs when |
+|---|---|
+| zone checks, probing, networks | always |
+| brute force | the domain does not answer for every name. A wordlist of more than 2,000 words is continued only if the first 2,000 found something |
+| permutation | at least five hosts are known, or names with digits or dashes |
+| recursion | there are sub-zones |
+| virtual hosts | sources know names that DNS does not |
+
+These are fixed rules, so the same findings lead to the same decisions.
+`--auto` contacts the target like `--active --probe`.
+
+## Networks and hosting
+
+`--network` asks [Team Cymru's IP to ASN service](https://www.team-cymru.com/ip-asn-mapping)
+over DNS who announces each public address, and looks up the names that up to 512
+addresses point back to. Names inside the scope are checked like all others.
+Your resolvers and Team Cymru therefore see the addresses. Private ones are never asked about.
+
+`hosting` names the cloud or hosting service. It comes from the alias, or else
+from the network, and is empty when neither is known.
+
+## Virtual hosts
+
+`--vhosts` asks web servers of the target directly for names that sources mention but DNS
+does not know. With `--brute` or `--auto` it also tries the first 50 words of the wordlist.
+A name is reported when its page differs from the page for invented names and from the
+usual page of the server, twice in a row. Limits: 10 servers and 100 names. Servers of
+content networks, and hosts that are aliases to other domains, are left out,
+because they belong to somebody else. Such sites are listed separately as
+`vhosts` and not as hosts.
+
+## Worth a look
+
+The summary and the reports compare hosts with each other and point out:
+
+- aliases that somebody else may be able to claim
+- sites that a server delivers without DNS
+- test systems that show the page of the production system
+- expired certificates, and those that end within 14 days
+- internal addresses in public DNS
+- hosts outside the network that at least 80% of the others share
+- new hosts with a web service
+- the same application on three or more hosts
+
+They are hints from fixed rules, without any language model, and need a check.
 
 ## Wildcard modes
 

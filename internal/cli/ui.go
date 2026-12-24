@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -309,6 +312,14 @@ func (u *ui) summary(r *model.Result) {
 	if r.HasMode("probe") {
 		u.line(fmt.Sprintf("  HTTP     %d hosts with a web service", s.HTTPLive))
 	}
+	if r.HasMode("network") {
+		if t := hostingText(r); t != "" {
+			u.line("  Hosting  " + t)
+		}
+	}
+	for i, x := range r.Strategy {
+		u.line([]string{"  Strategy ", "           "}[min(i, 1)] + x)
+	}
 	var top []string
 	skipped := 0
 	for _, x := range r.Sources {
@@ -338,9 +349,34 @@ func (u *ui) summary(r *model.Result) {
 			u.line("           " + u.st.dim("... run \"subzada diff -d "+r.Domain+"\" for all"))
 		}
 	}
+	if len(r.Insights) > 0 {
+		u.line(u.st.bold("  Worth a look"))
+		for _, x := range r.Insights[:min(len(r.Insights), 8)] {
+			n := min(len(x.Hosts), 3)
+			u.line("    " + clean(strings.Join(x.Hosts[:n], ", ")+more(len(x.Hosts)-n)) + u.st.dim(": "+cut(clean(x.Text), 160)))
+		}
+	}
 	if skipped > 0 {
 		u.line(u.st.dim(fmt.Sprintf("  %d more sources work with an API key: run \"subzada setup\"", skipped)))
 	}
+}
+
+// hostingText counts the hosts of each hosting service.
+func hostingText(r *model.Result) string {
+	n := map[string]int{}
+	for _, h := range r.Hosts {
+		if h.Hosting != "" {
+			n[h.Hosting]++
+		} else if len(h.Networks) > 0 && h.Networks[0].Name != "" {
+			n[h.Networks[0].Name]++
+		}
+	}
+	l := slices.SortedFunc(maps.Keys(n), func(a, b string) int { return cmp.Or(n[b]-n[a], strings.Compare(a, b)) })
+	var out []string
+	for _, k := range l[:min(len(l), 5)] {
+		out = append(out, fmt.Sprintf("%s %d", clean(cut(k, 40)), n[k]))
+	}
+	return strings.Join(out, ", ") + more(len(l)-5)
 }
 
 func more(n int) string {

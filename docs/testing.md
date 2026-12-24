@@ -20,6 +20,9 @@ that a service hides in a successful answer.
 | Sources without a key | 12 of 13 returned names; crt.sh was failing |
 | Unclaimed addresses | texts taken from unused names at each service; no real unclaimed alias was available to test |
 | Sources with a key | simulated only, except those that also work without one |
+| Networks | live, for the practice domains |
+| Virtual hosts, `--auto`, conclusions | offline DNS and web servers; `--auto` also live |
+| Agent interface | the messages of the protocol in tests; not yet with a real AI client |
 | Webhooks | tested with a local server, not with Discord or Slack |
 | Test suite on Linux, Windows and macOS (Apple and Intel chips), race detector on Linux | runs on GitHub for every push |
 

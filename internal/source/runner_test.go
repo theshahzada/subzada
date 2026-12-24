@@ -128,6 +128,18 @@ func TestSlowSourcesDoNotHoldUpTheRest(t *testing.T) {
 	}
 }
 
+func TestPatienceFollowsExperience(t *testing.T) {
+	h := &Health{now: time.Now, State: map[string]*HealthEntry{"fast": {AvgMillis: 800}, "slow": {AvgMillis: 9000}, "slowest": {AvgMillis: 60000}}}
+	for name, want := range map[string]time.Duration{"fast": 7500 * time.Millisecond, "slow": 27 * time.Second, "slowest": 30 * time.Second, "unknown": 30 * time.Second} {
+		if got := h.patience(name, 30*time.Second); got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+	if got := (*Health)(nil).patience("any", time.Second); got != time.Second {
+		t.Error(got)
+	}
+}
+
 func TestPartialPanicAndTimeout(t *testing.T) {
 	slow := New(Info{Name: "slow"}, func(ctx context.Context, q *Query) error { <-ctx.Done(); return ctx.Err() })
 	panics := New(Info{Name: "panics"}, func(context.Context, *Query) error { panic("bug") })

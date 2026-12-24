@@ -23,6 +23,15 @@
 {{with .Coverage}}<div class="tile"><div class="label">Known to sources</div><div class="value">{{.Observed}} of ≥{{.Estimated}}</div><div class="more">estimate from how much sources overlap</div></div>{{end}}
 <div class="tile"><div class="label">Sources used</div><div class="value">{{.Used}}</div><div class="more">{{.Troubled}} had problems</div></div>
 </div>
+{{if .Insights}}<h2>Worth a look</h2>
+<ul class="insights">{{range .Insights}}<li><span class="host">{{join .Hosts ", "}}</span>: {{.Text}}</li>
+{{end}}</ul>{{end}}
+{{if .VHosts}}<h2>Sites without DNS</h2>
+<div class="wrap"><table><thead><tr><th>Name</th><th>Server</th><th class="num">Web</th><th>Title</th></tr></thead><tbody>
+{{range .VHosts}}<tr><td class="host">{{.URL}}</td><td>{{.IP}}</td><td class="num">{{.StatusCode}}</td><td>{{.Title}}</td></tr>
+{{end}}</tbody></table></div>{{end}}
+{{if .Strategy}}<h2>Strategy</h2>
+<ul>{{range .Strategy}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Changes}}<h2>Changes since {{date .Baseline}}</h2>
 <div class="wrap"><table><thead><tr><th>Change</th><th>Host</th><th>Detail</th></tr></thead><tbody>
 {{range .Changes}}<tr><td class="kind {{.Kind}}"><i></i>{{.Kind}}</td><td class="host">{{.Host}}</td><td>{{detail .}}</td></tr>
@@ -54,6 +63,8 @@
 <dt>DNS</dt><dd>{{.Status}}</dd>
 {{if .CNAME}}<dt>Alias of</dt><dd>{{join .CNAME " → "}}</dd>{{end}}
 {{if .Addresses}}<dt>Addresses</dt><dd>{{join .Addresses ", "}}</dd>{{end}}
+{{if .Hosting}}<dt>Hosted by</dt><dd>{{.Hosting}}</dd>{{end}}
+{{range .Networks}}<dt>Network</dt><dd>AS{{.ASN}} {{.Name}}, {{.Prefix}} {{.Country}}</dd>{{end}}
 {{range .Records}}<dt>{{.Type}}</dt><dd>{{.Value}}</dd>{{end}}
 <dt>Found by</dt><dd>{{join .Sources ", "}}</dd>
 <dt>First seen</dt><dd>{{date .FirstSeen}}</dd>

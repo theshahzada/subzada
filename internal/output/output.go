@@ -111,12 +111,12 @@ func Primary(h *model.Host) *model.HTTP {
 func writeCSV(w io.Writer, results []*model.Result) error {
 	c := csv.NewWriter(w)
 	_ = c.Write([]string{"domain", "host", "status", "priority", "score", "new", "a", "aaaa", "cname", "url", "status_code",
-		"title", "server", "tech", "cdn", "tls_issuer", "tls_not_after", "sources", "reasons"})
+		"title", "server", "tech", "cdn", "tls_issuer", "tls_not_after", "sources", "reasons", "hosting", "asn"})
 	for _, r := range results {
 		for _, h := range r.Hosts {
 			row := []string{r.Domain, h.Name, string(h.Status), h.Priority, strconv.Itoa(h.Score), strconv.FormatBool(h.New),
 				strings.Join(h.A, " "), strings.Join(h.AAAA, " "), strings.Join(h.CNAME, " "), "", "", "", "", "", "", "", "",
-				strings.Join(h.Sources, " "), strings.Join(h.Reasons, "; ")}
+				strings.Join(h.Sources, " "), strings.Join(h.Reasons, "; "), h.Hosting, asns(h)}
 			if p := Primary(h); p != nil {
 				copy(row[9:], []string{p.URL, strconv.Itoa(p.StatusCode), p.Title, p.Server, strings.Join(p.Tech, "; "), p.CDN})
 				if p.TLS != nil {
@@ -131,6 +131,16 @@ func writeCSV(w io.Writer, results []*model.Result) error {
 	}
 	c.Flush()
 	return c.Error()
+}
+
+func asns(h *model.Host) string {
+	var l []string
+	for _, n := range h.Networks {
+		if a := "AS" + strconv.Itoa(n.ASN); !slices.Contains(l, a) {
+			l = append(l, a)
+		}
+	}
+	return strings.Join(l, " ")
 }
 
 // defuse stops spreadsheet programs from running a cell as a formula. Titles
@@ -159,6 +169,20 @@ func writeMarkdown(w io.Writer, results []*model.Result) error {
 			fmt.Fprintf(&b, "## Changes since %s\n\n| Change | Host | Detail |\n|---|---|---|\n", r.Baseline.UTC().Format("2006-01-02 15:04 UTC"))
 			for _, c := range r.Changes {
 				fmt.Fprintf(&b, "| %s | %s | %s |\n", c.Kind, c.Host, cell.Replace(ChangeDetail(c)))
+			}
+			b.WriteString("\n")
+		}
+		if len(r.Insights) > 0 {
+			b.WriteString("## Worth a look\n\n")
+			for _, x := range r.Insights {
+				fmt.Fprintf(&b, "- %s: %s\n", strings.Join(x.Hosts, ", "), cell.Replace(x.Text))
+			}
+			b.WriteString("\n")
+		}
+		if len(r.VHosts) > 0 {
+			b.WriteString("## Sites without DNS\n\n| Name | Server | Web | Title |\n|---|---|---|---|\n")
+			for _, v := range r.VHosts {
+				fmt.Fprintf(&b, "| %s | %s | %d | %s |\n", v.URL, v.IP, v.StatusCode, cell.Replace(v.Title))
 			}
 			b.WriteString("\n")
 		}

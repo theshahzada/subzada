@@ -63,6 +63,33 @@ everything there is, so these domains cannot show better guessing.
 
 SubdomainX was read but not run, so there are no numbers for it.
 
+## After version 0.2.0: speed, memory and automatic mode
+
+Measured on 2026-12-24 on Windows with two scans at a time, without API keys, and with the
+same independent check of every name. Each default scan ran twice, everything else once.
+No tool reported a dead name.
+
+| Tool | Hosts (`vulnweb.com` / `testfire.net` / `zonetransfer.me`) | Seconds | CPU seconds, sum | Most memory |
+|---|---|---|---|---|
+| **Subzada, new** | 8 / 8 / 3 | first 93, second 57 | 2.1, 2.2 | 33 MB |
+| Subzada 0.2.0 | 8 / 8 / 3 | first 122, second 69 | 1.7, 2.7 | 72 MB |
+| Subfinder with DNS checks (`-nW`) | 6 / 7 / 3 | 125 | 7.8 | 59 MB |
+| Assetfinder | 5 / 2 / 2 | 53 | 0.6 | 61 MB |
+| **Subzada, new, `--auto`** | 8 / 8 / 17 | 185 | not measured | not measured |
+| Subzada 0.2.0, `--active --recursive --probe` | 8 / 8 / 17 | 149 | 4.9 | 78 MB |
+
+What this shows, and what not:
+
+- The hosts are the same as with 0.2.0. These domains leave nothing more to find.
+- The default scan took less time in both rounds, but on `vulnweb.com` the new version was
+  faster once and slower once. Which sources hang in a given minute matters more than
+  the version, so this does not prove that it is faster.
+- `--auto` took longer than the similar set of options in 0.2.0, because it also searches
+  virtual hosts and networks. It found no virtual hosts here.
+- The first version of the virtual host search reported four sites on `vulnweb.com` that
+  do not exist: answers of two servers had been mixed up. Checking them by hand showed it. The
+  cause is fixed and has a test, and the `--auto` row was measured afterwards.
+
 ## Guessing, before and after
 
 To measure guessing, a test serves an invented zone with 10 known and 39 hidden
@@ -102,8 +129,8 @@ more technologies overall.
 ## Where others are better
 
 - Assetfinder answers fastest when a rough list is enough.
-- Subfinder with `-nW` was about a quarter faster than Subzada, has more sources
-  and years of use behind it.
+- Subfinder has more sources and years of use behind it. With `-nW` it was faster than
+  Subzada in the earlier rounds.
 - Amass found as much and records how assets relate to each other.
 - httpx is the better choice for detailed probing of a known list.
 

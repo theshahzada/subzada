@@ -29,6 +29,9 @@ type Options struct {
 	Recursive  bool `yaml:"recursive"`
 	Probe      bool `yaml:"probe"`
 	Records    bool `yaml:"records"`
+	Network    bool `yaml:"network"` // routing data and reverse DNS of the addresses
+	VHosts     bool `yaml:"vhosts"`
+	Auto       bool `yaml:"auto"` // choose the stages while scanning
 
 	Sources        []string      `yaml:"sources"`
 	ExcludeSources []string      `yaml:"exclude_sources"`
@@ -85,7 +88,7 @@ var builtinProfiles = map[string]string{
 	"passive":  "resolve: false",
 	"standard": "{}",
 	"gentle":   "{dns_rate: 30, dns_workers: 20, probe_rate: 3, probe_workers: 3, parallel_domains: 1}",
-	"deep": "{brute: true, permute: true, zone_checks: true, recursive: true, probe: true, all_sources: true, " +
+	"deep": "{brute: true, permute: true, zone_checks: true, recursive: true, probe: true, network: true, vhosts: true, all_sources: true, " +
 		"depth: 3, recursive_zones: 10, permutations: 20000, ports: [443, 80, 8443, 8080]}",
 }
 
@@ -265,9 +268,11 @@ func (o *Options) Validate() error {
 		return errors.New("depth must be between 1 and 10")
 	case !slices.Contains([]string{"smart", "strict", "off"}, o.WildcardMode):
 		return fmt.Errorf("wildcard mode must be smart, strict or off, not %q", o.WildcardMode)
-	case !o.Resolve && (o.Brute || o.Permute || o.ZoneChecks || o.Probe || o.Records || o.Screenshots != ""):
+	case !o.Resolve && (o.Brute || o.Permute || o.ZoneChecks || o.Probe || o.Records || o.Network || o.VHosts || o.Auto || o.Screenshots != ""):
 		return errors.New("passive mode sends nothing to the target, so it cannot be combined with active options, record collection or probing")
-	case o.Screenshots != "" && !o.Probe:
+	case o.VHosts && !o.Probe && !o.Auto:
+		return errors.New("virtual host discovery needs HTTP probing (--probe)")
+	case o.Screenshots != "" && !o.Probe && !o.Auto:
 		return errors.New("screenshots need HTTP probing (--probe)")
 	}
 	for _, p := range o.Ports {

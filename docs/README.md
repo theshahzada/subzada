@@ -17,6 +17,7 @@
 **Extending it**
 
 - [Source plugins](plugins.md): your own source in a YAML file
+- [AI agents](agents.md): let an agent read results and scan allowed domains
 - [Architecture](architecture.md): how the parts work together, and why
 - [Contributing](../CONTRIBUTING.md)
 

@@ -2,6 +2,20 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+- `--auto` chooses the stages from what is found, and says why
+- `--network` finds the network of each address, the hosting service, and more hosts through
+  reverse DNS
+- `--vhosts` finds sites that a server delivers although DNS does not lead there
+- "Worth a look" in the summary and reports: conclusions from comparing hosts
+- `subzada mcp` lets AI agents read scans, and scan the domains you allow
+- sources that usually answer fast are given up sooner when they are stuck
+- CSV has the new columns `hosting` and `asn` at the end
+- `--no-history=false` now overrides `history: false` in the configuration
+
+`--all` and the profile `deep` now include `--network` and `--vhosts`.
+
 ## [0.2.0] - 2026-12-24
 
 - `--known <file>`: check names you already have and use them for guessing

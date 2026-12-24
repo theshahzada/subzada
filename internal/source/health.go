@@ -93,6 +93,17 @@ func (h *Health) Failing(name string) bool {
 	return e.Streak > 0
 }
 
+// patience shortens the wait for a source that usually answers fast: one that
+// needs a second is stuck after ten. Three times the usual time allows for a bad day.
+func (h *Health) patience(name string, longest time.Duration) time.Duration {
+	e, ok := h.Entry(name)
+	if !ok || e.AvgMillis == 0 {
+		return longest
+	}
+	usual := time.Duration(e.AvgMillis) * time.Millisecond
+	return min(max(3*usual, longest/4), longest)
+}
+
 // Entry returns a copy of the record for name.
 func (h *Health) Entry(name string) (HealthEntry, bool) {
 	if h == nil {

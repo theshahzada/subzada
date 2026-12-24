@@ -26,6 +26,8 @@ These names are valid under `defaults:` and in profiles.
 |---|---|---|
 | `resolve` | `true` | check names with DNS; `false` is passive mode |
 | `brute`, `permute`, `zone_checks`, `recursive`, `probe`, `records` | `false` | the stages of the same name |
+| `auto` | `false` | choose the stages while scanning |
+| `network`, `vhosts` | `false` | the stages of the same name; `vhosts` needs `probe` or `auto` |
 | `sources`, `exclude_sources` | all | lists of source names |
 | `all_sources` | `false` | also use reserve and paused sources |
 | `source_timeout` | per source | time limit for one source |

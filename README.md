@@ -59,6 +59,14 @@ services.
   tool, checks every name and guesses from it.
 - **HTTP probing:** status, title, server, technology, redirects, certificate,
   icon hash, CDN and optional screenshots.
+- **Networks and hosting:** who announces each address, which cloud it belongs to, and
+  what reverse DNS adds.
+- **Virtual hosts:** sites that a server still delivers although their DNS entry is gone.
+- **`--auto`** picks the stages that fit what it finds, and gives a reason for each.
+- **Conclusions across hosts:** public copies of the production site, hosts outside the usual
+  network, certificates about to end, one application on many hosts.
+- **Ready for AI agents:** [`subzada mcp`](docs/agents.md) lets an agent read your scans, and scan
+  only the domains you allow.
 - **History:** every scan is compared with the last one. A host that a source
   simply missed this time is not reported as removed and later as new.
 - **An estimate of what is missing.** From how much the sources overlap,
@@ -94,6 +102,7 @@ Screenshots need Chrome, Chromium or Edge. Nothing else has to be installed.
 subzada -d example.com                        # passive sources, checked with DNS
 subzada -d example.com --passive              # sends nothing to the target at all
 subzada -d example.com --active --probe       # guess names, then probe web services
+subzada -d example.com --auto                 # let the findings decide what to do
 subzada -d example.com --all -o report.html   # everything, with a report
 subzada -l domains.txt -o results.json        # many domains
 subzada -d example.com --known old.txt        # also check and use names you have
@@ -119,6 +128,9 @@ error, so pipes work: `subzada -d example.com --silent | sort`.
 | default | yes | yes | its name servers, through the resolvers |
 | `--active` | yes | many guesses | its name servers, also directly |
 | `--probe` | yes | yes | its web servers |
+| `--network` | yes, also Team Cymru | yes | nothing more |
+| `--vhosts` | yes | yes | its web servers, with up to 100 names each |
+| `--auto` | yes | many guesses | like `--active --probe`, and `--vhosts` if useful |
 
 Defaults are moderate: 300 DNS queries and 40 HTTP requests per second.
 `--profile gentle` uses 30 and 3.

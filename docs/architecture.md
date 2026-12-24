@@ -10,7 +10,8 @@ Permutation works in rounds: what one round finds is material for the next. If
 guessing reveals a zone that no source mentioned, recursion visits it afterwards.
 
 Every name passes the same checks, whichever stage found it, and names found
-late, for example in a certificate, go back to the DNS checks.
+late, for example in a certificate, go back to the DNS checks. Reverse DNS follows
+permutation, and virtual hosts follow probing.
 
 | Package | Task |
 |---|---|
@@ -19,10 +20,10 @@ late, for example in a certificate, go back to the DNS checks.
 | `internal/config` | defaults, file, profiles, keys |
 | `internal/engine` | the order of the stages, deduplication, scope |
 | `internal/source` | sources, plugins, choice, fallback, limits, key rotation |
-| `internal/resolve` | DNS client, wildcard detection, zone transfer, NSEC, SRV |
-| `internal/probe` | HTTP probing, technology, certificates, screenshots |
+| `internal/resolve` | DNS client, wildcard detection, zone transfer, NSEC, SRV, networks, reverse DNS |
+| `internal/probe` | HTTP probing, technology, certificates, screenshots, virtual hosts |
 | `internal/permute`, `wordlist` | guesses |
-| `internal/score` | priorities with reasons |
+| `internal/score`, `insight` | priorities with reasons, conclusions across hosts, hosting services |
 | `internal/store` | history and comparison |
 | `internal/output`, `notify` | formats and webhooks |
 | `internal/names`, `model`, `rate` | host names, result types, rate limiter |
@@ -53,6 +54,13 @@ ruled out is kept as `unconfirmed`, so the next scan does not call it new.
 
 **Scope is checked at every connection.** Redirects are followed only inside the
 scope, and private addresses are skipped unless you ask for them.
+
+**Decisions are rules.** `--auto`, priorities and conclusions follow fixed rules with
+stated reasons, so a result can be checked and repeated. The engine has one optional
+hook, `Suggest`, through which other code can propose names. Proposals pass the same DNS and
+wildcard checks as any guess.
+
+**A virtual host is no host.** It is listed separately, because DNS does not confirm it.
 
 **Few dependencies.** One DNS library, one YAML library and the extended Go
 standard library.

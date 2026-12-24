@@ -336,7 +336,7 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 
 	var mu sync.Mutex
 	if r.cfg.Patience > 0 {
-		wait := r.cfg.Patience
+		wait := r.cfg.Health.patience(in.Name, r.cfg.Patience)
 		if r.cfg.Health.Failing(in.Name) {
 			wait /= 3 // it gets a chance to recover, but not much time
 		}

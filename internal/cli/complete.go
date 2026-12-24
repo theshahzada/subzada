@@ -11,7 +11,7 @@ import (
 	"github.com/theshahzada/subzada/internal/source"
 )
 
-var commands = []string{"scan", "sources", "setup", "history", "diff", "explain", "export", "config", "completion", "version", "help"}
+var commands = []string{"scan", "sources", "setup", "history", "diff", "explain", "mcp", "export", "config", "completion", "version", "help"}
 
 // The scripts only pass on the words typed so far. All the knowledge is in
 // candidates, so they never go out of date.
@@ -130,6 +130,8 @@ func flagNames(command string) []string {
 	switch command {
 	case "sources":
 		return []string{"--config", "--domain", "--sources"}
+	case "mcp":
+		return []string{"--allow"}
 	case "history":
 		return []string{"--domain"}
 	case "diff":

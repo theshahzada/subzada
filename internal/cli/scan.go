@@ -131,6 +131,9 @@ func scanFlags(s *scanArgs, o *config.Options) *flag.FlagSet {
 	boolean(&o.ZoneChecks, "zone-checks")
 	boolean(&o.Probe, "probe")
 	boolean(&o.Records, "records")
+	boolean(&o.Network, "network")
+	boolean(&o.VHosts, "vhosts")
+	boolean(&o.Auto, "auto")
 	str(&o.Screenshots, "screenshots")
 
 	lists(&o.Sources, "s", "sources")
@@ -308,8 +311,8 @@ func (a *App) scan(ctx context.Context, args []string) error {
 func (s *scanArgs) apply(o *config.Options, fs *flag.FlagSet) error {
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	if s.passive && (s.active || s.all) {
-		return usagef("--passive cannot be combined with --active or --all")
+	if s.passive && (s.active || s.all || set["auto"]) {
+		return usagef("--passive cannot be combined with --active, --all or --auto")
 	}
 	if s.passive {
 		o.Resolve = false
@@ -318,23 +321,23 @@ func (s *scanArgs) apply(o *config.Options, fs *flag.FlagSet) error {
 		o.Brute, o.Permute, o.ZoneChecks = true, true, true
 	}
 	if s.all {
-		o.Recursive, o.Probe, o.AllSources = true, true, true
+		o.Recursive, o.Probe, o.AllSources, o.Network, o.VHosts = true, true, true, true, true
 		// --all --brute=false should mean what it says.
 		for name, p := range map[string]*bool{"brute": &o.Brute, "permute": &o.Permute, "zone-checks": &o.ZoneChecks,
-			"recursive": &o.Recursive, "probe": &o.Probe, "all-sources": &o.AllSources} {
+			"recursive": &o.Recursive, "probe": &o.Probe, "all-sources": &o.AllSources, "network": &o.Network, "vhosts": &o.VHosts} {
 			if set[name] {
 				*p = fs.Lookup(name).Value.(flag.Getter).Get().(bool)
 			}
 		}
 	}
-	if set["screenshots"] || set["ports"] {
+	if set["screenshots"] || set["ports"] || set["vhosts"] && o.VHosts {
 		o.Probe = true
 	}
 	if set["w"] || set["wordlist"] {
 		o.Brute = true
 	}
-	if s.noHistory {
-		o.History = false
+	if set["no-history"] { // --no-history=false overrides the configuration
+		o.History = !s.noHistory
 	}
 	if s.noCheck {
 		o.CheckResolver = false
@@ -529,7 +532,7 @@ func (a *App) build(ctx context.Context, home string, in *scanArgs, o *config.Op
 	if o.History {
 		e.Store = store.Open(filepath.Join(home, "history"), o.HistoryKeep)
 	}
-	if o.Brute {
+	if o.Brute || o.Auto || o.VHosts {
 		if e.Words = wordlist.Builtin(); o.Wordlist != "" {
 			if e.Words, err = wordlist.Load(o.Wordlist); err != nil {
 				return fail(err)
@@ -541,6 +544,7 @@ func (a *App) build(ctx context.Context, home string, in *scanArgs, o *config.Op
 			return fail(usageError{err})
 		}
 		closers = append(closers, e.Pool.Close)
+		e.Networks = resolve.NewNetworks(e.Pool)
 		if o.CheckResolver {
 			dropped, err := e.Pool.Verify(ctx)
 			if ctx.Err() != nil {
@@ -554,7 +558,7 @@ func (a *App) build(ctx context.Context, home string, in *scanArgs, o *config.Op
 			}
 		}
 	}
-	if o.Probe {
+	if o.Probe || o.Auto {
 		scopes := map[string]*names.Scope{}
 		var mu sync.Mutex
 		inScope := func(h string) bool {

@@ -14,14 +14,18 @@ time, and when that can be measured. Nothing here is a promise.
 | No stand-in for crt.sh without a key | `racent` | live |
 | On a slow connection, nearly all sources were given up | they get a second period | test, and seen in a real scan |
 
+## Done after 0.2.0
+
+See the [changelog](../CHANGELOG.md), and [comparison.md](comparison.md) for the measurements.
+
 ## Next
 
 1. **Larger measurements.** The comparison uses four small domains. A larger set
    needs domains whose owners agree.
 2. **Sources with keys.** Most are tested against prepared answers only. Reports
    from people who have keys are welcome.
-3. **Speed.** Waiting for silent sources takes most of a default scan.
-   Results are shown earlier than that, but the end could come sooner.
+3. **Optional language models** for name suggestions and explanations: off by
+   default, with support for local models. Being worked on separately.
 4. **More technologies** in probing, as long as each has a specific mark.
 5. **Guesses from history:** words that worked in earlier scans of the same
    domain could go first.

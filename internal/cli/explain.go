@@ -76,6 +76,10 @@ func (a *App) explain(args []string) error {
 	out("First seen", h.FirstSeen.Local().Format("2006-01-02 15:04"))
 	out("DNS", string(h.Status)+"  "+strings.Join(slices.Concat(h.A, h.AAAA), " "))
 	out("Alias of", strings.Join(h.CNAME, " -> "))
+	out("Hosted by", h.Hosting)
+	for _, n := range h.Networks {
+		out("Network", strings.TrimSpace(fmt.Sprintf("AS%d %s  %s %s", n.ASN, n.Name, n.Prefix, n.Country)))
+	}
 	var data, own []string
 	for _, src := range h.Sources {
 		if what := techniques[src]; what != "" {
@@ -116,5 +120,6 @@ var techniques = map[string]string{
 	"input": "given as the target", "history": "known from an earlier scan", "dns-records": "mentioned in a DNS record",
 	"zone-transfer": "zone transfer", "nsec-walk": "NSEC walk", "srv-records": "SRV record", "bruteforce": "guessed from the wordlist",
 	"permutation": "guessed from similar names", "http-response": "mentioned by a web server or certificate",
-	"imported": "in the file given with --known",
+	"imported": "in the file given with --known", "reverse-dns": "reverse DNS of a known address",
+	"ai-suggestion": "suggested by a language model, then confirmed by DNS",
 }

@@ -7,7 +7,7 @@ Finds the subdomains of a domain, checks them and describes what runs there.
 USAGE
   subzada -d example.com [options]        or simply: subzada example.com
   subzada -l domains.txt [options]        or: cat domains.txt | subzada [options]
-  subzada setup | sources | history | diff | explain | export | config | completion | version
+  subzada setup | sources | history | diff | explain | mcp | export | config
 
 EXAMPLES
   subzada -d example.com                      passive sources, checked with DNS
@@ -15,6 +15,7 @@ EXAMPLES
   subzada -d example.com --active             adds brute force, permutation and zone checks
   subzada -d example.com --probe              adds HTTP probing
   subzada -d example.com --all -o report.html everything, with a report for the browser
+  subzada -d example.com --auto               let the results decide what else is worth doing
   subzada -d example.com --new-only           only what the last scan did not have
   subzada -d example.com --watch 12h --notify keep looking, and send what changes to a webhook
 
@@ -31,11 +32,14 @@ MODES
       --active                --brute --permute --zone-checks
       --recursive             also search the sub-zones that were found
       --probe                 probe hosts over HTTP and HTTPS
-      --all                   --active --recursive --probe --all-sources
+      --all                   --active --recursive --probe --network --vhosts --all-sources
+      --auto                  choose the stages from what is found, and say why
       --brute                 try the labels of a wordlist
       --permute               try variations of the names that were found
       --zone-checks           try zone transfer, NSEC walking and SRV records
       --records               collect NS, MX, TXT, SOA and CAA records of every host
+      --network               find the network and host of each address, and use reverse DNS
+      --vhosts                ask web servers for names that DNS does not know
       --screenshots <dir>     save screenshots (needs Chrome, Chromium or Edge)
       --profile <name>        passive, standard, gentle, deep or your own
 
@@ -98,6 +102,7 @@ OTHER COMMANDS
   subzada history [-d <domain>]         list stored scans
   subzada diff -d <domain> [--from <id>] [--to <id>] [--json]
   subzada explain <host>                show why a host is in the results
+  subzada mcp [--allow <domain,...>]    serve results to AI agents; scan allowed domains
   subzada export -d <domain> [--scan <id>] [-f <format>] [-o <file>]
                                         write a stored scan without scanning again
   subzada config init | path | show

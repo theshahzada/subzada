@@ -31,10 +31,13 @@ every file format next to each other.
 | `unconfirmed` | hosts of earlier scans that could be neither confirmed nor ruled out |
 | `sources` | for each source: `status`, `reason`, `names`, `unique`, `live`, `requests`, `duration_ms` |
 | `baseline`, `changes` | the scan compared with, and the differences |
+| `insights` | conclusions from comparing hosts: `kind`, `text`, `hosts` |
+| `vhosts` | sites delivered without DNS: `host`, `url`, `ip`, `status_code`, `title` |
+| `strategy` | decisions of `--auto`, with reasons |
 | `wildcard_zones`, `warnings` | zones that answer for every name, and problems |
 
 A host has `host`, `status`, `sources`, `a`, `aaaa`, `cname`, `records`,
-`wildcard_match`, `http`, `score`, `priority`, `reasons`, `new` and `first_seen`.
+`wildcard_match`, `http`, `networks` (`asn`, `name`, `prefix`, `country`), `hosting`, `score`, `priority`, `reasons`, `new` and `first_seen`.
 
 | `status` | Meaning |
 |---|---|

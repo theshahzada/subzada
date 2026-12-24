@@ -47,6 +47,8 @@ type Host struct {
 	// wildcard answer but which independent evidence says is real.
 	WildcardMatch bool      `json:"wildcard_match,omitempty"`
 	HTTP          []HTTP    `json:"http,omitempty"`
+	Networks      []Network `json:"networks,omitempty"`
+	Hosting       string    `json:"hosting,omitempty"` // cloud or hosting service
 	Score         int       `json:"score"`
 	Priority      string    `json:"priority,omitempty"`
 	Reasons       []string  `json:"reasons,omitempty"`
@@ -126,6 +128,31 @@ type SourceReport struct {
 	Millis   int64  `json:"duration_ms"`
 }
 
+// Network is the origin of an address in the global routing table.
+type Network struct {
+	ASN     int    `json:"asn"`
+	Name    string `json:"name,omitempty"`
+	Prefix  string `json:"prefix"`
+	Country string `json:"country,omitempty"`
+}
+
+// Insight is a conclusion from comparing the hosts of one scan.
+type Insight struct {
+	Kind  string   `json:"kind"`
+	Text  string   `json:"text"`
+	Hosts []string `json:"hosts,omitempty"`
+}
+
+// VHost is a web site that a server delivers for a name although DNS does not
+// lead there.
+type VHost struct {
+	Name       string `json:"host"`
+	URL        string `json:"url"`
+	IP         string `json:"ip"`
+	StatusCode int    `json:"status_code"`
+	Title      string `json:"title,omitempty"`
+}
+
 // Stats are the counters of one scan.
 type Stats struct {
 	Candidates  int   `json:"candidates"` // distinct names considered, guesses included
@@ -178,6 +205,9 @@ type Result struct {
 	Baseline    *time.Time     `json:"baseline,omitempty"` // scan the changes refer to
 	Changes     []Change       `json:"changes,omitempty"`
 	Warnings    []string       `json:"warnings,omitempty"`
+	VHosts      []VHost        `json:"vhosts,omitempty"`
+	Insights    []Insight      `json:"insights,omitempty"`
+	Strategy    []string       `json:"strategy,omitempty"` // decisions of the automatic mode
 }
 
 // HasMode reports whether the scan ran with mode m.

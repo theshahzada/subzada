@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/theshahzada/subzada/internal/config"
+	"github.com/theshahzada/subzada/internal/insight"
 	"github.com/theshahzada/subzada/internal/model"
 	"github.com/theshahzada/subzada/internal/names"
 	"github.com/theshahzada/subzada/internal/permute"
@@ -42,6 +43,8 @@ const (
 	srcPermute  = "permutation"
 	srcHTTP     = "http-response"
 	srcKnown    = "imported"
+	srcReverse  = "reverse-dns"
+	srcAI       = "ai-suggestion"
 )
 
 // Observer follows a scan. Calls may come from several goroutines.
@@ -62,11 +65,15 @@ type Engine struct {
 	Version  string
 	Options  config.Options
 	Runner   *source.Runner
-	Pool     *resolve.Pool  // nil in passive mode
-	Prober   *probe.Prober  // nil unless probing
-	Browser  *probe.Browser // optional
-	Store    *store.Store   // optional
+	Pool     *resolve.Pool     // nil in passive mode
+	Prober   *probe.Prober     // nil unless probing
+	Networks *resolve.Networks // needed for Options.Network
+	Browser  *probe.Browser    // optional
+	Store    *store.Store      // optional
 	Words    []string
+	// Suggest is optional. It returns labels that may exist below root, given
+	// some that do. What it returns is only ever used as a guess.
+	Suggest  func(ctx context.Context, root string, known []string) ([]string, error)
 	Known    string // optional text with names that the user already has
 	Exclude  []string
 	CT       map[string]bool // sources that report certificate names
@@ -93,7 +100,9 @@ type scan struct {
 	tried    map[uint64]struct{} // guesses already asked for
 	hints    map[string]bool     // names without address that have children
 	visited  map[string]bool     // zones that recursion has dealt with
-	guesses  int                 // what is left of the limit for generated names
+	strategy []string
+	vhosts   []model.VHost
+	guesses  int // what is left of the limit for generated names
 	reports  map[string]*model.SourceReport
 	accepted map[string]bool // wildcard look-alikes that an earlier scan accepted
 	warnings []string
@@ -110,13 +119,14 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	own := *e // the automatic mode changes the options of this scan only
 	s := &scan{
-		Engine: e, root: root, scope: scope, started: time.Now().UTC(),
+		Engine: &own, root: root, scope: scope, started: time.Now().UTC(),
 		hosts: map[string]*host{}, tried: map[uint64]struct{}{}, hints: map[string]bool{},
 		visited: map[string]bool{}, guesses: e.Options.Permutations,
 		reports: map[string]*model.SourceReport{}, accepted: map[string]bool{}, seed: maphash.MakeSeed(),
 	}
-	o := &e.Options
+	o := &s.Options
 	var q0, t0 int64
 	if o.Resolve {
 		s.wild = resolve.NewWildcards(e.Pool)
@@ -129,6 +139,9 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 	}
 	s.passive(ctx)
 	if o.Resolve {
+		if o.Auto {
+			s.plan(ctx)
+		}
 		s.mine(ctx)
 		var before []zoneCount
 		if o.Recursive {
@@ -136,10 +149,13 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 			before = s.zones(nil, math.MaxInt)
 		}
 		if o.Brute {
-			s.guess(ctx, "brute force", srcBrute, join(e.Words, root), len(e.Words))
+			s.brute(ctx)
 		}
 		if o.Permute {
 			s.permute(ctx)
+		}
+		if s.Suggest != nil {
+			s.suggest(ctx)
 		}
 		if o.Recursive && (o.Brute || o.Permute) {
 			// Guessing can reveal zones that no source mentioned. The ones that
@@ -151,12 +167,21 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 				s.permute(ctx)
 			}
 		}
+		if o.Network {
+			s.reverse(ctx)
+		}
 		s.retryFailed(ctx)
 		if o.Records {
 			s.allRecords(ctx)
 		}
 		if o.Probe {
 			s.probe(ctx)
+		}
+		if o.VHosts && o.Probe {
+			s.findVHosts(ctx)
+		}
+		if o.Network {
+			s.networks(ctx)
 		}
 	} else if o.Recursive {
 		s.recurse(ctx)
@@ -804,7 +829,7 @@ func (s *scan) finish(ctx context.Context, q0, t0 int64) *model.Result {
 		on   bool
 		name string
 	}{{o.Resolve, "resolve"}, {o.ZoneChecks, "zone-checks"}, {o.Recursive, "recursive"}, {o.Brute, "brute"},
-		{o.Permute, "permute"}, {o.Probe, "probe"}} {
+		{o.Permute, "permute"}, {o.Probe, "probe"}, {o.Network, "network"}, {o.VHosts, "vhosts"}, {s.Suggest != nil && o.Resolve, "ai"}, {o.Auto, "auto"}} {
 		if m.on {
 			r.Modes = append(r.Modes, m.name)
 		}
@@ -829,6 +854,7 @@ func (s *scan) finish(ctx context.Context, q0, t0 int64) *model.Result {
 		} else {
 			h.New = s.baseline != nil && !s.baseline.Partial
 		}
+		h.Hosting = insight.Hosting(&h.Host)
 		score.Apply(&h.Host, s.root)
 		switch h.Status {
 		case model.Live:
@@ -867,6 +893,8 @@ func (s *scan) finish(ctx context.Context, q0, t0 int64) *model.Result {
 	}
 	r.Hosts = slices.DeleteFunc(slices.Clone(all), func(h *model.Host) bool { return !h.Reportable() })
 	r.Sources = s.sourceReports()
+	r.VHosts, r.Strategy = s.vhosts, s.strategy
+	r.Insights = insight.Analyze(r)
 	r.Coverage = coverage(all, s.passiveSources())
 	st.Reported = len(r.Hosts)
 	st.Candidates = len(s.hosts) + len(s.tried)
