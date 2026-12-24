@@ -120,6 +120,7 @@ type scan struct {
 	guesses  int // what is left of the limit for generated names
 	reports  map[string]*model.SourceReport
 	accepted map[string]bool // wildcard look-alikes that an earlier scan accepted
+	series   map[string]int  // wildcard look-alikes by pattern; -1 once one is real
 	warnings []string
 
 	seed         maphash.Seed
@@ -139,7 +140,7 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 		Engine: &own, root: root, scope: scope, started: time.Now().UTC(),
 		hosts: map[string]*host{}, tried: map[uint64]struct{}{}, hints: map[string]bool{},
 		visited: map[string]bool{}, guesses: e.Options.Permutations,
-		reports: map[string]*model.SourceReport{}, accepted: map[string]bool{}, seed: maphash.MakeSeed(),
+		reports: map[string]*model.SourceReport{}, accepted: map[string]bool{}, series: map[string]int{}, seed: maphash.MakeSeed(),
 	}
 	o := &s.Options
 	var q0, t0 int64
@@ -324,6 +325,9 @@ func (s *scan) stream(ctx context.Context, produce func(offer func(string))) {
 
 // check resolves a name that some source reported.
 func (s *scan) check(ctx context.Context, name string) {
+	if s.pointless(name) {
+		return
+	}
 	a := s.Pool.Lookup(ctx, name, true)
 	if ctx.Err() != nil {
 		return
@@ -341,6 +345,11 @@ func (s *scan) check(ctx context.Context, name string) {
 	if match {
 		h.Status, h.WildcardMatch = model.Wildcard, true
 	}
+	if p := pattern(name); match && s.series[p] >= 0 {
+		s.series[p]++
+	} else if !match && a.Status.Exists() {
+		s.series[p] = -1
+	}
 	if a.Status == model.NoAddress && len(a.CNAME) == 0 {
 		s.hints[name] = true
 	}
@@ -351,6 +360,21 @@ func (s *scan) check(ctx context.Context, name string) {
 	if announce {
 		s.Observer.Host(s.root, c)
 	}
+}
+
+// pointless reports whether name belongs to a long series of numbered names of
+// which every one so far answered like the wildcard. settle does not believe
+// those in any case, and one certificate log can hold tens of thousands, so the
+// rest is not asked for.
+func (s *scan) pointless(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.series[pattern(name)] < enoughSeries {
+		return false
+	}
+	h := s.hosts[name]
+	h.Status, h.WildcardMatch = model.Wildcard, true
+	return true
 }
 
 func (s *scan) isWildcard(ctx context.Context, name string, a resolve.Answer) bool {
@@ -366,6 +390,9 @@ const corroboration = 3
 // wildcard are plausible. Single certificates with thousands of invented names
 // exist, so beyond this no evidence from outside counts.
 const maxSeries = 20
+
+// enoughSeries is how many of them are checked before the rest is taken for the same.
+const enoughSeries = 5 * maxSeries
 
 // settle decides about names that look like wildcard answers. It runs when a
 // stage has finished, because the evidence arrives from several sources.

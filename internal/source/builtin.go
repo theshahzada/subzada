@@ -91,17 +91,25 @@ func crtsh(base string) Source {
 // crtName reads an index of names from certificates and other public sources.
 // It answers for registered domains only, so a scan of a subdomain asks for the
 // registered one, and the caller drops the names outside its domain.
+// It is no CT source: some names were discovered by guessing, and below a
+// wildcard those are not evidence of a host.
 func crtName(base string) Source {
-	return New(Info{Name: "crtname", Website: "https://crt.name", Category: CT},
+	return New(Info{Name: "crtname", Website: "https://crt.name", Category: PDNS},
 		func(ctx context.Context, q *Query) error {
 			apex, err := publicsuffix.EffectiveTLDPlusOne(q.Domain)
 			if err != nil {
 				return err
 			}
-			return q.Lines(ctx, Get(base+"/v1/search?apex="+url.QueryEscape(apex), nil), func(l string) bool {
+			var failed error
+			err = q.Lines(ctx, Get(base+"/v1/search?apex="+url.QueryEscape(apex), nil), func(l string) bool {
+				if l = strings.TrimSpace(l); strings.Contains(l, " ") { // a message instead of names
+					failed = apiError(l)
+					return false
+				}
 				q.Emit(l)
 				return true
 			})
+			return errors.Join(err, failed)
 		})
 }
 

@@ -398,6 +398,7 @@ func TestSourcesReportFailures(t *testing.T) {
 
 func TestSourcesReportErrorsInSuccessfulResponses(t *testing.T) {
 	for name, answer := range map[string]string{
+		"crtname":      "internal error",
 		"hackertarget": "API count exceeded - Increase Quota with Membership",
 		"bufferover":   `{"Meta":{"Errors":["Daily quota exceeded"]}}`,
 		"builtwith":    `{"Results":[],"Errors":[{"Message":"Bad key"}]}`,

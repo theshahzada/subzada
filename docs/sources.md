@@ -49,7 +49,7 @@ key was available. Run `subzada sources test` after adding a key.
 | `chaos` | passive DNS | required | simulated | <https://chaos.projectdiscovery.io> |  |
 | `chinaz` | passive DNS | required | simulated | <http://my.chinaz.com/ChinazAPI/DataCenter/MyDataApi> |  |
 | `commoncrawl` | web archive, reserve | none | live | <https://commoncrawl.org> |  |
-| `crtname` | certificates | none | live | <https://crt.name> |  |
+| `crtname` | passive DNS | none | live | <https://crt.name> |  |
 | `crtsh` | certificates | none | answered live, but without names (the service was failing) | <https://crt.sh> |  |
 | `dnsdb` | passive DNS | required | simulated | <https://api.dnsdb.info> |  |
 | `dnsrepo` | passive DNS | required | simulated | <https://dnsrepo.noc.org> | `TOKEN:APIKEY` |
@@ -84,3 +84,5 @@ key was available. Run `subzada sources test` after adding a key.
 certificate sources, and `racent` stands in when it fails.
 
 `crtname` allows 100 requests a day from one address without a key. A scan needs one.
+Its names come from certificates and other places, some of them from guessing. So where a wildcard
+answers for every name, this source alone is not taken as proof of a host.

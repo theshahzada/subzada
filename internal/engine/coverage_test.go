@@ -25,6 +25,23 @@ func TestNumberedSeriesAreNotBelieved(t *testing.T) {
 	}
 }
 
+// The rest of a very long series is not worth a query each, but one real host
+// among the first keeps every name of the series in the check.
+func TestLongSeriesAreNotAllChecked(t *testing.T) {
+	var many []string
+	for i := range 3000 {
+		many = append(many, fmt.Sprintf("host%d.wild.example.com", i))
+	}
+	r := newEngine(t, nil, src("ct", source.CT, many...)).scan(t)
+	if r.Stats.DNSQueries > 1500 || r.Stats.Wildcard != 3000 || find(r, "host2999.wild.example.com") != nil {
+		t.Errorf("%d queries, %d wildcard", r.Stats.DNSQueries, r.Stats.Wildcard)
+	}
+	s := &scan{hosts: map[string]*host{"web9.example.com": {}}, series: map[string]int{"web#.example.com": -1}}
+	if s.pointless("web9.example.com") {
+		t.Error("a series with a real host was given up")
+	}
+}
+
 func TestCoverage(t *testing.T) {
 	passive := map[string]bool{"a": true, "b": true, "c": true}
 	host := func(sources ...string) *model.Host { return &model.Host{Status: model.Live, Sources: sources} }
