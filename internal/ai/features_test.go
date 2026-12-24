@@ -261,6 +261,23 @@ func TestDigestMarkdown(t *testing.T) {
 	}
 }
 
+// A real model took "0 with a web service" of an unprobed scan for a finding.
+func TestDigestSaysWhatWasNotChecked(t *testing.T) {
+	r := result()
+	r.Modes = []string{"passive"}
+	d := NewDigest(r, nil)
+	if md := d.Markdown(); !strings.Contains(md, "addresses not checked, web services not checked.") {
+		t.Error(md)
+	}
+	if b, _ := json.Marshal(d); strings.Contains(string(b), "web_services") {
+		t.Errorf("the model gets a count that nobody made: %s", b)
+	}
+	r.Modes, r.Stats.HTTPLive = []string{"passive", "resolve", "probe"}, 0
+	if md := NewDigest(r, nil).Markdown(); !strings.Contains(md, "0 with a web service.") {
+		t.Error(md)
+	}
+}
+
 func TestSummarize(t *testing.T) {
 	f := &fake{answer: `{"summary":"Small surface; see jenkins.dev.target.example, db9.target.example and CVE-2024-12345.",
 		"first":[{"host":"old-shop.target.example","why":"takeover"},{"host":"invented.target.example","why":"x"}],

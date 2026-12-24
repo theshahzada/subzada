@@ -34,6 +34,14 @@ func aiConfig(file *config.File, provider, model string) ai.Config {
 // about its earlier names.
 const aiRounds = 3
 
+// label names a provider and its model, which is unknown until Ollama answers.
+func label(p ai.Provider) string {
+	if p.Model() == "" {
+		return p.Name()
+	}
+	return p.Name() + " (" + p.Model() + ")"
+}
+
 // aiUsage says what the model consumed, or nothing if it was not asked.
 func aiUsage(p ai.Provider) string {
 	u := ai.UsageOf(p)
@@ -198,7 +206,7 @@ func (a *App) aiCommand(ctx context.Context, args []string) error {
 		if errors.Is(err, context.Canceled) {
 			return err
 		}
-		return fmt.Errorf("%s (%s) cannot be used: %w", p.Name(), p.Model(), err)
+		return fmt.Errorf("%s cannot be used: %w", label(p), err)
 	}
 	fmt.Fprintf(a.Stdout, "%s (%s) answered in the requested form in %.1fs\n%s\n", p.Name(), p.Model(), time.Since(start).Seconds(), aiUsage(p))
 	return nil
@@ -240,7 +248,7 @@ func (a *App) aiEval(ctx context.Context, cfg ai.Config, in evalArgs) error {
 				return ctx.Err()
 			}
 			if len(reports) == 0 {
-				return fmt.Errorf("%s (%s) cannot be used: %w", p.Name(), p.Model(), err)
+				return fmt.Errorf("%s cannot be used: %w", label(p), err)
 			}
 			fmt.Fprintf(a.Stderr, "subzada: %s is left out: %v\n", cfg.Model, err)
 			continue

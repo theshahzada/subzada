@@ -221,11 +221,26 @@ func TestAgentMayScanAllowedDomains(t *testing.T) {
 	}
 }
 
+// A real model looked for two names at once and filtered by priority as well.
+// An empty answer without a word would mean to it that neither exists.
+func TestAgentSearchesForSeveralNames(t *testing.T) {
+	e := newEnv(t)
+	e.talkScan(t, `{"domain":"example.com"}`)
+	got := e.talk(nil, tool(1, "get_hosts", `{"domain":"example.com","search":"www.example.com, nothing.example.com,"}`),
+		tool(2, "get_hosts", `{"domain":"example.com","search":"nothing.example.com"}`))
+	if text, _ := toolText(got["1"]); !strings.Contains(text, `"matching":1`) || strings.Contains(text, "note") {
+		t.Error(text)
+	}
+	if text, _ := toolText(got["2"]); !strings.Contains(text, `"matching":0`) || !strings.Contains(text, "the scan has 3 hosts") {
+		t.Error(text)
+	}
+}
+
 // An agent can propose names itself. DNS decides which of them are real.
 func TestAgentProposesNames(t *testing.T) {
 	e := newEnv(t)
 	got := e.talkScan(t, `{"domain":"example.com","mode":"learn","names":["later.example.com","invented.example.com","www.example.org"]}`)
-	if text, failed := toolText(got["1"]); failed {
+	if text, failed := toolText(got["1"]); failed || !strings.Contains(text, `"exist":["later.example.com"],"not_confirmed":["invented.example.com","www.example.org"]`) {
 		t.Fatal(text)
 	}
 	got = e.talk(nil, tool(2, "get_hosts", `{"domain":"example.com"}`), tool(3, "get_report", `{"domain":"example.com"}`), tool(4, "get_report", `{"domain":"example.net"}`))

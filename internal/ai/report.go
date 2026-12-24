@@ -23,8 +23,8 @@ type Digest struct {
 	Modes        []string        `json:"modes"`
 	Partial      bool            `json:"partial,omitempty"`
 	Reported     int             `json:"reported"`
-	Live         int             `json:"live"`
-	WebServices  int             `json:"web_services"`
+	Live         *int            `json:"live,omitempty"`         // nil: not checked, which is not zero
+	WebServices  *int            `json:"web_services,omitempty"` // the same
 	Priorities   map[string]int  `json:"priorities"`
 	Functions    map[string]int  `json:"functions"`
 	Environments map[string]int  `json:"environments"`
@@ -64,10 +64,17 @@ func NewDigest(r *model.Result, classes []Class) Digest {
 	}
 	d := Digest{
 		Domain: r.Domain, Started: r.Started, Modes: r.Modes, Partial: r.Partial,
-		Reported: r.Stats.Reported, Live: r.Stats.Live, WebServices: r.Stats.HTTPLive,
+		Reported:   r.Stats.Reported,
 		Priorities: map[string]int{}, Functions: map[string]int{}, Environments: map[string]int{},
 		Wildcards: r.WildcardZones, Warnings: r.Warnings, Insights: r.Insights, Next: Plan(r),
 	}
+	if r.HasMode("resolve") {
+		d.Live = &r.Stats.Live
+	}
+	if r.HasMode("probe") {
+		d.WebServices = &r.Stats.HTTPLive
+	}
+
 	var all []string
 	line := func(h *model.Host) HostLine {
 		c, ok := byHost[h.Name]
@@ -130,7 +137,17 @@ func (d Digest) Markdown() string {
 	if d.Partial {
 		b.WriteString(" The scan was interrupted, so this is incomplete.")
 	}
-	fmt.Fprintf(&b, "\n\n%d hosts reported, %d with an address, %d with a web service.", d.Reported, d.Live, d.WebServices)
+	fmt.Fprintf(&b, "\n\n%d hosts reported, ", d.Reported)
+	if d.Live != nil {
+		fmt.Fprintf(&b, "%d with an address, ", *d.Live)
+	} else {
+		b.WriteString("addresses not checked, ")
+	}
+	if d.WebServices != nil {
+		fmt.Fprintf(&b, "%d with a web service.", *d.WebServices)
+	} else {
+		b.WriteString("web services not checked.")
+	}
 	if d.Coverage != "" {
 		fmt.Fprintf(&b, " Coverage: %s.", d.Coverage)
 	}
@@ -342,7 +359,7 @@ func (s Summary) Markdown() string {
 	}
 	b.WriteString(s.Digest.Markdown())
 	if s.Err != nil {
-		fmt.Fprintf(&b, "\n_No AI assessment: %s._\n", s.Err)
+		fmt.Fprintf(&b, "\n_No AI assessment: %s_\n", s.Err)
 	}
 	return b.String()
 }

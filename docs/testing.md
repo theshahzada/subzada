@@ -9,7 +9,10 @@ that a service hides in a successful answer.
 | Check | Result |
 |---|---|
 | Test suite on Windows 11 and Linux (WSL 2) | passed |
-| Build for FreeBSD | compiles, not run |
+| Builds for Linux, Windows, macOS (each Intel and ARM) and FreeBSD | all compile; the ones for FreeBSD and for Linux and Windows on ARM were never run |
+| Race detector on Linux | no races |
+| Known vulnerabilities (`govulncheck`) | none |
+| Same settings on Windows, on Linux and through the agent interface | the same hosts for three practice domains |
 | Scans of test domains (`vulnweb.com`, `zonetransfer.me`) | worked, including a zone transfer |
 | Probing compared with `curl` on six hosts | same services and status codes |
 | Screenshots with Chrome on Windows | worked |
@@ -20,11 +23,13 @@ that a service hides in a successful answer.
 | Sources without a key | 12 of 13 returned names; crt.sh was failing |
 | Unclaimed addresses | texts taken from unused names at each service; no real unclaimed alias was available to test |
 | Sources with a key | simulated only, except those that also work without one |
+| Faults: rate limits, server errors, answers that hang, break off or are garbage, dead resolvers or proxy, Ctrl+C, damaged configuration and history | the scan goes on or ends with a clear message; what was found is kept |
+| API keys in output, reports, history and errors | searched for with made-up keys: none |
 | Networks | live, for the practice domains |
 | Virtual hosts, `--auto`, conclusions | offline DNS and web servers; `--auto` also live |
 | Cloud storage | prepared answers, and the real providers with public research data and names that nobody has (`SUBZADA_LIVE=1 go test ./internal/probe -run RealProviders`). Azure: only a missing account |
 | Language models | one real local model (Qwen3 4B) in the evaluation, a live scan and a report, see [ai.md](ai.md#real-models). Ollama, OpenAI and Claude: stand-in servers only; the Claude API was reached, but only refused a wrong key and an account without credits |
-| Agent interface | Claude Code connects and lists the tools; a live scan, a refused scan and queries with a small test client. The official MCP Python SDK passed 18 of 18 checks on Linux, with the build before the merge of the current AI layer; not repeated since. Not yet a whole conversation with a model |
+| Agent interface | Claude Code connects. The official MCP Python SDK passed 23 of 23 checks on Windows, with every tool. A real local model (Qwen3 4B) worked alone with the tools: it scanned, found out that one proposed name exists and the other does not, read the report, and declined a domain that was not allowed. **Not yet with a Claude model** |
 | Webhooks | tested with a local server, not with Discord or Slack |
 | Test suite on Linux, Windows and macOS (Apple and Intel chips), race detector on Linux | runs on GitHub for every push |
 

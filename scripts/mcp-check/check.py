@@ -1,12 +1,14 @@
 """Checks "subzada mcp" with the official MCP Python SDK, as an agent host would.
 
     python3 -m venv .venv && .venv/bin/pip install mcp
-    .venv/bin/python scripts/mcp-check/check.py ./subzada [domain]
+    .venv/bin/python scripts/mcp-check/check.py ./subzada [domain [standard]]
 
 It starts the server with a temporary SUBZADA_HOME and --allow <domain>, does
 the handshake, lists the tools and calls each of them once. scan_domain runs in
 passive mode, so only public data sources are asked and nothing is sent to the
-domain itself. The default domain is example.com.
+domain itself. The default domain is example.com. With "standard", it also
+proposes a real and an invented name, which DNS has to tell apart: only for a
+domain that you may scan.
 """
 
 import asyncio
@@ -33,7 +35,7 @@ def text(result):
     return "".join(getattr(c, "text", "") for c in result.content)
 
 
-async def main(binary, domain):
+async def main(binary, domain, standard):
     home = tempfile.mkdtemp(prefix="subzada-mcp-")
     params = StdioServerParameters(command=binary, args=["mcp", "--allow", domain],
                                    env={**os.environ, "SUBZADA_HOME": home})
@@ -54,7 +56,8 @@ async def main(binary, domain):
             check("ping", True)
 
             tools = {t.name: t for t in (await session.list_tools()).tools}
-            check("tools/list", {"list_scans", "get_overview", "get_hosts", "explain_host", "scan_domain"} <= set(tools),
+            check("tools/list", {"list_scans", "get_overview", "get_hosts", "get_report", "learn_patterns", "explain_host",
+                                 "scan_domain"} == set(tools),
                   ", ".join(sorted(tools)))
             for t in tools.values():
                 check(f"schema of {t.name}", attr(t, "input_schema", "inputSchema").get("type") == "object")
@@ -65,8 +68,16 @@ async def main(binary, domain):
             r = await session.call_tool("scan_domain", {"domain": "not-allowed.example"})
             check("scan of a domain that was not allowed is refused", failed(r), text(r)[:100])
 
+            r = await session.call_tool("scan_domain", {"domain": domain, "mode": "destroy"})
+            check("an unknown mode is refused", failed(r), text(r)[:100])
+
+            progress = []
+
+            async def heard(done, total, message):
+                progress.append(message)
+
             start = time.time()
-            r = await session.call_tool("scan_domain", {"domain": domain, "mode": "passive"})
+            r = await session.call_tool("scan_domain", {"domain": domain, "mode": "passive"}, progress_callback=heard)
             overview = json.loads(text(r)) if not failed(r) else {}
             check("scan_domain passive", not failed(r) and overview.get("domain") == domain,
                   f"{time.time() - start:.0f}s, {overview.get('stats', {}).get('reported', '?')} hosts")
@@ -84,6 +95,26 @@ async def main(binary, domain):
                 r = await session.call_tool("explain_host", {"host": name})
                 check("explain_host", not failed(r) and name in text(r), text(r).splitlines()[0] if text(r) else "")
 
+            took = time.time() - start
+            check("progress during a long scan", took < 11 or len(progress) > 0, f"{len(progress)} messages")
+
+            r = await session.call_tool("get_report", {"domain": domain})
+            check("get_report", not failed(r) and domain in text(r), text(r).splitlines()[0] if text(r) else "")
+
+            r = await session.call_tool("learn_patterns", {"domain": domain, "limit": 5})
+            guesses = json.loads(text(r)) if not failed(r) else {}
+            check("learn_patterns", not failed(r) and len(guesses["unchecked_guesses"]) <= 5, str(guesses.get("unchecked_guesses")))
+
+            if standard:
+                fake = f"invented-{os.getpid()}.{domain}"
+                r = await session.call_tool("scan_domain", {"domain": domain, "mode": "standard", "names": ["www." + domain, fake]})
+                r2 = await session.call_tool("get_hosts", {"domain": domain, "limit": 200})
+                found = {h["host"] for h in json.loads(text(r2)).get("hosts", [])}
+                check("DNS accepts a real proposed name and rejects an invented one",
+                      not failed(r) and "www." + domain in found and fake not in found
+                      and json.loads(text(r))["proposed_names"] == {"exist": ["www." + domain], "not_confirmed": [fake]},
+                      f"{len(found)} hosts")
+
             try:
                 r = await session.call_tool("no_such_tool", {})
                 check("unknown tool is an error", failed(r))
@@ -98,4 +129,4 @@ async def main(binary, domain):
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    sys.exit(asyncio.run(main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "example.com")))
+    sys.exit(asyncio.run(main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "example.com", "standard" in sys.argv[3:])))

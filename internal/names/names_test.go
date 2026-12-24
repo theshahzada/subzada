@@ -44,7 +44,7 @@ func TestParseRoot(t *testing.T) {
 			t.Errorf("ParseRoot(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"co.uk", "com", "not a domain", ""} {
+	for _, in := range []string{"co.uk", "com", "not a domain", "", "192.0.2.1", "http://192.0.2.1:80/"} {
 		if got, err := ParseRoot(in); err == nil {
 			t.Errorf("ParseRoot(%q) = %q; want an error", in, got)
 		}
@@ -77,6 +77,14 @@ func TestExtract(t *testing.T) {
 	want := []string{"www.example.com", "api.example.com", "c.example.com", "d.example.com"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// Output of other tools is often coloured.
+func TestExtractFromColouredText(t *testing.T) {
+	got := Extract("\x1b[31mwww.example.com\x1b[0m [\x1b[1;32mapi.example.com\x1b[0m]", "example.com")
+	if !slices.Equal(got, []string{"www.example.com", "api.example.com"}) {
+		t.Errorf("%v", got)
 	}
 }
 

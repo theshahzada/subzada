@@ -314,7 +314,7 @@ func (b *base) once(ctx context.Context, req *http.Request) ([]byte, error) {
 	if err != nil {
 		var ne net.Error
 		if errors.As(err, &ne) && ne.Timeout() || errors.Is(err, context.DeadlineExceeded) {
-			return nil, fmt.Errorf("no answer from %s within %s", req.URL.Host, b.cfg.Timeout)
+			return nil, fmt.Errorf("no answer from %s within %s (the setting timeout below ai: allows more)", req.URL.Host, b.cfg.Timeout)
 		}
 		return nil, b.scrub(err)
 	}

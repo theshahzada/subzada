@@ -7,6 +7,7 @@ package names
 
 import (
 	"fmt"
+	"net/netip"
 	"regexp"
 	"strings"
 	"sync"
@@ -100,6 +101,9 @@ func ParseRoot(raw string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("%q is not a valid domain name", strings.TrimSpace(raw))
 	}
+	if _, err := netip.ParseAddr(d); err == nil {
+		return "", fmt.Errorf("%q is an address; a scan needs a domain name", d)
+	}
 	if suffix, icann := publicsuffix.PublicSuffix(d); suffix == d && icann {
 		return "", fmt.Errorf("%q is a public suffix, not a registrable domain", d)
 	}
@@ -168,10 +172,16 @@ func (s *Scope) Excluded(host string) bool {
 
 var extractors sync.Map // domain -> *regexp.Regexp
 
+// colour matches the terminal codes that other tools put around names.
+var colour = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
+
 // Extract returns the names under domain that occur in free text. A match
 // that merely prefixes a longer host, such as "a.example.com.evil.org", is
 // skipped.
 func Extract(text, domain string) []string {
+	if strings.Contains(text, "\x1b[") { // or "ESC[31mwww" would read as the name "31mwww"
+		text = colour.ReplaceAllString(text, " ")
+	}
 	v, ok := extractors.Load(domain)
 	if !ok {
 		v, _ = extractors.LoadOrStore(domain, regexp.MustCompile(`(?i)[a-z0-9_*][a-z0-9_.*-]*\.`+regexp.QuoteMeta(domain)))

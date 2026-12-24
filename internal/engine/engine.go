@@ -264,6 +264,21 @@ func (s *scan) passive(ctx context.Context) {
 		}
 		s.ask(ctx, s.root, false, offer)
 	})
+	asked, failed := 0, 0
+	s.mu.Lock()
+	for _, r := range s.reports {
+		switch r.Status {
+		case "failed":
+			failed++
+			fallthrough
+		case "ok", "partial":
+			asked++
+		}
+	}
+	s.mu.Unlock()
+	if failed > 0 && failed == asked && ctx.Err() == nil {
+		s.warn("every source failed, so most hosts are probably missing: check the network, or try again later")
+	}
 }
 
 // ask runs the passive sources for domain and offers every fresh name.
@@ -971,7 +986,9 @@ func (s *scan) finish(ctx context.Context, q0, t0 int64) *model.Result {
 	r.VHosts, r.Strategy = s.vhosts, s.strategy
 	r.Storage, r.Related = s.storage, insight.Related(r)
 	r.Insights = insight.Analyze(r)
-	r.Coverage = coverage(all, s.passiveSources())
+	if !r.Partial { // an estimate needs every source to have had its turn
+		r.Coverage = coverage(all, s.passiveSources())
+	}
 	st.Reported = len(r.Hosts)
 	st.Candidates = len(s.hosts) + len(s.tried)
 	st.Dead += int(s.deadGuesses.Load())

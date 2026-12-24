@@ -34,6 +34,10 @@ This project follows [semantic versioning](https://semver.org).
 - sources that usually answer fast are given up sooner when they are stuck
 - CSV has the new columns `hosting` and `asn` at the end
 - `--no-history=false` now overrides `history: false` in the configuration
+- an IP address as the target is refused with an explanation, instead of a scan that finds nothing
+- a warning when every source failed, and no estimate of the coverage after an interrupted scan
+- names in coloured output of other tools are read correctly
+- reports say "not checked" instead of 0 when a scan did not look for addresses or web services
 
 `--all` and the profile `deep` now include `--network`, `--vhosts`,
 `--learn`, `--scripts` and `--cloud`.

@@ -32,28 +32,31 @@ On Windows, give the full path of `subzada.exe` unless its folder is in `PATH`.
 |---|---|
 | `list_scans` | domains with stored scans |
 | `get_overview` | statistics, conclusions, cloud storage, related domains, coverage and changes of the latest scan |
-| `get_hosts` | hosts, with search, priority filter and pages |
+| `get_hosts` | hosts, with search (several texts separated by commas), priority filter and pages |
 | `get_report` | a report with the function and environment of each host, and the naming patterns |
 | `explain_host` | the evidence for one host |
 | `learn_patterns` | names that follow the target's naming patterns but were not seen; unchecked guesses |
 | `scan_domain` | a new scan; only with `--allow` |
 
 `scan_domain` also takes up to 500 host names that the agent thinks may exist. So the agent can
-read the naming patterns, propose names and learn which are real: DNS checks each one, and
-names outside the domain are ignored. This needs no AI settings in Subzada and no API key.
+read the naming patterns, propose names and learn which are real: DNS checks each one, the
+answer lists which exist and which were not confirmed, and names outside the domain are ignored. This needs no AI settings in Subzada and no API key.
 
 A scan can take minutes. A client that sends a progress token hears every 10 seconds that the
 scan is still running. When the client closes the connection, the scan stops without an answer.
 
 ## Checking the connection
 
-`scripts/mcp-check/check.py` calls most tools once with the official MCP Python SDK, as an agent's
+`scripts/mcp-check/check.py` calls every tool with the official MCP Python SDK, as an agent's
 client does. Its scan is passive: only public data sources are asked about the domain.
 
 ```
 python -m pip install mcp
 python scripts/mcp-check/check.py ./subzada example.com
 ```
+
+With `standard` after the domain, it also lets DNS check a real and an invented name. Use that
+only for a domain that you may scan.
 
 ## Limits
 

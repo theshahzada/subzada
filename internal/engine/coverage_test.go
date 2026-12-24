@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"strings"
@@ -39,6 +41,16 @@ func TestLongSeriesAreNotAllChecked(t *testing.T) {
 	s := &scan{hosts: map[string]*host{"web9.example.com": {}}, series: map[string]int{"web#.example.com": -1}}
 	if s.pointless("web9.example.com") {
 		t.Error("a series with a real host was given up")
+	}
+}
+
+func TestFailureOfEverySourceIsAWarning(t *testing.T) {
+	down := source.New(source.Info{Name: "down", Rate: 10000}, func(context.Context, *source.Query) error { return errors.New("down") })
+	if r := newEngine(t, nil, down).scan(t); len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "every source failed") {
+		t.Errorf("%q", r.Warnings)
+	}
+	if r := newEngine(t, nil, down, src("up", source.PDNS)).scan(t); len(r.Warnings) != 0 {
+		t.Errorf("one source worked: %q", r.Warnings)
 	}
 }
 

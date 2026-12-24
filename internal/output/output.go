@@ -158,8 +158,15 @@ func writeMarkdown(w io.Writer, results []*model.Result) error {
 	cell := strings.NewReplacer("|", `\|`, "\n", " ", "<", "&lt;", "`", "'", "[", `\[`)
 	for _, r := range results {
 		s := r.Stats
-		fmt.Fprintf(&b, "# %s\n\nScanned %s with %s. %d hosts reported, %d live, %d with a web service.\n\n",
-			r.Domain, r.Started.UTC().Format("2006-01-02 15:04 UTC"), r.Tool, s.Reported, s.Live, s.HTTPLive)
+		live, web := "DNS not checked", "web services not checked"
+		if r.HasMode("resolve") {
+			live = fmt.Sprintf("%d live", s.Live)
+		}
+		if r.HasMode("probe") {
+			web = fmt.Sprintf("%d with a web service", s.HTTPLive)
+		}
+		fmt.Fprintf(&b, "# %s\n\nScanned %s with %s. %d hosts reported, %s, %s.\n\n",
+			r.Domain, r.Started.UTC().Format("2006-01-02 15:04 UTC"), r.Tool, s.Reported, live, web)
 		if c := r.Coverage; c != nil {
 			fmt.Fprintf(&b, "Data sources named %d existing hosts. Their overlap suggests at least %d in total.\n\n", c.Observed, c.Estimated)
 		}

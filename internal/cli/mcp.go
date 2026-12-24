@@ -179,7 +179,7 @@ func (s *mcpServer) tools() []any {
 		tool("get_overview", "Statistics, conclusions, virtual hosts, coverage and changes of the latest scan of a domain.", true, []string{"domain"},
 			map[string]any{"domain": domain}),
 		tool("get_hosts", "Hosts of the latest scan of a domain, the most interesting first.", true, []string{"domain"}, map[string]any{
-			"domain": domain, "search": text("only hosts whose data contains this text"),
+			"domain": domain, "search": text("only hosts whose data contains this text; several texts, separated by commas, match hosts with any of them"),
 			"priority": map[string]any{"type": "string", "enum": []string{"high", "medium", "low"}},
 			"new_only": map[string]any{"type": "boolean"},
 			"limit":    map[string]any{"type": "integer", "minimum": 1, "maximum": 200, "description": "default 50"},
@@ -323,7 +323,7 @@ func (s *mcpServer) heartbeat(ctx context.Context, token json.RawMessage) (stop 
 	done := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		start := time.Now()
+		start, last := time.Now(), time.Duration(0)
 		t := time.NewTicker(heartbeatEvery)
 		defer t.Stop()
 		for {
@@ -334,6 +334,10 @@ func (s *mcpServer) heartbeat(ctx context.Context, token json.RawMessage) (stop 
 				return
 			case <-t.C:
 				d := time.Since(start)
+				if d <= last {
+					continue // the protocol wants each value to be higher than the one before
+				}
+				last = d
 				params, err := json.Marshal(map[string]any{"progressToken": token, "progress": d.Seconds(),
 					"message": fmt.Sprintf("scan running for %ds", int(d.Seconds()))})
 				if err == nil {
@@ -422,22 +426,31 @@ func (s *mcpServer) hosts(in toolArgs) (any, error) {
 		in.Limit = 50
 	}
 	in.Limit, in.Offset = min(in.Limit, 200), max(in.Offset, 0)
-	search := strings.ToLower(in.Search)
+	search := strings.FieldsFunc(strings.ToLower(in.Search), func(c rune) bool { return c == ',' })
 	match := []*model.Host{}
 	for _, h := range r.Hosts {
 		if in.Priority != "" && h.Priority != in.Priority || in.NewOnly && !h.New {
 			continue
 		}
-		if search != "" {
+		if len(search) > 0 {
 			b, _ := json.Marshal(h)
-			if !strings.Contains(strings.ToLower(string(b)), search) {
+			data := strings.ToLower(string(b))
+			if !slices.ContainsFunc(search, func(t string) bool {
+				t = strings.TrimSpace(t)
+				return t != "" && strings.Contains(data, t)
+			}) {
 				continue
 			}
 		}
 		match = append(match, h)
 	}
 	page := match[min(in.Offset, len(match)):min(in.Offset+in.Limit, len(match))]
-	return map[string]any{"domain": r.Domain, "scanned": r.Started, "matching": len(match), "hosts": page}, nil
+	out := map[string]any{"domain": r.Domain, "scanned": r.Started, "matching": len(match), "hosts": page}
+	if len(match) == 0 && len(r.Hosts) > 0 {
+		// Without this, a model takes a filter that was too narrow for a missing host.
+		out["note"] = fmt.Sprintf("no host matches all filters, but the scan has %s; ask again without priority, new_only or search", count(len(r.Hosts), "host"))
+	}
+	return out, nil
 }
 
 func (s *mcpServer) scan(ctx context.Context, in toolArgs) (any, error) {
@@ -461,7 +474,24 @@ func (s *mcpServer) scan(ctx context.Context, in toolArgs) (any, error) {
 	if _, err := s.capture(func(a *App) error { return a.scan(ctx, args) }); err != nil {
 		return nil, err
 	}
-	return s.overview(in.Domain)
+	v, err := s.overview(in.Domain)
+	if err != nil || len(in.Names) == 0 {
+		return v, err
+	}
+	r, err := s.load(in.Domain)
+	if err != nil {
+		return nil, err
+	}
+	yes, no := []string{}, []string{}
+	for _, raw := range in.Names {
+		n, ok := names.Normalize(raw)
+		if ok && slices.ContainsFunc(r.Hosts, func(h *model.Host) bool { return h.Name == n }) {
+			yes = append(yes, n)
+		} else {
+			no = append(no, raw)
+		}
+	}
+	return map[string]any{"proposed_names": map[string]any{"exist": yes, "not_confirmed": no}, "overview": v}, nil
 }
 
 // capture runs a command and returns what it prints. Standard output of this
