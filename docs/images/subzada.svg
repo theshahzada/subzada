@@ -1,24 +1,122 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" role="img" aria-labelledby="t d">
-<title id="t">Subzada</title>
-<desc id="d">A crowned root domain with a family tree of subdomains below it, next to the name Subzada and the words: Every domain has its heirs.</desc>
-<rect width="1200" height="380" rx="20" fill="#11182b"/>
-<g fill="none" stroke="#5b6a94" stroke-width="3">
-<path d="M270 172V214M130 254V234Q130 214 150 214H390Q410 214 410 234V254M270 214V254"/>
-<path d="M270 292V312"/>
-<path d="M410 292V312" stroke-dasharray="5 6"/>
-</g>
-<path d="M222 104L212 52L244 76L270 38L296 76L328 52L318 104Z" fill="#e9b949"/>
-<g fill="#e9b949"><circle cx="212" cy="48" r="6"/><circle cx="270" cy="33" r="7"/><circle cx="328" cy="48" r="6"/></g>
-<g font-family="ui-monospace,SFMono-Regular,Consolas,Menlo,monospace" font-size="19" text-anchor="middle">
-<rect x="170" y="116" width="200" height="56" rx="10" fill="#e9b949"/>
-<text x="270" y="151" fill="#11182b" font-weight="700" font-size="21">example.com</text>
-<g fill="#1d2842" stroke="#5b6a94" stroke-width="2"><rect x="75" y="254" width="110" height="38" rx="8"/><rect x="215" y="254" width="110" height="38" rx="8"/><rect x="355" y="254" width="110" height="38" rx="8"/><rect x="205" y="312" width="130" height="38" rx="8"/><rect x="355" y="312" width="110" height="38" rx="8" stroke-dasharray="5 6" fill="none"/></g>
-<g fill="#eef2fc"><text x="130" y="279">www</text><text x="270" y="279">api</text><text x="410" y="279">mail</text><text x="270" y="337">dev.api</text></g>
-<text x="410" y="337" fill="#a9b5d6">?</text>
-</g>
-<g font-family="Georgia,'Times New Roman',serif">
-<text x="560" y="190" font-size="112" font-weight="700" fill="#ffffff">Subzada</text>
-<text x="565" y="248" font-size="36" font-style="italic" fill="#e9b949">Every domain has its heirs.</text>
-</g>
-<text x="566" y="298" font-family="ui-monospace,SFMono-Regular,Consolas,Menlo,monospace" font-size="22" fill="#a9b5d6">$ subzada -d example.com</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="2508" height="915" viewBox="0 0 2508 915" role="img" aria-label="Subzada: Every domain has its heirs. $ subzada -d example.com" xmlns:c2pa="http://c2pa.org/manifest">
+  <title>Subzada: Every domain has its heirs.</title>
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#ff2a3d" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+    <pattern id="scan" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="2" fill="#000" fill-opacity="0.35"/>
+    </pattern>
+    <radialGradient id="redGlow" cx="580" cy="420" r="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff1f3d" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ff1f3d" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="vignette" cx="1237" cy="462" r="1300" gradientUnits="userSpaceOnUse">
+      <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.6"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="7" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="softGlow" x="-10%" y="-30%" width="120%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="card"><rect x="42" y="85" width="2390" height="755" rx="40"/></clipPath>
+  </defs>
+
+  <!-- background -->
+  <rect width="2508" height="915" fill="#050507"/>
+  <g clip-path="url(#card)">
+    <rect x="42" y="85" width="2390" height="755" fill="#0b0c10"/>
+    <rect x="42" y="85" width="2390" height="755" fill="url(#grid)"/>
+    <rect x="42" y="85" width="2390" height="755" fill="url(#redGlow)"/>
+    <rect x="42" y="85" width="2390" height="755" fill="url(#scan)"/>
+    <rect x="42" y="85" width="2390" height="755" fill="url(#vignette)"/>
+  </g>
+  <rect x="42" y="85" width="2390" height="755" rx="40" fill="none" stroke="#3a0b12" stroke-width="2"/>
+
+  <!-- HUD corner brackets -->
+  <g fill="none" stroke="#ff2a3d" stroke-width="3" stroke-opacity="0.8">
+    <path d="M72 155V115H112"/>
+    <path d="M2362 115H2402V155"/>
+    <path d="M72 770V810H112"/>
+    <path d="M2362 810H2402V770"/>
+  </g>
+  <g font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', Menlo, monospace" font-size="20" letter-spacing="3">
+    <text x="132" y="808" fill="#ff2a3d" fill-opacity="0.75">// RECON :: SUBDOMAIN ENUMERATION</text>
+    <text x="2342" y="140" fill="#ff2a3d" fill-opacity="0.75" text-anchor="end">RED TEAM OPS</text>
+    <circle cx="2148" cy="133" r="6" fill="#ff2a3d"><animate attributeName="opacity" values="1;0.2;1" dur="1.6s" repeatCount="indefinite"/></circle>
+  </g>
+
+  <!-- crown -->
+  <g fill="#e3122c" filter="url(#glow)">
+    <polygon points="468,190 529,234 580,160 631,234 692,190 676,291 484,291"/>
+    <circle cx="464" cy="179" r="13"/>
+    <circle cx="580" cy="150" r="14"/>
+    <circle cx="696" cy="179" r="13"/>
+  </g>
+  <rect x="490" y="266" width="180" height="5" fill="#0b0c10" fill-opacity="0.55"/>
+
+  <!-- tree connectors -->
+  <g fill="none" stroke="#8e1b29" stroke-width="4" stroke-linecap="round">
+    <path d="M580 425V590"/>
+    <path d="M300 590V545Q300 510 335 510H824Q859 510 859 545V590"/>
+    <path d="M580 666V706"/>
+  </g>
+  <path d="M859 666V706" fill="none" stroke="#ff2a3d" stroke-width="4" stroke-dasharray="6 6"/>
+
+  <!-- root target -->
+  <rect x="381" y="315" width="398" height="110" rx="14" fill="#e3122c" filter="url(#softGlow)"/>
+  <text x="580" y="384" text-anchor="middle" fill="#070709" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', Menlo, monospace" font-size="42" font-weight="700">example.com</text>
+
+  <!-- discovered subdomains -->
+  <g font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', Menlo, monospace" font-size="36" fill="#d9dce3">
+    <g>
+      <rect x="190" y="590" width="221" height="76" rx="12" fill="#111318" stroke="#3b3f4b" stroke-width="3"/>
+      <circle cx="216" cy="628" r="6" fill="#ff2a3d"/>
+      <text x="308" y="640" text-anchor="middle">www</text>
+    </g>
+    <g>
+      <rect x="470" y="590" width="220" height="76" rx="12" fill="#111318" stroke="#3b3f4b" stroke-width="3"/>
+      <circle cx="496" cy="628" r="6" fill="#ff2a3d"/>
+      <text x="588" y="640" text-anchor="middle">api</text>
+    </g>
+    <g>
+      <rect x="749" y="590" width="220" height="76" rx="12" fill="#111318" stroke="#3b3f4b" stroke-width="3"/>
+      <circle cx="775" cy="628" r="6" fill="#ff2a3d"/>
+      <text x="867" y="640" text-anchor="middle">mail</text>
+    </g>
+    <g>
+      <rect x="450" y="706" width="260" height="76" rx="12" fill="#111318" stroke="#3b3f4b" stroke-width="3"/>
+      <circle cx="476" cy="744" r="6" fill="#ff2a3d"/>
+      <text x="590" y="756" text-anchor="middle">dev.api</text>
+    </g>
+  </g>
+
+  <!-- unknown heir: target lock -->
+  <rect x="749" y="706" width="220" height="76" rx="12" fill="#ff2a3d" fill-opacity="0.07" stroke="#ff2a3d" stroke-width="3" stroke-dasharray="12 9"/>
+  <g fill="none" stroke="#ff2a3d" stroke-width="3" filter="url(#softGlow)">
+    <path d="M733 712V692H753"/>
+    <path d="M965 692H985V712"/>
+    <path d="M733 776V796H753"/>
+    <path d="M965 796H985V776"/>
+    <circle cx="859" cy="744" r="27"/>
+    <path d="M859 709V721M859 767V779M824 744H836M882 744H894"/>
+  </g>
+  <text x="859" y="756" text-anchor="middle" fill="#ff2a3d" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', Menlo, monospace" font-size="32" font-weight="700">?</text>
+  <text x="859" y="822" text-anchor="middle" fill="#ff2a3d" fill-opacity="0.7" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', Menlo, monospace" font-size="16" letter-spacing="4">UNRESOLVED</text>
+
+  <!-- title with glitch offset -->
+  <g font-family="Georgia, 'Liberation Serif', 'Times New Roman', 'DejaVu Serif', serif" font-size="238" font-weight="700">
+    <text x="1168" y="469" fill="#ff1f3d" fill-opacity="0.9">Subzada</text>
+    <text x="1162" y="465" fill="#f4f4f6">Subzada</text>
+  </g>
+
+  <!-- tagline -->
+  <text x="1162" y="581" fill="#ff2a3d" font-family="Georgia, 'Liberation Serif', 'Times New Roman', 'DejaVu Serif', serif" font-size="75" font-style="italic">Every domain has its heirs.</text>
+
+  <!-- command -->
+  <text x="1162" y="681" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', Menlo, monospace" font-size="42" xml:space="preserve"><tspan fill="#ff2a3d">$</tspan><tspan fill="#f4f4f6"> subzada</tspan><tspan fill="#8a8f9c"> -d</tspan><tspan fill="#ff8a96"> example.com</tspan><tspan fill="#ff2a3d"> █<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.5;0.5;1" dur="1.1s" repeatCount="indefinite"/></tspan></text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo3ZmQ5NjkzZi05YzIwLTRmOTQtYjhhYy03MjVkODA5MDY3YmEAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaLjn+A571V0Mj0ABHFyHamwAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDplYWIxYjM5Zi1kNjI0LTQ3MDctODRmYS0wNTEzZGQ1ZTEzMjNscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNovcMS4yFxcH0TqxRxHOoUrAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggWSfwIkJRsU5/gR4AcodBsU0C/Z1AAW84wOEqv1sg6gqkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaHPNSeSLH1xZQJzFRy1DzY0AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIKRHaLGj56J+RcYnvCN5vp3ssHxMUoP+BhR4sqCslF/7ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRuZZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjdmZDk2OTNmLTljMjAtNGY5NC1iOGFjLTcyNWQ4MDkwNjdiYS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjZiMjIwM2Y5LWU0MTctNDNhYi05MDJiLWNiN2E3Y2VmODc4ZHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBZJ/AiQlGxTn+BHgByh0GxTQL9nUABbzjA4Sq/WyDqCqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggiC2C9nxoNCt/rMo3fLZauRvs36dmCxTjbmMI1CD8omOiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggC+5uZo/fG3y5QIppBLQv0bwjPOvz0fjXh7Gs2+CeFWl0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQLPKKXKQsZRSU8r7XSbDOkHUK2LHMvFLIA57dJURjJC93o3cu+/LzZu1j57MnxTmPotFqsMhScmiJqWhsq8TgWU=</c2pa:manifest></metadata></svg>
