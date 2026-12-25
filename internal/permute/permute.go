@@ -9,6 +9,7 @@ package permute
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,20 +66,29 @@ func Generate(hosts []string, root string, limit int, skip func(string) bool) []
 	}
 	slices.Sort(bases)
 
-	// score maps a candidate to its best score. Bounding the map keeps very
-	// large result sets from using much memory.
+	// score maps a candidate to its best score. Very large result sets would
+	// need much memory, so when the map is full, the worse half goes and
+	// nothing as bad as it comes in again.
 	score := map[string]int{}
 	maxEntries := max(limit*8, 50_000)
+	floor := 0
 	add := func(label, rest string, s int) {
-		h := label + "." + rest
-		if known[h] || !names.Valid(h) {
+		if s <= floor {
 			return
 		}
+		h := label + "." + rest
 		if old, ok := score[h]; ok {
 			score[h] = max(old, s) + 1 // reached in more than one way
-		} else if len(score) < maxEntries {
-			score[h] = s
+			return
 		}
+		if known[h] || !names.Valid(h) || skip != nil && skip(h) {
+			return
+		}
+		if len(score) >= maxEntries {
+			floor = max(floor, prune(score, maxEntries/2, limit))
+			maxEntries = max(maxEntries, 2*len(score))
+		}
+		score[h] = s
 	}
 
 	words := topWords(vocab, 40)
@@ -152,14 +162,31 @@ func Generate(hosts []string, root string, limit int, skip func(string) bool) []
 
 	out := make([]string, 0, len(score))
 	for h := range score {
-		if skip == nil || !skip(h) {
-			out = append(out, h)
-		}
+		out = append(out, h)
 	}
 	slices.SortFunc(out, func(a, b string) int {
 		return cmp.Or(cmp.Compare(score[b], score[a]), cmp.Compare(a, b))
 	})
 	return out[:min(limit, len(out))]
+}
+
+// prune removes the worst entries until at most keep are left, but never so
+// many that fewer than need remain. It returns the highest score that it removed.
+func prune(score map[string]int, keep, need int) (floor int) {
+	count := map[int]int{}
+	for _, s := range score {
+		count[s]++
+	}
+	left := len(score)
+	for _, s := range slices.Sorted(maps.Keys(count)) {
+		if left <= keep || left-count[s] < need {
+			break
+		}
+		left -= count[s]
+		floor = s
+	}
+	maps.DeleteFunc(score, func(_ string, s int) bool { return s <= floor })
+	return floor
 }
 
 func topWords(vocab map[string]int, n int) []string {

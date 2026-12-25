@@ -1,6 +1,7 @@
 package permute
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -45,5 +46,21 @@ func TestGenerateLimits(t *testing.T) {
 	}
 	if got := Generate(nil, "example.com", 10, nil); len(got) != 0 {
 		t.Errorf("nothing to learn from, but got %v", got)
+	}
+}
+
+// The best guesses must not depend on where a host is in the alphabet.
+func TestLargeTargetsKeepTheBestGuesses(t *testing.T) {
+	for _, n := range []int{100, 1000, 10_000} {
+		hosts := []string{"web01.example.com", "zeta07.example.com"}
+		for i := range n {
+			hosts = append(hosts, fmt.Sprintf("%c%c%c%c%c.example.com", 'a'+rune(i%22), 'a'+rune(i/22%26), 'a'+rune(i/572%26), 'a'+rune(i*11%26), 'a'+rune(i*3%26)))
+		}
+		got := Generate(hosts, "example.com", 5000, func(string) bool { return false })
+		for _, want := range []string{"web02.example.com", "zeta06.example.com", "zeta08.example.com"} {
+			if !slices.Contains(got, want) {
+				t.Errorf("%s was not suggested next to %d other hosts", want, n)
+			}
+		}
 	}
 }
