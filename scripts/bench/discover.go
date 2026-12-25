@@ -238,6 +238,9 @@ type DiscoverScore struct {
 	Precision float64 `json:"precision"`
 	Recall    float64 `json:"recall"`
 	Queries   int64   `json:"dns_queries"`
+	// The names behind the numbers, at most maxNamed of each.
+	FalseNames []string `json:"false_names,omitempty"`
+	LostNames  []string `json:"lost_given_hosts,omitempty"`
 }
 
 // DiscoverResult is the outcome of the discovery lab.
@@ -352,10 +355,13 @@ func emptyHome(work string) (string, error) {
 	return home, os.WriteFile(filepath.Join(home, "plugins", "none.yaml"), []byte(fmt.Sprintf("name: lab-none\ncommand: [%q, noop]\ntimeout: 10s\n", self)), 0o644)
 }
 
+const maxNamed = 50
+
 func scoreDiscover(r Run, c *company) DiscoverScore {
 	s := DiscoverScore{Run: r}
 	var doc subzadaJSON
 	_ = json.Unmarshal(r.Stdout, &doc) // without a result, everything was missed
+	kept := map[string]bool{}
 	if len(doc.Scans) > 0 {
 		for _, h := range doc.Scans[0].Hosts {
 			if h.Host == companyDomain || h.Status != "live" || h.Confidence == "unverified" {
@@ -365,13 +371,24 @@ func scoreDiscover(r Run, c *company) DiscoverScore {
 			switch {
 			case c.known[h.Host]:
 				s.KnownKept++
+				kept[h.Host] = true
 			case c.records[h.Host] != "":
 				s.Found++
 			default:
 				s.False++
+				s.FalseNames = append(s.FalseNames, h.Host)
 			}
 		}
 	}
+	for h := range c.known {
+		if !kept[h] {
+			s.LostNames = append(s.LostNames, h)
+		}
+	}
+	slices.Sort(s.FalseNames)
+	slices.Sort(s.LostNames)
+	s.FalseNames = s.FalseNames[:min(maxNamed, len(s.FalseNames))]
+	s.LostNames = s.LostNames[:min(maxNamed, len(s.LostNames))]
 	if s.Reported > 0 {
 		s.Precision = float64(s.Reported-s.False) / float64(s.Reported)
 	}
