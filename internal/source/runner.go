@@ -169,12 +169,17 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 		return out
 	}
 	answered := 0
+	category, named := map[string]Category{}, map[Category]bool{} // named: has given a name
+	for _, s := range r.cfg.Sources {
+		category[s.Info().Name] = s.Info().Category
+	}
 	// count passes names on and keeps the total up to date while sources run.
 	count := func(source, name string) bool {
 		ok := emit(source, name)
 		if ok {
 			mu.Lock()
 			found++
+			named[category[source]] = true
 			mu.Unlock()
 		}
 		return ok
@@ -191,6 +196,12 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 		}
 		// Two sources that answered without knowing a name are an answer too.
 		return found > 0 || answered >= 2
+	}
+	// few reports whether little is known yet, so that every name counts.
+	few := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return found < thinYield
 	}
 	running := 0
 	idle := make(chan struct{}, 1) // signals that no source is running
@@ -211,7 +222,7 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 					}
 				}
 			}()
-			rep, slow := r.runOne(ctx, s, domain, count, others, obs)
+			rep, slow := r.runOne(ctx, s, domain, count, others, few, obs)
 			report(rep)
 			mu.Lock()
 			if rep.Status == "ok" {
@@ -240,8 +251,10 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 		case <-time.After(widen):
 			mu.Lock()
 			var next []Source
-			if found < thinYield && running > 0 && ctx.Err() == nil {
-				next = take(func(Info) bool { return true })
+			if running > 0 && ctx.Err() == nil {
+				// A category that is silent altogether gets its reserve now and
+				// not after its slowest source has given up.
+				next = take(func(i Info) bool { return found < thinYield || !named[i.Category] })
 			}
 			mu.Unlock()
 			for _, s := range next {
@@ -320,7 +333,7 @@ func set(l []string) map[string]bool {
 	return m
 }
 
-func (r *Runner) runOne(parent context.Context, s Source, domain string, emit func(source, name string) bool, others func(again bool) bool, obs Observer) (rep model.SourceReport, slow bool) {
+func (r *Runner) runOne(parent context.Context, s Source, domain string, emit func(source, name string) bool, others func(again bool) bool, few func() bool, obs Observer) (rep model.SourceReport, slow bool) {
 	found := 0
 	in := s.Info()
 	if obs != nil {
@@ -338,14 +351,14 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 	var mu sync.Mutex
 	if r.cfg.Patience > 0 {
 		wait := r.cfg.Health.patience(in.Name, r.cfg.Patience)
-		if r.cfg.Health.Failing(in.Name) {
+		if r.cfg.Health.Failing(in.Name) && !in.Unsteady {
 			wait /= 3 // it gets a chance to recover, but not much time
 		}
 		check := func(again bool) {
 			mu.Lock()
 			silent := found == 0
 			mu.Unlock()
-			if silent && others(again) {
+			if silent && !(in.Unsteady && !again && few()) && others(again) {
 				stop(errSlow)
 			}
 		}
@@ -357,7 +370,7 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 	seen := map[string]struct{}{}
 	q := &Query{
 		Domain: domain, keys: r.cfg.Keys[in.Name], client: r.cfg.Client, limiter: r.limiters[in.Name],
-		retries: r.cfg.Retries, backoff: r.cfg.Backoff, agent: r.cfg.Agent,
+		retries: r.cfg.Retries, unsteady: in.Unsteady, backoff: r.cfg.Backoff, agent: r.cfg.Agent,
 		emit: func(name string) {
 			mu.Lock()
 			_, dup := seen[name]

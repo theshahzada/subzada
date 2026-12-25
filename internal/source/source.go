@@ -54,6 +54,9 @@ type Info struct {
 	// Subzones is set when asking for a.example.com can return names that
 	// asking for example.com did not.
 	Subzones bool
+	// Unsteady marks a service that often refuses one request and answers the
+	// next. It gets more retries, and more time while few names are known.
+	Unsteady bool
 	Rate     int
 	Per      time.Duration
 	Timeout  time.Duration // budget for one whole run

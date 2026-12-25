@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -69,12 +70,15 @@ func emitRelative(q *Query, label string) {
 // ---- Certificate Transparency ----
 
 func crtsh(base string) Source {
-	return New(Info{Name: "crtsh", Website: "https://crt.sh", Category: CT, Subzones: true, Timeout: 90 * time.Second},
+	return New(Info{Name: "crtsh", Website: "https://crt.sh", Category: CT, Subzones: true, Unsteady: true, Timeout: 90 * time.Second},
 		func(ctx context.Context, q *Query) error {
 			var rows []struct {
 				Names string `json:"name_value"`
 				CN    string `json:"common_name"`
 			}
+			// For a domain without certificates crt.sh returns an empty list. A 404
+			// comes from an overloaded server.
+			q.temporary = []int{http.StatusNotFound}
 			if err := q.JSON(ctx, Get(base+"/?q="+url.QueryEscape("%."+q.Domain)+"&output=json", nil), &rows); err != nil {
 				return err
 			}
@@ -260,7 +264,7 @@ func clip(s string, n int) string {
 var rapidPage = regexp.MustCompile(`[?&]page=(\d+)`)
 
 func rapiddns(base string) Source {
-	return New(Info{Name: "rapiddns", Website: "https://rapiddns.io", Category: PDNS, Subzones: true},
+	return New(Info{Name: "rapiddns", Website: "https://rapiddns.io", Category: PDNS, Subzones: true, Unsteady: true},
 		func(ctx context.Context, q *Query) error {
 			last := 1
 			for page := 1; page <= min(last, 10); page++ {
@@ -482,7 +486,7 @@ func emitURLHost(q *Query, raw string) {
 }
 
 func wayback(base string) Source {
-	return New(Info{Name: "wayback", Website: "https://web.archive.org", Category: Archive, Subzones: true, Timeout: 75 * time.Second},
+	return New(Info{Name: "wayback", Website: "https://web.archive.org", Category: Archive, Subzones: true, Unsteady: true, Timeout: 75 * time.Second},
 		func(ctx context.Context, q *Query) error {
 			// Collapsing on the start of the URL key keeps only a few rows per
 			// host and directory, which is far smaller than collapsing on the
@@ -494,7 +498,7 @@ func wayback(base string) Source {
 }
 
 func commonCrawl(base string) Source {
-	return New(Info{Name: "commoncrawl", Website: "https://commoncrawl.org", Category: Archive, Reserve: true, Subzones: true, Timeout: 90 * time.Second},
+	return New(Info{Name: "commoncrawl", Website: "https://commoncrawl.org", Category: Archive, Reserve: true, Subzones: true, Unsteady: true, Timeout: 90 * time.Second},
 		func(ctx context.Context, q *Query) error {
 			var idx []struct {
 				API string `json:"cdx-api"`

@@ -380,3 +380,92 @@ func TestRacentWithoutMatches(t *testing.T) {
 		t.Errorf("status %s", got["racent"])
 	}
 }
+
+// crt.sh and the Web Archive often refuse a few requests in a row.
+func TestUnsteadySourcesRecover(t *testing.T) {
+	serve := func(refuse int64, code int) (*httptest.Server, *atomic.Int64) {
+		var n atomic.Int64
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if n.Add(1) <= refuse {
+				w.WriteHeader(code)
+				return
+			}
+			_, _ = w.Write([]byte(`[{"name_value":"a.example.com"}]`))
+		})), &n
+	}
+	for _, c := range []struct {
+		name     string
+		unsteady bool
+		code     int
+		retries  int
+		want     string
+		requests int64
+	}{
+		{"overloaded", true, 503, 2, "ok", 6},
+		{"false 404", true, 404, 2, "ok", 6},
+		{"steady source", false, 503, 2, "failed", 3},
+		{"rate limited", true, 429, 2, "failed", 3},
+		{"other status", true, 403, 2, "failed", 1},
+		{"retries turned off", true, 503, 0, "failed", 1},
+	} {
+		srv, n := serve(5, c.code)
+		src := crtsh(srv.URL).(funcSource)
+		src.info.Unsteady, src.info.Rate = c.unsteady, 10000
+		got := statuses(t, RunnerConfig{Sources: []Source{src}, Retries: c.retries, Backoff: time.Millisecond})
+		srv.Close()
+		if got["crtsh"] != c.want || n.Load() != c.requests {
+			t.Errorf("%s: %s after %d requests, want %s after %d", c.name, got["crtsh"], n.Load(), c.want, c.requests)
+		}
+	}
+}
+
+func TestUnreachableSourceEndsSoon(t *testing.T) {
+	var n atomic.Int64
+	client := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		n.Add(1)
+		return nil, errors.New("connection refused")
+	})}
+	got := statuses(t, RunnerConfig{Sources: []Source{crtsh("http://unreachable.test")}, Client: client, Retries: 2, Backoff: time.Millisecond})
+	if got["crtsh"] != "failed" || n.Load() != 3 {
+		t.Errorf("%s after %d requests", got["crtsh"], n.Load())
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// An unsteady source gets a second period only while few names are known.
+func TestUnsteadySourcesGetTimeWhenFewNamesAreKnown(t *testing.T) {
+	late := New(Info{Name: "late", Category: Archive, Rate: 10000, Unsteady: true}, func(ctx context.Context, q *Query) error {
+		select {
+		case <-time.After(300 * time.Millisecond):
+			q.Emit("late.example.com")
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	})
+	for names, want := range map[int]string{3: "ok", thinYield + 5: "failed"} {
+		srcs := []Source{fake("one", PDNS, false, names, nil), fake("two", CT, false, 1, nil), late}
+		if got := statuses(t, RunnerConfig{Sources: srcs, Patience: 200 * time.Millisecond}); got["late"] != want {
+			t.Errorf("with %d names known: %s, want %s", names, got["late"], want)
+		}
+	}
+}
+
+// A category without any name gets its reserve early, others do not.
+func TestSilentCategoryGetsItsReserve(t *testing.T) {
+	silent := New(Info{Name: "silent", Category: Archive, Rate: 10000}, func(ctx context.Context, _ *Query) error {
+		select {
+		case <-time.After(300 * time.Millisecond):
+		case <-ctx.Done():
+		}
+		return nil
+	})
+	srcs := []Source{fake("many", PDNS, false, thinYield+5, nil), silent, fake("archive2", Archive, true, 1, nil), fake("pdns2", PDNS, true, 1, nil)}
+	got := statuses(t, RunnerConfig{Sources: srcs, widen: 50 * time.Millisecond})
+	if got["archive2"] != "ok" || got["pdns2"] != "skipped" {
+		t.Errorf("%v", got)
+	}
+}

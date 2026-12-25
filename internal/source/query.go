@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -34,9 +35,12 @@ type Query struct {
 	client   *http.Client
 	limiter  *rate.Limiter
 	retries  int
-	backoff  time.Duration
-	agent    string
-	requests atomic.Int64
+	unsteady bool
+	// temporary lists statuses below 500 that the source knows to pass.
+	temporary []int
+	backoff   time.Duration
+	agent     string
+	requests  atomic.Int64
 }
 
 // Request describes an HTTP request. The zero Method means GET.
@@ -56,6 +60,10 @@ func (q *Query) EmitText(text string) {
 		q.emit(n)
 	}
 }
+
+// unsteadyRetries is the number of retries for sources marked Unsteady. The
+// time budget of the source usually ends them earlier.
+const unsteadyRetries = 8
 
 // HasKey reports whether an API key is configured.
 func (q *Query) HasKey() bool { return len(q.keys) > 0 }
@@ -96,10 +104,16 @@ func (q *Query) Do(ctx context.Context, build func(key string) Request) (*http.R
 			q.key++
 			continue
 		}
-		if code != 0 && code != 429 && code < 500 || attempt >= q.retries {
+		// An overloaded service may answer the next request. One that limits
+		// requests must not get more of them, and one that cannot be reached
+		// at all is not worth the time.
+		retries, wait := q.retries, q.backoff<<attempt
+		if q.unsteady && retries > 0 && (code >= 500 || slices.Contains(q.temporary, code)) {
+			retries, wait = max(retries, unsteadyRetries), q.backoff<<min(attempt, 2)
+		}
+		if code != 0 && code != 429 && code < 500 && !slices.Contains(q.temporary, code) || attempt >= retries {
 			return nil, last
 		}
-		wait := q.backoff << attempt
 		wait += time.Duration(rand.Int64N(int64(wait)/2 + 1))
 		if retryAfter > 0 {
 			if d, ok := ctx.Deadline(); ok && time.Until(d) < retryAfter {
