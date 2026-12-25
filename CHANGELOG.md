@@ -2,6 +2,51 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+Changed behaviour, please read before updating:
+
+- `subzada mcp --allow` alone now lets an agent use only the modes `passive` and `standard`. The modes `learn`,
+  `probe` and `auto`, and checking names that the agent proposes, need `--allow-active` as well
+- the answer of `list_scans` is an object with the field `domains` instead of a bare list
+- `--auto` leaves out stages that you switch off, for example with `--brute=false`
+- screenshots load nothing from hosts outside the scope, so pages that use other hosts for fonts, scripts or
+  pictures can look incomplete
+
+More accurate:
+
+- wildcards that answer with changing addresses are recognized; before, hundreds of invented names could pass
+- a name is given up only when a second resolver agrees, and a third one decides when they do not. A resolver that
+  keeps being outvoted is no longer used, and a warning names it. Before, one bad resolver could hide a third of
+  the real hosts
+- a zone whose test for a wildcard gets no answer is no longer treated as one without a wildcard
+- `confidence` and its reason for every host in JSON, CSV, HTML, `explain` and for agents
+- a host that was found by guessing keeps its origin in later scans
+
+Finds more:
+
+- on targets with many hosts, the most plausible variations are tried first, wherever they are in the alphabet
+- names in aliases and records of any host are followed, not only those of the main domain
+- guesses without an answer are repeated at the end, and those that stay open are counted in a warning
+- with zone checks, sub-zones with name servers of their own are checked too
+- crt.sh, the Web Archive, Common Crawl and RapidDNS get more tries when they are overloaded
+
+For agents and automation:
+
+- `subzada mcp --exclude`, and an `exclude` list in the configuration for every scan
+- scans in the background: `start_scan`, `scan_status`, `scan_result` and `cancel_scan`
+- structured answers with schemas; unknown arguments are refused; interrupted scans are marked; the user's
+  defaults no longer change what a mode does
+
+Fixed:
+
+- web checks of thousands of hosts could lose most services without a word when the computer had no free
+  ports. They now wait, and say so
+- `ai.max_cost` also works when the service adds a date to the model's name, and stops when a price is unknown
+- a source that stops at a page limit says so instead of reporting success
+- interrupted scans no longer push the last complete scan out of the history
+- a server that answers "no data" for every name no longer causes thousands of queries
+
 ## [0.3.0] - 2026-12-25
 
 This version closes security gaps, so please update.

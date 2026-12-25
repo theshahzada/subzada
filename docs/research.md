@@ -20,7 +20,7 @@ channel. Names are merged and deduplicated. DNS checks are optional (`-nW`).
 
 *Strong:* many maintained sources; key rotation on 401, 403 and 429; limits per
 provider shared by a whole batch; protection against sending keys along with
-redirects; recursion into the busiest zones.
+redirects; recursion into the busiest zones, off by default.
 
 *Weak:* the same request code is repeated in every source. Wildcards are tested
 only at the top of the domain, and a host is dropped if any one of its addresses
@@ -34,15 +34,18 @@ moved to one place; wildcards for every zone; DNS checks by default.
 *How it works.* An event-driven engine. Handlers are ordered by priority and
 write to a graph database of assets, with a lifetime for cached results.
 
-*Strong:* the broadest view: SRV records, certificates, alterations, reverse DNS,
+*Strong:* the broadest view: certificates, alterations, reverse DNS,
 networks, companies, and relations between assets.
 
 *Weak:* heavy to run and to understand for the question "which subdomains
-exist?". Two of its functions for alterations return wrong names: running
+exist?". Alterations run only with `-brute` and `-alts` together, and three of the
+functions for them return wrong names: running
 `deletions("abcd")` gave `bcd bdd bdd bdd`, because slices share memory. The help for
-`-active` mentions zone transfers, but the version read contains no code for them.
+`-active` mentions zone transfers, but the version read contains no code for them. It
+asks for SRV records and then drops the answers. Inside, it tells "does not exist"
+from "could not be checked", but says so only in its log.
 
-*In Subzada:* alterations, SRV records and an awareness of earlier results, in a
+*In Subzada:* alterations, service records and an awareness of earlier results, in a
 fixed order of stages and with plain files instead of a database.
 
 ## Assetfinder
@@ -52,7 +55,8 @@ fixed order of stages and with plain files instead of a database.
 *Strong:* very small and easy to use.
 
 *Weak:* errors are ignored, so an empty result can mean failure. Requests have no
-time limit. The test for "belongs to the domain" compares only the end of the
+time limit. By default it prints names of other domains as well. With `--subs-only`, the
+test for "belongs to the domain" compares only the end of the
 text, so `notexample.com` passes for `example.com`. Several of its services are
 gone.
 
@@ -118,11 +122,11 @@ in the sections above.
 | | Subzada | Subfinder | Amass | SubdomainX | Assetfinder | Sublist3r | httpx |
 |---|---|---|---|---|---|---|---|
 | Passive sources | yes | yes | yes | yes | yes | yes | no |
-| DNS check of results | yes | option | yes | yes | no | no | yes |
+| DNS check of results | yes | option | yes | yes | no | part | yes |
 | Wildcards per zone | yes | no | not judged | part | no | part | no |
 | Brute force with a word list | yes | no | options, but no code found | yes | no | yes | no |
-| Permutation | yes | no | yes | yes | no | no | no |
-| Recursion | yes | yes | option, but no code found | yes | no | no | no |
+| Permutation | yes | no | with `-brute -alts` | yes | no | no | no |
+| Recursion | yes | option | option, but no code found | yes | no | no | no |
 | Zone transfer | yes | no | option, but no code found | yes | no | no | no |
 | HTTP probing | yes | no | part, with `-active` | yes | no | no | yes, the most detailed |
 | Technology detection | 64 marks | no | no | part | no | no | far more |
@@ -133,7 +137,7 @@ in the sections above.
 
 ## What was missing in all five of the first reading
 
-1. Telling "does not exist" apart from "could not be checked".
+1. Telling the user which names do not exist and which could not be checked.
 2. Replacing a failed source by others of the same kind.
 3. A comparison with the last scan that such gaps do not disturb.
 4. A stated reason for every priority.

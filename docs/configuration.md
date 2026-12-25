@@ -54,6 +54,15 @@ These names are valid under `defaults:` and in profiles.
 | `parallel_domains`, `max_time` | `2`, none | domains at once, limit for each |
 | `history`, `history_keep` | `true`, `30` | store scans, and how many per domain |
 
+## Hosts that no scan may touch
+
+```yaml
+exclude: [payments.example.com, "*.partner.example.com"]
+```
+
+This list stands at the top level of the file and applies to every scan, together with `--exclude` and `--exclude-file`, and
+also to scans that an AI agent starts. No option takes a host off the list again.
+
 ## Profiles
 
 | Profile | Changes |

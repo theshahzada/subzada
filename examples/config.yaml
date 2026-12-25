@@ -14,6 +14,8 @@ rates:
 
 webhooks: []                      # for --notify
 
+exclude: []                       # hosts that no scan may touch, such as pay.example.com
+
 profiles:
   bounty:
     brute: true

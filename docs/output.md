@@ -39,7 +39,7 @@ every file format next to each other.
 | `wildcard_zones`, `warnings` | zones that answer for every name, and problems |
 
 A host has `host`, `status`, `sources`, `a`, `aaaa`, `cname`, `records`,
-`wildcard_match`, `http`, `networks` (`asn`, `name`, `prefix`, `country`), `hosting`, `score`, `priority`, `reasons`, `new` and `first_seen`.
+`wildcard_match`, `confidence`, `confidence_reason`, `first_sources`, `http`, `networks` (`asn`, `name`, `prefix`, `country`), `hosting`, `score`, `priority`, `reasons`, `new` and `first_seen`.
 
 | `status` | Meaning |
 |---|---|
@@ -47,6 +47,19 @@ A host has `host`, `status`, `sources`, `a`, `aaaa`, `cname`, `records`,
 | `dangling` | an alias whose target does not exist; may allow a takeover |
 | `noaddress` | exists without an address |
 | `unchecked` | passive mode, DNS was not asked |
+
+| `confidence` | Meaning |
+|---|---|
+| `confirmed` | DNS says that the host exists, and the answer is not the wildcard's |
+| `likely` | the answer looks like the wildcard's but certificates or several sources name the host, or resolvers disagreed and most say that it exists |
+| `unverified` | not checked with DNS (passive mode), or nobody could find out whether the zone has a wildcard |
+
+The rules are fixed, and `confidence_reason` says which one applied. `first_sources` appears when only the
+history names a host now, and says who found it in the first place. CSV has `confidence` and
+`confidence_reason` in the last two columns. The plain list does not show them.
+
+A source with the status `partial` and the reason "stopped at the page limit" has more names than
+Subzada asks for in one scan.
 
 Each entry of `http` has `url`, `final_url`, `status_code`, `title`, `server`,
 `content_type`, `content_length`, `body_sha256`, `favicon_hash`, `tech`, `cdn`,

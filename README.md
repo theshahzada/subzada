@@ -50,9 +50,12 @@ services.
   reserve sources of the same kind take its place, and a source that keeps
   failing is paused for a while.
 - **DNS checks** over several tested resolvers, with retries on another
-  resolver, a speed that adapts to each one, and a second opinion for guesses.
+  resolver and a speed that adapts to each one. A name is given up only when a second resolver
+  agrees, and a resolver that keeps being outvoted is no longer used.
 - **Wildcard filtering per zone**, not only at the top. A name that looks like a
-  wildcard answer is kept only when independent evidence says it is real.
+  wildcard answer is kept only when independent evidence says it is real. Wildcards that
+  give changing addresses are recognized too.
+- **A confidence for every host:** confirmed, likely or unverified, with the reason.
 - **Active discovery** when you ask for it: brute force, permutations, zone
   transfer, NSEC walking, SRV records and recursion into busy sub-zones. Every
   find feeds the next guesses until nothing new turns up or the limit is reached.
@@ -76,7 +79,8 @@ services.
 - **Conclusions across hosts:** public copies of the production site, hosts outside the usual
   network, certificates about to end, one application on many hosts.
 - **Ready for AI agents:** [`subzada mcp`](docs/agents.md) lets an agent read your scans, propose
-  names that DNS checks, and scan only the domains you allow.
+  names that DNS checks, and scan only the domains you allow. Guessing and web checks need a
+  second permission, and hosts you exclude stay untouched.
 - **History:** every scan is compared with the last one. A host that a source
   simply missed this time is not reported as removed and later as new.
 - **An estimate of what is missing.** From how much the sources overlap,
