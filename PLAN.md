@@ -1,7 +1,7 @@
 # Plan: making Subzada a serious competitor
 
-Status: **waiting for approval, 2026-12-25.** Only one part exists already: the core of E2, which Shahriar
-asked for separately. The evidence is in
+Status: **approved on 2026-12-25 with all ten essential items, O1 and O2; built on 2026-12-26.** What was measured
+afterwards is in [docs/comparison.md](docs/comparison.md). The evidence for the plan is in
 [AUDIT.md](AUDIT.md); numbers such as A1 or M2 refer to the defects listed there.
 
 The order is by value: measure first, then stop reporting wrong things, then find more.

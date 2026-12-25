@@ -1,11 +1,12 @@
 # Benchmark harness
 
 `scripts/bench` compares Subzada with other tools in a way that anyone can
-repeat, and writes the results as JSON and Markdown. It has two modes.
+repeat, and writes the results as JSON and Markdown. It has three modes.
 
 ```
 go build -o bench ./scripts/bench
 ./bench lab  -subzada ./subzada -httpx httpx                 # ground truth, offline
+./bench discover -bin old=./subzada-old -bin new=./subzada    # ground truth, two builds
 ./bench real -domains vulnweb.com,testfire.net -bin subzada=./subzada \
              -bin sublist3r=/path/to/sublist3r.py              # real domains
 ```
@@ -64,9 +65,29 @@ with slow or hostile servers, TLS, redirects and rate limits, and httpx's far
 broader fingerprinting. A loopback server answers in microseconds, so the
 times measure the tools themselves, not the network.
 
+## `discover`: finding hosts, with ground truth
+
+An invented company with 2,000 hosts on four local DNS servers. Subzada is told part of the hosts, mixed with
+names that do not exist, as public sources would give them. It has to throw out the wrong ones and, in
+the tasks `active` and `active+learn`, find the hidden ones. Four sub-zones have
+wildcards: one address, 64 addresses of one network, addresses of 250 networks, and an alias.
+
+The servers behave in one of three ways: `clean`; `lossy`, where 2 % of the queries get no answer and 2 % an error; and `one liar`,
+where one of the four says that nothing below the domain exists. Only names that the company has count as found,
+so the lab gives precision and recall. Hosts that Subzada itself marks as `unverified` count
+neither as found nor as wrong; version 0.3.0 has no such mark. `-seed` builds another company, and results count only when they hold for seeds
+that were not used during the work on a change.
+
+The other tools are not in this lab. Their discovery starts from public sources, which know nothing about an invented
+domain, and only some of them take a list of names. A score for them here would say nothing.
+
+The author of Subzada also wrote the lab. It shows whether a change helps and whether errors slip in, not how much
+Subzada would find at a real company. Its names follow patterns that suit guessing.
+
 ## `real`: real domains, checked independently
 
-Each tool runs once per domain in its passive mode, with a time limit:
+Each tool runs several times per domain (`-rounds`, 3 unless set) in its passive mode, with a time limit and
+in a changing order, with an empty configuration unless `-own-config` is given:
 `subzada -d D` (sources, then its own DNS check), `subfinder -d D` and
 `subfinder -d D -nW`, `assetfinder --subs-only D`, `amass enum -d D` followed by
 `amass subs -names -d D` (Amass 5 keeps its results in a database), and
@@ -82,4 +103,7 @@ that no other tool found), **coverage** (existing hosts as a share of all
 existing hosts that any tool found), time, CPU time and peak memory. Peak memory
 comes from the operating system and is missing on Windows.
 
-Results are in [comparison.md](comparison.md#with-the-benchmark-harness).
+A missing answer is not a proof: a name that only failed to answer counts as unclear and not as an error of the tool.
+`-bin subzada-LABEL=path` adds another build of Subzada, and `-pause` sets the wait between runs, for the sake of the free services.
+
+Results are in [comparison.md](comparison.md).

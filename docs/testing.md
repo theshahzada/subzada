@@ -33,6 +33,20 @@ that a service hides in a successful answer.
 | Webhooks | tested with a local server, not with Discord or Slack |
 | Test suite on Linux, Windows and macOS (Apple and Intel chips), race detector on Linux | runs on GitHub for every push |
 
+## Checked on 2026-12-26, for the changes after 0.3.0
+
+| Check | Result |
+|---|---|
+| Test suite on Windows 11 and Linux (WSL 2) | passed |
+| Builds for Linux, Windows, macOS (each Intel and ARM) and FreeBSD | all compile; only the ones for Windows and Linux on Intel were run |
+| Race detector | **not run for these changes yet**; it runs on GitHub with the next push |
+| Agent interface with the official MCP Python SDK on Windows | 30 of 30 checks, passive and with `standard`; no language model was involved |
+| Scans in the background: start, status, cancel | live, for a practice domain; more cases offline |
+| Screenshots that load nothing outside the scope | live, for the eight hosts of a practice site; refusing other hosts is tested offline |
+| Web checks when the computer has no free ports | 3,773 of 3,773 services found on Windows, where 0.3.0 found between 9 and 623 without a word. The warning itself was seen in tests only |
+| Wildcards with changing addresses, resolvers that lie or fail | in the [lab](benchmark.md#discover-finding-hosts-with-ground-truth), not at a real domain |
+| Delegated sub-zones | offline zone only |
+
 ## Speed
 
 Measured with `go test -bench` on one 16-thread Windows computer, against a DNS

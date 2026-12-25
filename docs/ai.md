@@ -71,8 +71,9 @@ ai: {provider: anthropic, allow_remote: true, redact: true, effort: low}
 
 After a scan or report, Subzada prints the requests and tokens used and, for Anthropic, an
 estimated cost from list prices. A busy service is asked again up to three times, after the time
-it names. A wrong key or a used-up spending limit is reported at once. `max_cost` works only for
-models with a known price; the last request can go a little over it.
+it names. A wrong key or a used-up spending limit is reported at once. `max_cost` needs a known
+price, also under dated model names; the last request can go a little over it. When the price of an Anthropic model is unknown,
+Subzada stops after its first answer. It has no prices for other providers, so the limit does nothing there.
 
 Keys are read only from environment variables. Error messages never contain
 them. Claude Opus 5.6 on the Anthropic API requires 30-day data retention for
