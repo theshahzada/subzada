@@ -2,7 +2,12 @@
 // anyone can repeat.
 //
 //	go run ./scripts/bench lab  [options]   ground truth on this machine
+//	go run ./scripts/bench discover [options]   an invented organization
 //	go run ./scripts/bench real [options]   real domains, checked independently
+//
+// "discover" gives builds of Subzada some hosts of an invented organization,
+// mixed with wrong names, and counts which of the rest they find, with good and
+// with faulty resolvers. Nothing leaves the machine.
 //
 // "lab" starts a DNS server and a web server on the loopback interface, with a
 // zone whose every answer is known: live hosts, names that do not exist, a
@@ -28,17 +33,19 @@ func main() {
 		return // used as an empty source plugin in the lab
 	}
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: bench lab|real [options]; bench lab -h for the options")
+		fmt.Fprintln(os.Stderr, "usage: bench lab|discover|real [options]; bench lab -h for the options")
 		os.Exit(2)
 	}
 	var err error
 	switch os.Args[1] {
 	case "lab":
 		err = lab(os.Args[2:])
+	case "discover":
+		err = discover(os.Args[2:])
 	case "real":
 		err = real(os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown mode %q: use lab or real", os.Args[1])
+		err = fmt.Errorf("unknown mode %q: use lab, discover or real", os.Args[1])
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "bench:", err)

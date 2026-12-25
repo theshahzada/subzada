@@ -134,28 +134,7 @@ func hasChildren(t *truth, name string) bool {
 	return name == "wild."+labDomain
 }
 
-func startDNS(t *truth) (addr string, stop func(), err error) {
-	// A port that is free for UDP can be taken or, on Windows, reserved for TCP.
-	var pc net.PacketConn
-	var ln net.Listener
-	for range 50 {
-		if pc, err = net.ListenPacket("udp", "127.0.0.1:0"); err != nil {
-			return "", nil, err
-		}
-		if ln, err = net.Listen("tcp", pc.LocalAddr().String()); err == nil {
-			break
-		}
-		pc.Close()
-	}
-	if err != nil {
-		return "", nil, err
-	}
-	u := &dns.Server{PacketConn: pc, Handler: labDNS{t}}
-	tc := &dns.Server{Listener: ln, Handler: labDNS{t}}
-	go func() { _ = u.ActivateAndServe() }()
-	go func() { _ = tc.ActivateAndServe() }()
-	return pc.LocalAddr().String(), func() { _ = u.Shutdown(); _ = tc.Shutdown() }, nil
-}
+func startDNS(t *truth) (addr string, stop func(), err error) { return serveDNS(labDNS{t}) }
 
 func startHTTP(t *truth) (port int, stop func(), err error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -245,12 +224,11 @@ func lab(args []string) error {
 	if err := os.WriteFile(list, []byte(strings.Join(t.candidates(), "\n")+"\n"), 0o644); err != nil {
 		return err
 	}
-	// Subzada needs a source; this one is empty, so only the given names count.
-	self, _ := os.Executable()
-	plugins := filepath.Join(work, "home", "plugins")
-	_ = os.MkdirAll(plugins, 0o755)
-	_ = os.WriteFile(filepath.Join(plugins, "none.yaml"), []byte(fmt.Sprintf("name: lab-none\ncommand: [%q, noop]\ntimeout: 10s\n", self)), 0o644)
-	env := []string{"SUBZADA_HOME=" + filepath.Join(work, "home")}
+	home, err := emptyHome(work)
+	if err != nil {
+		return err
+	}
+	env := []string{"SUBZADA_HOME=" + home}
 
 	res := LabResult{When: time.Now().UTC(), Hosts: len(t.Live), Sites: len(t.Sites), Names: len(t.candidates())}
 	res.Versions = versions(map[string][]string{"subzada": {*subzada, "version"}, "httpx": {*httpx, "-version"}})
@@ -311,10 +289,11 @@ func firstVersionLine(s string) string {
 type subzadaJSON struct {
 	Scans []struct {
 		Hosts []struct {
-			Host   string   `json:"host"`
-			Status string   `json:"status"`
-			CNAME  []string `json:"cname"`
-			HTTP   []struct {
+			Host       string   `json:"host"`
+			Status     string   `json:"status"`
+			Confidence string   `json:"confidence"`
+			CNAME      []string `json:"cname"`
+			HTTP       []struct {
 				URL        string `json:"url"`
 				StatusCode int    `json:"status_code"`
 				Title      string `json:"title"`
@@ -324,7 +303,7 @@ type subzadaJSON struct {
 }
 
 func scoreDNS(r Run, t *truth) DNSScore {
-	s := DNSScore{Run: r}
+	s := DNSScore{Run: r, Missed: len(t.Live)} // unless the output says otherwise
 	var doc subzadaJSON
 	if json.Unmarshal(r.Stdout, &doc) != nil || len(doc.Scans) == 0 {
 		return s
@@ -402,9 +381,6 @@ func httpxServices(out []byte) []service {
 
 func scoreWeb(r Run, t *truth, parse func([]byte) []service) WebScore {
 	s := WebScore{Run: r}
-	if r.Skipped != "" {
-		return s
-	}
 	seen := map[string]bool{}
 	for _, svc := range parse(r.Stdout) {
 		if seen[svc.host] {
