@@ -21,6 +21,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/miekg/dns"
+
 	"github.com/theshahzada/subzada/internal/config"
 	"github.com/theshahzada/subzada/internal/insight"
 	"github.com/theshahzada/subzada/internal/model"
@@ -91,6 +93,7 @@ type Guesser struct {
 	// Rounds splits the limit over several calls, so that later ones can learn
 	// from what earlier ones found. It ends early when a round finds nothing.
 	Rounds int
+	Barren int // rounds in a row that may find nothing before it ends
 	// Generate returns up to limit names below root. known are names that
 	// exist; skip reports names that were already tried. An error is shown
 	// as a warning, and any names returned with it are still checked.
@@ -122,6 +125,7 @@ type scan struct {
 	followed int                 // how many leads there were
 	silent   map[string]string   // guesses without an answer, and who made them
 	visited  map[string]bool     // zones that recursion has dealt with
+	zoned    map[string]bool     // sub-zones that the zone checks have dealt with
 	strategy []string
 	vhosts   []model.VHost
 	storage  []model.Storage
@@ -147,7 +151,7 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 	s := &scan{
 		Engine: &own, root: root, scope: scope, started: time.Now().UTC(),
 		hosts: map[string]*host{}, tried: map[uint64]struct{}{}, hints: map[string]bool{}, silent: map[string]string{},
-		visited: map[string]bool{}, guesses: e.Options.Permutations,
+		visited: map[string]bool{}, zoned: map[string]bool{}, guesses: e.Options.Permutations,
 		reports: map[string]*model.SourceReport{}, accepted: map[string]bool{}, series: map[string]int{}, seed: maphash.MakeSeed(),
 	}
 	o := &s.Options
@@ -191,6 +195,7 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 				s.permute(ctx)
 			}
 		}
+		s.zoneChecks(ctx, nil) // of the sub-zones that turned up since
 		if o.Network {
 			s.reverse(ctx)
 		}
@@ -690,10 +695,40 @@ func (s *scan) mine(ctx context.Context) {
 	s.mu.Unlock()
 	s.resolveFresh(ctx, srcRecords, found)
 
+	s.zoneChecks(ctx, servers)
+}
+
+// maxDelegated limits how many sub-zones are looked at.
+const maxDelegated = 50
+
+// zoneChecks asks for zone transfers, NSEC chains and service records of the
+// domain, whose name servers are given, and of its delegated sub-zones. Those
+// often have other name servers with other settings.
+func (s *scan) zoneChecks(ctx context.Context, servers []string) {
 	if !s.Options.ZoneChecks || ctx.Err() != nil {
 		return
 	}
 	s.Observer.Phase(s.root, "zone checks", 0)
+	if len(servers) > 0 {
+		s.zoneCheck(ctx, s.root, servers)
+	}
+	var l []string
+	for _, z := range s.zones(s.zoned, maxDelegated) {
+		s.zoned[z.name] = true
+		l = append(l, z.name)
+	}
+	forEach(ctx, l, 5, func(z string) {
+		var ns []string
+		for _, r := range s.Pool.Records(ctx, z, []uint16{dns.TypeNS}) {
+			ns = append(ns, r.Value)
+		}
+		if len(ns) > 0 { // otherwise it is a part of the zone above
+			s.zoneCheck(ctx, z, ns)
+		}
+	})
+}
+
+func (s *scan) zoneCheck(ctx context.Context, zone string, servers []string) {
 	port := s.AXFRPort
 	if port == "" {
 		port = "53"
@@ -702,12 +737,12 @@ func (s *scan) mine(ctx context.Context) {
 		ip, err := netip.ParseAddr(a)
 		return s.Options.ProbePrivate || s.AXFRPort != "" || err == nil && probe.Public(ip)
 	}
-	if got, from := s.Pool.Transfer(ctx, s.root, servers, port, allow); len(got) > 0 {
-		s.warn("name server " + from + " allows zone transfers to anyone")
+	if got, from := s.Pool.Transfer(ctx, zone, servers, port, allow); len(got) > 0 {
+		s.warn("name server " + from + " allows zone transfers of " + zone + " to anyone")
 		s.resolveFresh(ctx, srcTransfer, got)
 	}
-	s.resolveFresh(ctx, srcNSEC, s.Pool.WalkNSEC(ctx, s.root, 5000))
-	_, targets := s.Pool.SRV(ctx, s.root)
+	s.resolveFresh(ctx, srcNSEC, s.Pool.WalkNSEC(ctx, zone, 5000))
+	_, targets := s.Pool.SRV(ctx, zone)
 	s.resolveFresh(ctx, srcSRV, targets)
 }
 
@@ -849,7 +884,7 @@ func (s *scan) permute(ctx context.Context) {
 // extraGuesses runs the optional guessers on what is known by then.
 func (s *scan) extraGuesses(ctx context.Context) {
 	for _, g := range s.Guessers {
-		rounds, left := max(g.Rounds, 1), g.Limit
+		rounds, left, barren := max(g.Rounds, 1), g.Limit, 0
 		for i := 0; i < rounds && left > 0 && g.Generate != nil && ctx.Err() == nil; i++ {
 			var known []string
 			s.mu.Lock()
@@ -866,10 +901,15 @@ func (s *scan) extraGuesses(ctx context.Context) {
 				s.warn(g.Name + ": " + err.Error())
 			}
 			list = list[:min(len(list), ask)]
-			if len(list) == 0 || s.guess(ctx, "guesses from "+g.Name, g.Name, slices.Values(list), len(list)) == 0 {
+			if len(list) == 0 {
 				break
 			}
 			left -= len(list)
+			if s.guess(ctx, "guesses from "+g.Name, g.Name, slices.Values(list), len(list)) > 0 {
+				barren = 0
+			} else if barren++; barren > g.Barren {
+				break
+			}
 		}
 	}
 }

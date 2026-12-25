@@ -329,12 +329,14 @@ func (p *Patterns) Candidates(limit int, skip func(string) bool) []string {
 			return
 		}
 		h := rel + "." + p.Root
-		if !names.Valid(h) {
-			return
-		}
 		if old, ok := score[h]; ok {
 			score[h] = max(old, s) + 1 // reached in more than one way
-		} else if len(score) < max(limit*8, 20_000) {
+			return
+		}
+		if !names.Valid(h) || skip != nil && skip(h) {
+			return
+		}
+		if len(score) < max(limit*8, 20_000) {
 			score[h] = s
 		}
 	}
@@ -370,9 +372,7 @@ func (p *Patterns) Candidates(limit int, skip func(string) bool) []string {
 	}
 	out := make([]string, 0, len(score))
 	for h := range score {
-		if skip == nil || !skip(h) {
-			out = append(out, h)
-		}
+		out = append(out, h)
 	}
 	slices.SortFunc(out, func(a, b string) int { return cmp.Or(cmp.Compare(score[b], score[a]), cmp.Compare(a, b)) })
 	return out[:min(limit, len(out))]

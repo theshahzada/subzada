@@ -153,3 +153,26 @@ func TestZoneThatHasEveryNameIsNoTree(t *testing.T) {
 		t.Errorf("%d queries for 50 guesses", q)
 	}
 }
+
+func TestDelegatedZonesAreChecked(t *testing.T) {
+	const zone = zoneText + `
+corp.example.com. NS ns1.example.com.
+www.corp.example.com. A 192.0.2.70
+_sip._tcp.corp.example.com. SRV 0 0 5060 pbx-z9.corp.example.com.
+pbx-z9.corp.example.com. A 192.0.2.71
+www.plain.example.com. A 192.0.2.72
+_sip._tcp.plain.example.com. SRV 0 0 5060 pbx-z8.plain.example.com.
+pbx-z8.plain.example.com. A 192.0.2.73
+`
+	for _, active := range []bool{true, false} {
+		s := newEngine(t, func(o *config.Options) { o.ZoneChecks = active }, src("one", source.PDNS, "www.corp.example.com", "www.plain.example.com"))
+		s.ask(t, testdns.Start(t, zone), testdns.Start(t, zone))
+		r := s.scan(t)
+		if got := find(r, "pbx-z9.corp.example.com") != nil; got != active {
+			t.Errorf("with zone checks %v, the host of the delegated zone was found: %v", active, got)
+		}
+		if find(r, "pbx-z8.plain.example.com") != nil {
+			t.Error("a part of the main zone was treated as a zone of its own")
+		}
+	}
+}

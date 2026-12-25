@@ -54,7 +54,7 @@ func aiUsage(p ai.Provider) string {
 // guessers adds the optional guessers that the options ask for.
 func (a *App) guessers(e *engine.Engine, in *scanArgs, o *config.Options, file *config.File, client *http.Client) error {
 	if o.Learn && o.LearnGuesses > 0 {
-		e.Guessers = append(e.Guessers, engine.Guesser{Name: ai.OriginPatterns, Limit: o.LearnGuesses,
+		e.Guessers = append(e.Guessers, engine.Guesser{Name: ai.OriginPatterns, Limit: o.LearnGuesses, Rounds: 8, Barren: 1,
 			Generate: func(_ context.Context, known []string, root string, limit int, skip func(string) bool) ([]string, error) {
 				return ai.FromPatterns(known, root, limit, skip), nil
 			}})
