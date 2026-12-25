@@ -33,7 +33,13 @@ func (s *Store) Save(r *model.Result) (id string, err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	id = r.Started.UTC().Format(idFormat)
+	started := r.Started.UTC()
+	for id = started.Format(idFormat); ; id = started.Format(idFormat) {
+		if _, err := os.Stat(filepath.Join(dir, id+".json")); err != nil {
+			break
+		}
+		started = started.Add(time.Second) // two scans in one second are both kept
+	}
 	b, err := json.Marshal(r)
 	if err != nil {
 		return "", err
@@ -49,13 +55,30 @@ func (s *Store) Save(r *model.Result) (id string, err error) {
 	if err != nil {
 		return id, err
 	}
-	for len(ids) > s.keep {
-		if err := os.Remove(filepath.Join(dir, ids[0]+".json")); err != nil {
+	if len(ids) <= s.keep {
+		return id, nil
+	}
+	// Interrupted and passive scans must not push out the one that later scans
+	// are compared with.
+	base := s.newestBaseline(r.Domain, ids)
+	for _, old := range ids[:len(ids)-s.keep] {
+		if old == base {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, old+".json")); err != nil {
 			return id, err
 		}
-		ids = ids[1:]
 	}
 	return id, nil
+}
+
+func (s *Store) newestBaseline(domain string, ids []string) string {
+	for _, id := range slices.Backward(ids) {
+		if r, err := s.Load(domain, id); err == nil && !r.Partial && r.HasMode("resolve") {
+			return id
+		}
+	}
+	return ""
 }
 
 // List returns the snapshot ids of domain, oldest first.

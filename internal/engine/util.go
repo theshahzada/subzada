@@ -69,8 +69,10 @@ func forEach(ctx context.Context, items []string, workers int, fn func(string)) 
 	wg.Wait()
 }
 
-func plural(n int, noun string) string {
-	if n != 1 {
+func plural(n int, noun string, many ...string) string {
+	if n != 1 && len(many) > 0 {
+		noun = many[0]
+	} else if n != 1 {
 		noun += "s"
 	}
 	return strconv.Itoa(n) + " " + noun

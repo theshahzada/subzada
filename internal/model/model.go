@@ -24,6 +24,13 @@ const (
 	Failed    Status = "failed"    // no usable answer: may or may not exist
 )
 
+// Levels of confidence.
+const (
+	Confirmed  = "confirmed"
+	Likely     = "likely"
+	Unverified = "unverified"
+)
+
 // Exists reports whether DNS confirmed that the name exists.
 func (s Status) Exists() bool { return s == Live || s == NoAddress || s == Dangling }
 
@@ -45,15 +52,22 @@ type Host struct {
 	Records []Record `json:"records,omitempty"`
 	// WildcardMatch marks a live host whose answer equals its zone's
 	// wildcard answer but which independent evidence says is real.
-	WildcardMatch bool      `json:"wildcard_match,omitempty"`
-	HTTP          []HTTP    `json:"http,omitempty"`
-	Networks      []Network `json:"networks,omitempty"`
-	Hosting       string    `json:"hosting,omitempty"` // cloud or hosting service
-	Score         int       `json:"score"`
-	Priority      string    `json:"priority,omitempty"`
-	Reasons       []string  `json:"reasons,omitempty"`
-	New           bool      `json:"new,omitempty"`
-	FirstSeen     time.Time `json:"first_seen"`
+	WildcardMatch bool `json:"wildcard_match,omitempty"`
+	// Confidence says how sure it is that the host exists: confirmed, likely
+	// or unverified. Basis is the reason in one sentence.
+	Confidence string `json:"confidence,omitempty"`
+	Basis      string `json:"confidence_reason,omitempty"`
+	// FirstSources are the sources of the scan that first found the host, when
+	// none of them named it this time.
+	FirstSources []string  `json:"first_sources,omitempty"`
+	HTTP         []HTTP    `json:"http,omitempty"`
+	Networks     []Network `json:"networks,omitempty"`
+	Hosting      string    `json:"hosting,omitempty"` // cloud or hosting service
+	Score        int       `json:"score"`
+	Priority     string    `json:"priority,omitempty"`
+	Reasons      []string  `json:"reasons,omitempty"`
+	New          bool      `json:"new,omitempty"`
+	FirstSeen    time.Time `json:"first_seen"`
 }
 
 // Reportable reports whether h belongs in the output. A name without an

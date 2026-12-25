@@ -119,3 +119,21 @@ func TestCompareSnapshots(t *testing.T) {
 		t.Errorf("an interrupted scan cannot prove a removal: %+v", got)
 	}
 }
+
+func TestInterruptedScansKeepTheBaseline(t *testing.T) {
+	s := Open(t.TempDir(), 3)
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	full := &model.Result{Domain: "example.com", Started: at, Modes: []string{"passive", "resolve"}}
+	if _, err := s.Save(full); err != nil {
+		t.Fatal(err)
+	}
+	for range 5 { // all in the same second
+		if _, err := s.Save(&model.Result{Domain: "example.com", Started: at, Partial: true, Modes: []string{"passive", "resolve"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids, _ := s.List("example.com")
+	if b, err := s.Baseline("example.com", true); err != nil || b == nil || len(ids) != 4 {
+		t.Errorf("baseline %v, %v, scans %v", b, err, ids)
+	}
+}
