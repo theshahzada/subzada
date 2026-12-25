@@ -497,3 +497,29 @@ func BenchmarkOneSocketPerQuery(b *testing.B) {
 		}
 	})
 }
+
+func TestVotesExposeALiar(t *testing.T) {
+	servers := []*testdns.Server{testdns.Start(t, zoneText), testdns.Start(t, zoneText), testdns.Start(t, zoneText), testdns.Start(t, zoneText)}
+	servers[2].SetHook(func(w dns.ResponseWriter, r *dns.Msg) bool {
+		_ = w.WriteMsg(new(dns.Msg).SetRcode(r, dns.RcodeNameError))
+		return true
+	})
+	p := pool(t, Config{}, servers...)
+	for range 400 {
+		a := p.Lookup(t.Context(), "mail.example.com", false)
+		if a.Status == model.Dead {
+			a, _ = p.Vote(t.Context(), "mail.example.com", a, false)
+		}
+		if a.Status != model.Live {
+			t.Fatalf("the liar won: %+v", a)
+		}
+	}
+	if d := p.Distrusted(); servers[2].Queries.Load() > 100 && !slices.Equal(d, []string{servers[2].Addr}) {
+		t.Errorf("distrusted: %v", d)
+	}
+	// What does not exist stays dead, and nobody is blamed for it.
+	a := p.Lookup(t.Context(), "nothing.example.com", false)
+	if b, disputed := p.Vote(t.Context(), "nothing.example.com", a, false); b.Status != model.Dead || disputed {
+		t.Errorf("%+v, disputed %v", b, disputed)
+	}
+}

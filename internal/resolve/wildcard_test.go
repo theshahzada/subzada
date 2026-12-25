@@ -9,6 +9,7 @@ import (
 
 	"github.com/miekg/dns"
 
+	"github.com/theshahzada/subzada/internal/model"
 	"github.com/theshahzada/subzada/internal/testdns"
 )
 
@@ -92,5 +93,63 @@ func TestWildcardVariants(t *testing.T) {
 			}
 			t.Logf("%d of %d invented names passed, %.2f queries per name", passed, guesses, float64(p.queries.Load())/guesses)
 		})
+	}
+}
+
+// A resolver that denies every name must not hide the wildcard of a zone.
+func TestLiarCannotHideAWildcard(t *testing.T) {
+	const zone = `
+example.com. SOA ns1.example.com. admin.example.com. 1 60 60 60 60
+*.wild.example.com. A 192.0.2.77
+`
+	var servers []*testdns.Server
+	for range 4 {
+		servers = append(servers, testdns.Start(t, zone))
+	}
+	servers[1].SetHook(func(w dns.ResponseWriter, r *dns.Msg) bool {
+		_ = w.WriteMsg(new(dns.Msg).SetRcode(r, dns.RcodeNameError))
+		return true
+	})
+	for i := range 200 { // a new pool each time, so that the liar is not known yet
+		p := pool(t, Config{}, servers...)
+		if !NewWildcards(p).IsWildcard(t.Context(), "wild.example.com") {
+			t.Fatalf("run %d: the wildcard was missed", i)
+		}
+	}
+}
+
+func TestAliasTargetContainsTheLabelByChance(t *testing.T) {
+	const zone = `
+example.com. SOA ns1.example.com. admin.example.com. 1 60 60 60 60
+*.cust.example.com. CNAME balancer.cdn-lab.example.com.
+balancer.cdn-lab.example.com. A 192.0.2.9
+`
+	p := pool(t, Config{}, testdns.Start(t, zone), testdns.Start(t, zone))
+	w := NewWildcards(p)
+	if a := p.Lookup(t.Context(), "lab.cust.example.com", true); !w.Match(t.Context(), "lab.cust.example.com", a) {
+		t.Errorf("a wildcard answer passed as a host: %+v", a)
+	}
+}
+
+// While the liar is not known yet, its denials must not make a steady host
+// look like a name with changing answers.
+func TestDenialIsNoOtherAddress(t *testing.T) {
+	var servers []*testdns.Server
+	for i := range 4 {
+		servers = append(servers, testdns.Start(t, "example.com. SOA ns1.example.com. admin.example.com. 1 60 60 60 60\nreal.example.com. A 192.0.2.5\n"))
+		if i == 3 {
+			servers[i].SetHook(func(w dns.ResponseWriter, r *dns.Msg) bool {
+				_ = w.WriteMsg(new(dns.Msg).SetRcode(r, dns.RcodeNameError))
+				return true
+			})
+		}
+	}
+	p := pool(t, Config{}, servers...)
+	w := NewWildcards(p)
+	for range 50 {
+		a := p.Lookup(t.Context(), "real.example.com", true)
+		if a.Status == model.Live && !w.steady(t.Context(), "real.example.com", a) {
+			t.Fatal("a steady host looked unsteady")
+		}
 	}
 }

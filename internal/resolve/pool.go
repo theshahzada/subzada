@@ -46,6 +46,9 @@ type Pool struct {
 
 	queries, timeouts atomic.Int64
 
+	trust      sync.Mutex
+	distrusted []string // servers that kept losing votes
+
 	adapt struct {
 		sync.Mutex
 		sent, lost int
@@ -255,6 +258,9 @@ func (p *Pool) lastResort(avoid []*server) *server {
 		avoided := slices.Contains(avoid, s)
 		s.mu.Lock()
 		t := s.answered
+		if s.distrusted {
+			avoided, t = true, time.Time{}
+		}
 		s.mu.Unlock()
 		if best == nil || bestAvoided && !avoided || avoided == bestAvoided && t.After(bestTime) {
 			best, bestTime, bestAvoided = s, t, avoided
@@ -305,6 +311,9 @@ type server struct {
 	rest     time.Duration
 	restEnd  time.Time
 	answered time.Time // last usable answer
+
+	won, lost  int // votes about whether a name exists
+	distrusted bool
 }
 
 // Public resolvers limit clients by dropping their queries, often for a while
@@ -320,6 +329,9 @@ const (
 func (s *server) available(now time.Time) (ok, trial bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.distrusted {
+		return false, false
+	}
 	if s.streak < restAfter {
 		return true, false
 	}

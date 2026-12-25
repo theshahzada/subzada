@@ -28,6 +28,9 @@ type zone struct {
 	mu        sync.Mutex
 	tested    bool
 	wildcard  bool
+	unknown   bool // the probes got no answer, so far
+	noData    bool // even invented names exist, without an address
+	failures  int
 	addresses bool // some probe got addresses without an alias
 	probes    int
 	quiet     int // probes in a row that brought nothing new at all
@@ -41,7 +44,8 @@ type zone struct {
 }
 
 const (
-	negativeProbes = 2  // consecutive misses that rule a wildcard out
+	negativeProbes = 2  // answers that rule a wildcard out
+	maxFailures    = 9  // unanswered probes after which a zone stays unknown
 	quietProbes    = 2  // consecutive probes without news that end the first round of learning
 	maxProbes      = 30 // per zone
 
@@ -100,50 +104,77 @@ func (w *Wildcards) IsWildcard(ctx context.Context, zoneName string) bool {
 	return z.wildcard
 }
 
+// Verdict says what an answer means in view of the zone's wildcard.
+type Verdict int
+
+const (
+	Own     Verdict = iota // the host has a record of its own
+	Same                   // the wildcard answers the same, or might
+	Unknown                // whether there is a wildcard could not be found out
+)
+
 // Match reports whether answer a for host is what its zone's wildcard gives.
+func (w *Wildcards) Match(ctx context.Context, host string, a Answer) bool {
+	return w.Judge(ctx, host, a) == Same
+}
+
+// NoData reports whether every name in the zone exists without an address, so
+// that such an answer does not hint at a sub-zone.
+func (w *Wildcards) NoData(ctx context.Context, zoneName string) bool {
+	z := w.zone(zoneName)
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	w.test(ctx, z, zoneName)
+	return z.noData
+}
+
+// Judge compares answer a for host with what its zone's wildcard gives.
 //
 // A small set of wildcard answers can be learned completely, and then anything
 // else is a real host. Load balancers with many addresses cannot be learned
 // with few queries. There, an unknown answer only counts as real if it lies
 // outside the wildcard's networks, or if it stays the same at several
 // resolvers while the answers for invented names change.
-func (w *Wildcards) Match(ctx context.Context, host string, a Answer) bool {
+func (w *Wildcards) Judge(ctx context.Context, host string, a Answer) Verdict {
 	parent := names.Parent(host)
 	z := w.zone(parent)
-	match, decided := w.compare(ctx, z, parent, a, host)
+	v, decided := w.compare(ctx, z, parent, a, host)
 	if decided {
-		return match
+		return v
 	}
 	// Without the lock: this asks once or more per host, and hosts of one zone
 	// should not wait for each other.
-	if w.steady(ctx, host, a) {
-		return w.isSticky(ctx, z, parent)
+	if w.steady(ctx, host, a) && !w.isSticky(ctx, z, parent) {
+		return Own
 	}
-	return true
+	return Same
 }
 
 // compare judges an answer by what is known about the zone, after learning more
 // if necessary. decided is false if that is not enough.
-func (w *Wildcards) compare(ctx context.Context, z *zone, parent string, a Answer, host string) (match, decided bool) {
+func (w *Wildcards) compare(ctx context.Context, z *zone, parent string, a Answer, host string) (v Verdict, decided bool) {
 	z.mu.Lock()
 	defer z.mu.Unlock()
 	w.test(ctx, z, parent)
+	if z.unknown {
+		return Unknown, true
+	}
 	if !z.wildcard {
-		return false, true
+		return Own, true
 	}
 	alias, addrs := len(a.CNAME) > 0, a.Addrs()
 	if !alias && len(addrs) == 0 {
-		return false, true
+		return Own, true
 	}
 	for {
 		if z.matches(host, a) {
-			return true, true
+			return Same, true
 		}
 		if alias && len(z.aliases) == 0 || !alias && !z.addresses {
-			return false, true // a record of its own, of another type than the wildcard's
+			return Own, true // a record of its own, of another type than the wildcard's
 		}
 		if alias && complete(len(z.aliases), z.nameQuiet) || !alias && complete(len(z.ips), z.ipQuiet) {
-			return false, true
+			return Own, true
 		}
 		if z.probes >= maxProbes || ctx.Err() != nil {
 			break
@@ -151,9 +182,9 @@ func (w *Wildcards) compare(ctx context.Context, z *zone, parent string, a Answe
 		w.probe(ctx, z, parent)
 	}
 	if !alias && complete(len(z.nets), z.netQuiet) && !slices.ContainsFunc(addrs, func(ip string) bool { return z.nets[network(ip)] }) {
-		return false, true
+		return Own, true
 	}
-	return false, false
+	return Same, false
 }
 
 // steady reports whether other resolvers give the same answer for host.
@@ -163,7 +194,10 @@ func (w *Wildcards) steady(ctx context.Context, host string, a Answer) bool {
 		qtype = dns.TypeAAAA
 	}
 	asked, same := []*server{a.from}, 0
-	for range opinions {
+	for range 2 * opinions { // some may have no opinion
+		if same == opinions {
+			break
+		}
 		m, s, err := w.pool.Exchange(ctx, host, qtype, asked...)
 		if err != nil || slices.Contains(asked, s) {
 			break // the same resolver would answer from its cache
@@ -171,6 +205,9 @@ func (w *Wildcards) steady(ctx context.Context, host string, a Answer) bool {
 		asked = append(asked, s)
 		var b Answer
 		b.read(host, m)
+		if len(b.CNAME)+len(b.A)+len(b.AAAA) == 0 {
+			continue // a denial is no other address, only no opinion
+		}
 		if len(a.CNAME) > 0 && (len(b.CNAME) == 0 || a.CNAME[0] != b.CNAME[0]) ||
 			len(a.CNAME) == 0 && (len(b.CNAME) > 0 || qtype == dns.TypeA && !slices.Equal(a.A, b.A) || qtype == dns.TypeAAAA && !slices.Equal(a.AAAA, b.AAAA)) {
 			return false
@@ -201,7 +238,9 @@ func (w *Wildcards) isSticky(ctx context.Context, z *zone, parent string) bool {
 
 func (z *zone) matches(host string, a Answer) bool {
 	if len(a.CNAME) > 0 {
-		return z.aliases[aliasShape(host, a.CNAME[0])]
+		// The label can also be part of the target by chance: lab.x.com and
+		// a wildcard alias to cdn-lab.net.
+		return z.aliases[aliasShape(host, a.CNAME[0])] || z.aliases[a.CNAME[0]]
 	}
 	if !z.addresses {
 		return false
@@ -240,18 +279,26 @@ func aliasShape(host, target string) string {
 	return strings.ReplaceAll(target, label, "{}")
 }
 
-// test runs once per zone.
+// test runs once per zone, unless the probes get no answer. Taking silence for
+// "no wildcard" would let every invented name of the zone pass.
 func (w *Wildcards) test(ctx context.Context, z *zone, name string) {
 	if z.tested {
 		return
 	}
-	for range negativeProbes {
+	answers := 0
+	for failed := 0; answers < negativeProbes && failed < negativeProbes+1 && ctx.Err() == nil; {
+		before := z.failures
 		if w.probe(ctx, z, name) {
 			w.learn(ctx, z, name)
-			break
+			answers = negativeProbes
+		} else if z.failures > before {
+			failed++
+		} else {
+			answers++
 		}
 	}
-	z.tested = ctx.Err() == nil
+	z.unknown = answers < negativeProbes
+	z.tested = ctx.Err() == nil && (!z.unknown || z.failures >= maxFailures)
 }
 
 func (w *Wildcards) learn(ctx context.Context, z *zone, name string) {
@@ -268,6 +315,16 @@ func (w *Wildcards) probe(ctx context.Context, z *zone, name string) bool {
 		return false
 	}
 	a := w.pool.Lookup(ctx, host, true)
+	if a.Status == model.Dead && !z.wildcard {
+		// This decides about every name in the zone, so a single resolver that
+		// denies everything must not be the only witness.
+		a, _ = w.pool.Vote(ctx, host, a, true)
+	}
+	if a.Status == model.Failed {
+		z.failures++
+		return false
+	}
+	z.noData = a.Status == model.NoAddress && len(a.CNAME) == 0
 	if !a.Status.Exists() || a.Status == model.NoAddress && len(a.CNAME) == 0 {
 		return false
 	}

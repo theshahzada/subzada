@@ -28,7 +28,11 @@ func (a Answer) Addrs() []string { return slices.Concat(a.A, a.AAAA) }
 // an IPv4 address is only requested when full is set, so guessing names costs
 // a single query each.
 func (p *Pool) Lookup(ctx context.Context, host string, full bool) Answer {
-	m, s, err := p.Exchange(ctx, host, dns.TypeA)
+	return p.lookup(ctx, host, full)
+}
+
+func (p *Pool) lookup(ctx context.Context, host string, full bool, avoid ...*server) Answer {
+	m, s, err := p.Exchange(ctx, host, dns.TypeA, avoid...)
 	if err != nil {
 		return Answer{Status: model.Failed}
 	}
@@ -42,7 +46,7 @@ func (p *Pool) Lookup(ctx context.Context, host string, full bool) Answer {
 		return a
 	}
 	if len(a.A) == 0 || full {
-		if m6, _, err := p.Exchange(ctx, host, dns.TypeAAAA); err == nil {
+		if m6, _, err := p.Exchange(ctx, host, dns.TypeAAAA, avoid...); err == nil {
 			a.read(host, m6)
 		} else if len(a.A) == 0 {
 			a.Status = model.Failed
@@ -56,21 +60,88 @@ func (p *Pool) Lookup(ctx context.Context, host string, full bool) Answer {
 	return a
 }
 
-// Confirm repeats a lookup on a different resolver. Guessed names and dangling
-// aliases are confirmed, since one lying or stale resolver would otherwise
-// create a false finding. An unanswered confirmation keeps the first answer.
-func (p *Pool) Confirm(ctx context.Context, host string, a Answer) bool {
+// denies reports whether a says that a name does not exist: the host itself, or
+// what it is an alias of.
+func (a Answer) denies() bool { return a.Status == model.Dead || a.Status == model.Dangling }
+
+// Vote asks a second resolver whether host exists and, if the two disagree, a
+// third one that decides. One lying, filtering or stale resolver would
+// otherwise hide real hosts or invent some. disputed says that they disagreed.
+// Resolvers that keep losing votes are not used any more.
+func (p *Pool) Vote(ctx context.Context, host string, a Answer, full bool) (winner Answer, disputed bool) {
+	winner, disputed, _ = p.vote(ctx, host, a, full)
+	return winner, disputed
+}
+
+func (p *Pool) vote(ctx context.Context, host string, a Answer, full bool) (winner Answer, disputed, decided bool) {
 	if len(p.servers) < 2 || a.from == nil {
-		return true
+		return a, false, true
 	}
-	m, _, err := p.Exchange(ctx, host, dns.TypeA, a.from)
-	if err != nil {
-		return true
+	b := p.lookup(ctx, host, full, a.from)
+	if b.Status == model.Failed || b.from == a.from || a.denies() == b.denies() {
+		return a, false, true
 	}
-	if a.Status == model.Dangling {
-		return m.Rcode == dns.RcodeNameError
+	c := p.lookup(ctx, host, full, a.from, b.from)
+	if c.Status == model.Failed || c.from == a.from || c.from == b.from {
+		// Nobody can decide. An answer with records is harder to get by
+		// accident than a denial.
+		if a.denies() {
+			return b, true, false
+		}
+		return a, true, false
 	}
-	return m.Rcode == dns.RcodeSuccess
+	if c.denies() == a.denies() {
+		p.voted(b.from, a.from, c.from)
+		return a, true, true
+	}
+	p.voted(a.from, b.from, c.from)
+	return b, true, true
+}
+
+// Confirm reports whether other resolvers agree with a, which is stricter than
+// Vote: if they disagree and nobody can decide, it is not confirmed. An
+// unanswered confirmation keeps the first answer.
+func (p *Pool) Confirm(ctx context.Context, host string, a Answer) bool {
+	w, _, decided := p.vote(ctx, host, a, false)
+	return decided && w.denies() == a.denies()
+}
+
+// A resolver is dropped when it lost this many votes and many more than it won.
+const (
+	maxLost   = 5
+	lostRatio = 3
+)
+
+func (p *Pool) voted(loser *server, winners ...*server) {
+	for _, s := range winners {
+		s.mu.Lock()
+		s.won++
+		s.mu.Unlock()
+	}
+	loser.mu.Lock()
+	loser.lost++
+	drop := !loser.distrusted && loser.lost >= maxLost && loser.lost > lostRatio*loser.won
+	loser.mu.Unlock()
+	if !drop {
+		return
+	}
+	p.trust.Lock()
+	defer p.trust.Unlock()
+	if len(p.servers)-len(p.distrusted) <= 2 {
+		return // two are needed to notice the next liar
+	}
+	loser.mu.Lock()
+	loser.distrusted = true
+	loser.mu.Unlock()
+	p.distrusted = append(p.distrusted, loser.addr)
+}
+
+// Distrusted returns the resolvers that were dropped because others kept
+// contradicting them.
+func (p *Pool) Distrusted() []string {
+	p.trust.Lock()
+	defer p.trust.Unlock()
+	return slices.Clone(p.distrusted)
 }
 
 // read collects the alias chain of host and the addresses at its end.
