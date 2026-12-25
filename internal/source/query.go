@@ -25,6 +25,9 @@ import (
 // memory.
 const maxBody = 256 << 20
 
+// errPages says that a source had more than Subzada asks for in one scan.
+var errPages = errors.New("stopped at the page limit; the source has more")
+
 // Query is one run of one source for one domain.
 type Query struct {
 	Domain string

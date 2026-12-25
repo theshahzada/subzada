@@ -193,7 +193,7 @@ func racent(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -220,7 +220,7 @@ func merklemap(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -279,6 +279,9 @@ func rapiddns(base string) Source {
 					}
 				}
 			}
+			if last > 10 {
+				return errPages
+			}
 			return nil
 		})
 }
@@ -325,7 +328,7 @@ func thc(base string) Source {
 				}
 				state = r.Next
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -363,7 +366,7 @@ func siteDossier(base string) Source {
 				}
 				path = m[1]
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -416,7 +419,7 @@ func virusTotal(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -594,7 +597,7 @@ func shodan(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -671,7 +674,7 @@ func brave(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -704,7 +707,7 @@ func github(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -734,7 +737,7 @@ func netlas(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 

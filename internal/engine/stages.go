@@ -50,22 +50,25 @@ func (s *scan) plan(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	o.ZoneChecks, o.Probe, o.Network, o.Scripts = true, true, true, true
-	if s.wild.IsWildcard(ctx, s.root) {
+	o.ZoneChecks, o.Probe, o.Network, o.Scripts = !o.Off["zone-checks"], !o.Off["probe"], !o.Off["network"], !o.Off["scripts"]
+	if o.Off["brute"] {
+		o.Brute = false
+		s.decide("no brute force, as you asked")
+	} else if s.wild.IsWildcard(ctx, s.root) {
 		s.decide("no brute force, because " + s.root + " answers for every name")
 	} else {
 		o.Brute = true
 		s.decide(fmt.Sprintf("brute force with the first %d words", min(firstWords, len(s.Words))))
 	}
-	if numbered > 0 || live >= 5 {
+	if !o.Off["permute"] && (numbered > 0 || live >= 5) {
 		o.Permute = true
 		s.decide(fmt.Sprintf("variations of names, because %s known, %d with numbers or dashes", plural(live, "host"), numbered))
 	}
-	if z := s.zones(nil, 1); len(z) > 0 {
+	if z := s.zones(nil, 1); len(z) > 0 && !o.Off["recursive"] {
 		o.Recursive = true
 		s.decide("recursion, because there are sub-zones such as " + z[0].name)
 	}
-	if dead > 0 {
+	if dead > 0 && !o.Off["vhosts"] {
 		o.VHosts = true
 		s.decide(fmt.Sprintf("virtual hosts, because sources know %s without DNS", plural(dead, "name")))
 	}
@@ -203,7 +206,7 @@ func (s *scan) findStorage(ctx context.Context) {
 		return
 	}
 	o := &s.Options
-	if o.Auto && !o.Cloud {
+	if o.Auto && !o.Cloud && !o.Off["cloud"] {
 		o.Cloud = true
 		s.decide("access to cloud storage, because the target uses " + plural(len(at), "bucket"))
 	}

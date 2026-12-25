@@ -76,6 +76,10 @@ type Options struct {
 	MaxTime     time.Duration `yaml:"max_time"`
 	History     bool          `yaml:"history"`
 	HistoryKeep int           `yaml:"history_keep"`
+
+	// Off names the stages that the user switched off explicitly, by their
+	// flags. The automatic mode leaves them alone.
+	Off map[string]bool `yaml:"-"`
 }
 
 // Default returns the standard settings: passive sources, DNS validation and
@@ -88,6 +92,19 @@ func Default() Options {
 		Ports: []int{443, 80}, ProbeRate: 40, ProbeWorkers: 30, ProbeTimeout: 10 * time.Second, Redirects: 5, Favicon: true,
 		Domains: 2, History: true, HistoryKeep: 30,
 	}
+}
+
+// OnlyStages puts the choice of stages back to the standard, so that the
+// caller's mode means the same for everybody. Limits, resolvers, sources and
+// the like stay as the user set them.
+func (o *Options) OnlyStages() {
+	d := Default()
+	o.Resolve, o.WildcardMode = true, d.WildcardMode
+	for _, p := range []*bool{&o.Brute, &o.Permute, &o.ZoneChecks, &o.Recursive, &o.Probe, &o.Records, &o.Network,
+		&o.VHosts, &o.Scripts, &o.Cloud, &o.Auto, &o.Learn} {
+		*p = false
+	}
+	o.AIGuesses, o.Screenshots = 0, ""
 }
 
 // builtinProfiles are written as YAML so that they double as examples.
@@ -106,7 +123,8 @@ type File struct {
 	Rates    map[string]string    `yaml:"rates"`
 	Profiles map[string]yaml.Node `yaml:"profiles"`
 	Webhooks Strings              `yaml:"webhooks"`
-	AI       ai.Config            `yaml:"ai"` // optional language model
+	Exclude  Strings              `yaml:"exclude"` // hosts that no scan may touch
+	AI       ai.Config            `yaml:"ai"`      // optional language model
 }
 
 // WebhookURLs returns the addresses that --notify posts to. The variable

@@ -106,7 +106,7 @@ func newHTMLScan(r *model.Result, dir string) htmlScan {
 		case len(row.Addresses) > 0:
 			row.Address = row.Addresses[0]
 		}
-		words := slices.Concat([]string{h.Name}, h.CNAME, row.Addresses, h.Sources, h.Reasons, []string{h.Hosting})
+		words := slices.Concat([]string{h.Name}, h.CNAME, row.Addresses, h.Sources, h.Reasons, []string{h.Hosting, h.Confidence})
 		for _, n := range h.Networks {
 			words = append(words, n.Name, fmt.Sprintf("AS%d", n.ASN))
 		}

@@ -68,7 +68,8 @@ GUESSING
       --depth <n>             rounds of recursion (default 2)
       --recursive-zones <n>   sub-zones searched in each round (default 5)
       --permutations <n>      limit for generated names (default 5000)
-      --learn                 also guess from the naming patterns that were learned
+      --learn                 also guess from the naming patterns that were learned;
+                              turns on --permute unless --brute is given
       --learn-guesses <n>     limit for those guesses (default 2000)
 
 AI (optional; see docs/ai.md)
@@ -114,7 +115,9 @@ OTHER COMMANDS
   subzada history [-d <domain>]         list stored scans
   subzada diff -d <domain> [--from <id>] [--to <id>] [--json]
   subzada explain <host>                show why a host is in the results
-  subzada mcp [--allow <domain,...>]    serve results to AI agents; scan allowed domains
+  subzada mcp [--allow <domain,...>] [--exclude <host,...>] [--allow-active]
+                                        serve results to AI agents; scan allowed domains,
+                                        with guessing and web checks if --allow-active
   subzada report -d <domain> [--ai] [-o <file>]
                                         attack surface report of the last scan,
                                         with an assessment by the model if --ai

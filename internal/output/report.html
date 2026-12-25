@@ -59,7 +59,7 @@
 <th><button type="button" data-key="title">Title and technology</button></th>
 </tr></thead><tbody>
 {{range .Rows}}<tr class="row" data-text="{{.Search}}" data-host="{{.Name}}" data-priority="{{.Priority}}" data-score="{{.Score}}" data-address="{{.Address}}" data-code="{{.Code}}" data-title="{{.Title}}" data-new="{{.New}}">
-<td class="host"><button type="button" aria-expanded="false">{{.Name}}</button>{{if .New}}<span class="badge">new</span>{{end}}{{if .IsDangling}}<span class="badge">dangling alias</span>{{end}}{{if .Reasons}}<div class="why">{{join .Reasons "; "}}</div>{{end}}</td>
+<td class="host"><button type="button" aria-expanded="false">{{.Name}}</button>{{if .New}}<span class="badge">new</span>{{end}}{{if .IsDangling}}<span class="badge">dangling alias</span>{{end}}{{if and .Confidence (ne .Confidence "confirmed")}}<span class="badge" title="{{.Basis}}">{{.Confidence}}</span>{{end}}{{if .Reasons}}<div class="why">{{join .Reasons "; "}}</div>{{end}}</td>
 <td class="pri {{.Priority}}"><i></i>{{.Priority}}</td>
 <td>{{.Address}}</td>
 <td class="num">{{if .Code}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Code}}</a>{{end}}</td>

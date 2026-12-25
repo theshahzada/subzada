@@ -218,7 +218,7 @@ func TestScreenshot(t *testing.T) {
 		t.Skip("starts a browser")
 	}
 	dir := t.TempDir()
-	b, err := FindBrowser("", dir, "subzada/test", true, nil)
+	b, err := FindBrowser("", dir, "subzada/test", true, nil, nil)
 	if err != nil {
 		t.Skip(err)
 	}

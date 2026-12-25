@@ -166,3 +166,14 @@ func TestScriptsAndStorage(t *testing.T) {
 		t.Errorf("storage: %+v", r.Storage)
 	}
 }
+
+func TestAutomaticModeRespectsWhatIsOff(t *testing.T) {
+	e := newEngine(t, func(o *config.Options) {
+		o.Auto = true
+		o.Off = map[string]bool{"brute": true, "permute": true, "zone-checks": true, "probe": true, "recursive": true, "vhosts": true, "network": true, "scripts": true, "cloud": true}
+	}, src("one", source.PDNS, "www.example.com", "db-1.example.com", "dead.example.com"))
+	r := e.scan(t)
+	if !slices.Equal(r.Modes, []string{"passive", "resolve", "auto"}) {
+		t.Errorf("modes %v", r.Modes)
+	}
+}

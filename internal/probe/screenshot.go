@@ -23,12 +23,14 @@ type Browser struct {
 	agent   string
 	private bool
 	proxy   *url.URL
+	inScope func(host string) bool
 }
 
 // FindBrowser locates a browser, preferring path when it is set, and prepares
 // the output directory. Unless private is set, pages cannot make the browser
 // contact addresses that are not public. With a proxy that is up to the proxy.
-func FindBrowser(path, dir, agent string, private bool, proxy *url.URL) (*Browser, error) {
+// Hosts for which inScope is false are not contacted at all; nil allows all.
+func FindBrowser(path, dir, agent string, private bool, proxy *url.URL, inScope func(host string) bool) (*Browser, error) {
 	if proxy != nil && proxy.User != nil {
 		return nil, errors.New("screenshots do not work with a proxy that needs a password")
 	}
@@ -56,7 +58,7 @@ func FindBrowser(path, dir, agent string, private bool, proxy *url.URL) (*Browse
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				return nil, err
 			}
-			return &Browser{path: p, dir: dir, agent: agent, private: private, proxy: proxy}, nil
+			return &Browser{path: p, dir: dir, agent: agent, private: private, proxy: proxy, inScope: inScope}, nil
 		}
 	}
 	return nil, errors.New("screenshots need Chrome, Chromium or Edge, and none was found (set browser in the configuration)")
@@ -88,22 +90,14 @@ func (b *Browser) Capture(ctx context.Context, page string, timeout time.Duratio
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	var network []string
-	switch {
-	case b.proxy != nil:
-		network = []string{"--proxy-server=" + b.proxy.Scheme + "://" + b.proxy.Host}
-	case !b.private:
-		g, err := startGuard()
-		if err != nil {
-			return "", err
-		}
-		defer g.Close()
-		network = []string{"--proxy-server=http://" + g.addr}
+	g, err := startGuard(b.private, b.proxy, b.inScope)
+	if err != nil {
+		return "", err
 	}
-	if network != nil {
-		// Without these, local addresses and WebRTC would go past the proxy.
-		network = append(network, "--proxy-bypass-list=<-loopback>", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp")
-	}
+	defer g.Close()
+	network := []string{"--proxy-server=http://" + g.addr,
+		// Without these, local addresses and WebRTC would go past the guard.
+		"--proxy-bypass-list=<-loopback>", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"}
 	cmd := exec.CommandContext(ctx, b.path, append(network,
 		"--headless=new", "--disable-gpu", "--hide-scrollbars", "--mute-audio", "--no-first-run",
 		"--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking",

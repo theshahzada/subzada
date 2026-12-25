@@ -112,12 +112,12 @@ func Primary(h *model.Host) *model.HTTP {
 func writeCSV(w io.Writer, results []*model.Result) error {
 	c := csv.NewWriter(w)
 	_ = c.Write([]string{"domain", "host", "status", "priority", "score", "new", "a", "aaaa", "cname", "url", "status_code",
-		"title", "server", "tech", "cdn", "tls_issuer", "tls_not_after", "sources", "reasons", "hosting", "asn"})
+		"title", "server", "tech", "cdn", "tls_issuer", "tls_not_after", "sources", "reasons", "hosting", "asn", "confidence", "confidence_reason"})
 	for _, r := range results {
 		for _, h := range r.Hosts {
 			row := []string{r.Domain, h.Name, string(h.Status), h.Priority, strconv.Itoa(h.Score), strconv.FormatBool(h.New),
 				strings.Join(h.A, " "), strings.Join(h.AAAA, " "), strings.Join(h.CNAME, " "), "", "", "", "", "", "", "", "",
-				strings.Join(h.Sources, " "), strings.Join(h.Reasons, "; "), h.Hosting, asns(h)}
+				strings.Join(h.Sources, " "), strings.Join(h.Reasons, "; "), h.Hosting, asns(h), h.Confidence, h.Basis}
 			if p := Primary(h); p != nil {
 				copy(row[9:], []string{p.URL, strconv.Itoa(p.StatusCode), p.Title, p.Server, strings.Join(p.Tech, "; "), p.CDN})
 				if p.TLS != nil {

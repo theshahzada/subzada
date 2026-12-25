@@ -469,3 +469,20 @@ func TestSilentCategoryGetsItsReserve(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+func TestPageLimitIsReported(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprintf(w, `h%s.example.com <a href="?page=99">`, r.URL.Query().Get("page"))
+	}))
+	defer srv.Close()
+	s := rapiddns(srv.URL).(funcSource)
+	s.info.Rate = 10000
+	r, err := NewRunner(RunnerConfig{Sources: []Source{s}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := r.Run(t.Context(), "example.com", false, func(string, string) bool { return true }, nil)
+	if len(rep) != 1 || rep[0].Status != "partial" || rep[0].Names != 10 || !strings.Contains(rep[0].Reason, "page limit") {
+		t.Errorf("%+v", rep)
+	}
+}

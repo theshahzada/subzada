@@ -38,6 +38,8 @@ type App struct {
 	Stderr    *os.File
 	Endpoints map[string]string // overrides source URLs in tests
 	AXFRPort  string            // overrides the zone transfer port in tests
+
+	plainModes bool // the stages come from the flags only, not from the configuration
 }
 
 // Version returns v, or the module version when v was not set at build time.

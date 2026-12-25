@@ -983,6 +983,11 @@ func (s *scan) probe(ctx context.Context) {
 		s.resolveFresh(ctx, srcHTTP, found)
 		s.resolveFresh(ctx, srcScript, inScripts)
 	}
+	if waits, lost := s.Prober.Starved(); lost > 0 {
+		s.warn(plural(int(lost), "web request") + " could not be sent, because this computer ran out of free ports, so web servers may be missing: use a lower --probe-rate or fewer --ports")
+	} else if waits > 0 {
+		s.warn("web checks had to wait, because this computer ran out of free ports for a while; nothing was left out")
+	}
 	if s.Browser != nil && ctx.Err() == nil {
 		s.screenshots(ctx)
 	}

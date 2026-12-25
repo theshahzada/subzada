@@ -183,7 +183,7 @@ func censys(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -251,7 +251,7 @@ func dnsdb(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -346,7 +346,7 @@ func hunter(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -608,6 +608,6 @@ func zoomEye(override string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }

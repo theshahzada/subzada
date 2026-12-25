@@ -75,6 +75,9 @@ func (a *App) explain(args []string) error {
 	}
 	out("First seen", h.FirstSeen.Local().Format("2006-01-02 15:04"))
 	out("DNS", string(h.Status)+"  "+strings.Join(slices.Concat(h.A, h.AAAA), " "))
+	if h.Confidence != "" {
+		out("Confidence", h.Confidence+": "+h.Basis)
+	}
 	out("Alias of", strings.Join(h.CNAME, " -> "))
 	out("Hosted by", h.Hosting)
 	for _, n := range h.Networks {
@@ -90,6 +93,14 @@ func (a *App) explain(args []string) error {
 	}
 	out("Named by", strings.Join(data, ", "))
 	out("Also found", strings.Join(own, ", "))
+	var first []string
+	for _, src := range h.FirstSources {
+		if what := techniques[src]; what != "" {
+			src = what
+		}
+		first = append(first, src)
+	}
+	out("First found", strings.Join(first, ", "))
 	if h.WildcardMatch {
 		out("Caution", "answers like the wildcard of its zone; kept because of a certificate, several sources or an earlier scan")
 	}

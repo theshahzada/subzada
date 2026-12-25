@@ -211,6 +211,9 @@ func (a *App) scan(ctx context.Context, args []string) error {
 	if err != nil {
 		return usageError{err}
 	}
+	if a.plainModes {
+		opts.OnlyStages()
+	}
 	var in scanArgs
 	fs := scanFlags(&in, &opts)
 	if err := parseTargets(fs, args, &in.domains); err != nil {
@@ -247,6 +250,7 @@ func (a *App) scan(ctx context.Context, args []string) error {
 		}
 		in.exclude = append(in.exclude, l...)
 	}
+	in.exclude = append(in.exclude, file.Exclude...)
 	if _, err := names.NewScope(domains[0], in.exclude); err != nil {
 		return usageError{err}
 	}
@@ -337,15 +341,22 @@ func (s *scanArgs) apply(o *config.Options, fs *flag.FlagSet) error {
 	if s.active || s.all {
 		o.Brute, o.Permute, o.ZoneChecks = true, true, true
 	}
+	stages := map[string]*bool{"brute": &o.Brute, "permute": &o.Permute, "zone-checks": &o.ZoneChecks,
+		"recursive": &o.Recursive, "probe": &o.Probe, "all-sources": &o.AllSources, "network": &o.Network, "vhosts": &o.VHosts, "learn": &o.Learn,
+		"scripts": &o.Scripts, "cloud": &o.Cloud}
+	o.Off = map[string]bool{}
+	for name := range stages {
+		if set[name] && !fs.Lookup(name).Value.(flag.Getter).Get().(bool) {
+			o.Off[name] = true
+		}
+	}
 	if s.all {
 		o.Recursive, o.Probe, o.AllSources, o.Network, o.VHosts, o.Learn = true, true, true, true, true, true
 		o.Scripts, o.Cloud = true, true
 		// --all --brute=false should mean what it says.
-		for name, p := range map[string]*bool{"brute": &o.Brute, "permute": &o.Permute, "zone-checks": &o.ZoneChecks,
-			"recursive": &o.Recursive, "probe": &o.Probe, "all-sources": &o.AllSources, "network": &o.Network, "vhosts": &o.VHosts, "learn": &o.Learn,
-			"scripts": &o.Scripts, "cloud": &o.Cloud} {
-			if set[name] {
-				*p = fs.Lookup(name).Value.(flag.Getter).Get().(bool)
+		for name, p := range stages {
+			if o.Off[name] {
+				*p = false
 			}
 		}
 	}
@@ -587,33 +598,33 @@ func (a *App) build(ctx context.Context, home string, in *scanArgs, o *config.Op
 			}
 		}
 	}
-	if o.Probe || o.Auto {
-		scopes := map[string]*names.Scope{}
-		var mu sync.Mutex
-		inScope := func(h string) bool {
-			mu.Lock()
-			defer mu.Unlock()
-			for _, d := range u.targets {
-				s := scopes[d]
-				if s == nil {
-					s, _ = names.NewScope(d, in.exclude)
-					scopes[d] = s
-				}
-				if s.Contains(h) {
-					return true
-				}
+	scopes := map[string]*names.Scope{}
+	var mu sync.Mutex
+	inScope := func(h string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, d := range u.targets {
+			s := scopes[d]
+			if s == nil {
+				s, _ = names.NewScope(d, in.exclude)
+				scopes[d] = s
 			}
-			return false
+			if s.Contains(h) {
+				return true
+			}
 		}
+		return false
+	}
+	if o.Probe || o.Auto {
 		e.Prober = probe.New(probe.Config{
 			Ports: o.Ports, Timeout: o.ProbeTimeout, Retries: 1, RPS: o.ProbeRate, Redirects: o.Redirects,
-			Agent: agent, Headers: o.Headers, Favicon: o.Favicon, Scripts: o.Scripts || o.Auto, Private: o.ProbePrivate, Proxy: proxy, InScope: inScope,
+			Agent: agent, Headers: o.Headers, Favicon: o.Favicon, Scripts: o.Scripts || o.Auto && !o.Off["scripts"], Private: o.ProbePrivate, Proxy: proxy, InScope: inScope,
 			Resolve: func(ctx context.Context, h string) []string { return e.Pool.Lookup(ctx, h, false).Addrs() },
 		})
 		closers = append(closers, e.Prober.Close)
 	}
 	if o.Screenshots != "" {
-		if e.Browser, err = probe.FindBrowser(o.Browser, o.Screenshots, agent, o.ProbePrivate, proxy); err != nil {
+		if e.Browser, err = probe.FindBrowser(o.Browser, o.Screenshots, agent, o.ProbePrivate, proxy, inScope); err != nil {
 			return fail(err)
 		}
 	}

@@ -38,6 +38,7 @@ type env struct {
 	home string
 	args []string // added to every scan
 	name []string // what the only source knows
+	dns  []*testdns.Server
 }
 
 func newEnv(t *testing.T) *env {
@@ -48,6 +49,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(srv.Close)
 	d1, d2 := testdns.Start(t, zoneText), testdns.Start(t, zoneText)
 	e.app = &App{Version: "v1.2.3", Endpoints: map[string]string{"anubis": srv.URL}}
+	e.dns = []*testdns.Server{d1, d2}
 	e.args = []string{"--sources", "anubis", "--resolvers", d1.Addr + "," + d2.Addr}
 	return e
 }
