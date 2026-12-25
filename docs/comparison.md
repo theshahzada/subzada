@@ -1,9 +1,99 @@
 # Comparison with other tools
 
-Measured on 2026-12-24 by the Subzada project itself, on a small scale. Treat it as a
-first indication and not as a ranking. Corrections are welcome.
+Measured by the Subzada project itself, on small domains. Treat it as an indication and not as a
+ranking. Corrections are welcome, and [benchmark.md](benchmark.md) says how to repeat it.
 
-## Method
+"New" is the code after 0.3.0, which is not released yet.
+
+## Seven tools on real domains
+
+Measured in the night of 2026-12-25 to 26 with `bench real`: three rounds on `vulnweb.com`, `testfire.net` and
+`zonetransfer.me`, which exist for practice. All tools ran one after the other on the same computer (Ubuntu in WSL 2,
+16 threads, home connection), in a changing order, without API keys, settings or earlier results, in their passive modes, and with a
+limit of three minutes per domain. Afterwards a separate DNS client checked every name with 1.1.1.1, 8.8.8.8
+and 9.9.9.9. A host counts when two of them give it an address that is no wildcard answer.
+
+The tools together found 21 existing hosts. Seconds are for all three domains; ± is the standard deviation.
+
+| Tool | Existing hosts, round 1 / 2 / 3 | Names that do not exist | Seconds | CPU seconds | Most memory |
+|---|---|---|---|---|---|
+| **Subzada, new** (`d1ec6be`) | 21 / 21 / 21 | 0 | 155 ± 43 | 1.5 | 23 MB |
+| Subzada 0.3.0 | 21 / 19 / 19 | 0 | 110 ± 11 | 1.0 | 22 MB |
+| BBOT 3.1.1 | 19 / 19 / 19 | 0 | 299 ± 7 | 22.0 | 211 MB |
+| Amass 5.1.3 | 17 / 12 / 12 | 0 | 540, always stopped by the limit | 4.8 | 75 MB |
+| Subfinder 2.17.0 | 15 / 14 / 15 | 534 ± 15 | 107 ± 38 | 0.8 | 49 MB |
+| Subfinder with DNS checks (`-nW`) | 8 / 15 / 15 | 0 | 223 ± 86 | 3.4 | 52 MB |
+| Assetfinder | 8 / 8 / 8 | 0 | 5 ± 2 | 0.3 | 13 MB |
+
+How to read it:
+
+- Subzada, old and new, and BBOT found all 16 hosts of `vulnweb.com` and `testfire.net`. The whole difference is
+  `zonetransfer.me`: 5 of 5 hosts for the new version, 3 for BBOT, and 5, 3 and 3 for version 0.3.0. **Two hosts on one domain
+  are a small lead**, and 21 of 21 does not mean that Subzada finds everything.
+- **The new version was slower than 0.3.0.** Nearly all of the time is waiting for slow public sources, to which it gives more tries.
+- The limit cost BBOT the end of its scan on `vulnweb.com` in two rounds, `subfinder -nW` one whole result, and Amass
+  every scan. With more time they may find more. Of a BBOT scan that was stopped, the names found until then count.
+- BBOT ran without the installation of its optional system packages, which needs administrator rights.
+- Sublist3r and SubdomainX were not part of this run.
+- Two small changes for wildcard domains came after this measurement; see the next section.
+
+## Finding hosts in a lab with known answers
+
+An invented company with 2,000 hosts, 748 of which Subzada is told among names that do not exist
+([how it works](benchmark.md#discover-finding-hosts-with-ground-truth)). Three runs each on a company that was not used during
+development. "Hidden" are existing hosts that nobody told it, "false" are reported names that do not exist.
+
+| Resolvers | Task | 0.3.0: kept / hidden / false | New: kept / hidden / false |
+|---|---|---|---|
+| all good | check the given names | 748 / – / 91 | 748 / – / **0** |
+| all good | guess (`--active`) | 748 / 526 / 251 | 748 / **629** / **0** |
+| all good | guess and learn | 748 / 591 / 483 | 748 / **683** / **0** |
+| 2 % lost, 2 % errors | guess | 748 / 526 / 235 | 748 / **629** / **0** |
+| 2 % lost, 2 % errors | guess and learn | 748 / 591 / 448 | 748 / **683** / **0** |
+| one of four lies | check the given names | 656 ± 156 / – / 82 | **748** / – / **0** |
+| one of four lies | guess | 599 ± 131 / 145 ± 41 / 112 | **748** / **629** / **0** |
+| one of four lies | guess and learn | 677 ± 113 / 425 ± 251 / 315 | **748** / **680 ± 6** / **0** |
+
+- With all good resolvers, guessing took 15,406 queries instead of 13,840, and with learning 17,164 instead of 16,849.
+- With lost queries the new version takes longer: 52 seconds instead of 46, and with learning 69 instead of 51.
+- **Even the best mode found only about 70 % of all hosts**, the given ones included. Most of the rest have names that nobody can guess.
+- After this table two checks for wildcard look-alikes were added. On another company (two runs) they
+  changed no result and cost 3 to 4 % more queries when guessing, and 14 % more when only checking.
+- The author of Subzada wrote the lab, and the other tools are not in it. It compares the two versions and nothing else.
+
+## A domain with a wildcard
+
+`badssl.com` answers for every name, and its certificates list thousands of invented ones. Measured on 2026-12-26, one scan each with
+`--probe` and the same list of 130 names:
+
+| Version | Hosts with a web service | Seconds |
+|---|---|---|
+| without the certificate check | 48 | 10 |
+| with it | 56, none lost | 26 |
+
+Nobody knows the full list of this domain, so this shows no precision.
+
+## Where others are better
+
+- **Assetfinder** answers in a second or two, with the least CPU time and memory, when a rough list is enough.
+- **Subfinder** used less CPU time, and has more sources and years of use behind it.
+- **BBOT** does far more than finding hosts, with a large collection of modules.
+- **Amass** records how assets relate to each other.
+- **httpx** recognizes far more technologies when probing a known list.
+
+## Limits of this comparison
+
+The domains are small, and large ones may give another picture. Free sources
+fail and limit requests, which moves the results of every tool between rounds.
+Sources with API keys were not used at all. "Existing hosts" means those that at
+least one of the tools found. Active methods of the other tools were not measured.
+
+## History
+
+Earlier measurements, with older versions and partly other methods. They are kept so that nothing is hidden.
+Unless a section says otherwise, they are from 2026-12-24.
+
+### Method
 
 - Domains: `vulnweb.com`, `testfire.net` and `zonetransfer.me`, which exist for
   practice, and `badssl.com`, which is discussed separately.
@@ -16,7 +106,7 @@ first indication and not as a ranking. Corrections are welcome.
 - A separate script with another DNS library checked every reported name with up
   to three resolvers. A host counts when two of them return an address.
 
-## Hosts found with passive sources
+### Hosts found with passive sources
 
 The tools together found 19 or 20 existing hosts on the three practice domains
 in each round. "Dead" are reported names that do not exist.
@@ -35,14 +125,14 @@ Subzada was improved between the rounds: round 1 used the version before, rounds
 no source knows anything. With it, repeated scans of `vulnweb.com` and
 `zonetransfer.me` took 11 and 19 seconds.
 
-## With active methods
+### With active methods
 
 `subzada --active --recursive` found all 17 hosts of `zonetransfer.me`, because
 the zone allows transfers, and all 8 on both other domains. The other tools were
 run in their default, passive mode. Amass has active methods too, and they were
 not measured, so this shows what the mode adds and not that Amass cannot do it.
 
-## Version 0.2.0
+### Version 0.2.0
 
 One more run on the same day, with two scans at a time and the same independent
 check. The sources were unsteady: crt.sh failed throughout, and in an attempt with
@@ -63,7 +153,7 @@ everything there is, so these domains cannot show better guessing.
 
 SubdomainX was read but not run, so there are no numbers for it.
 
-## After version 0.2.0: speed, memory and automatic mode
+### After version 0.2.0: speed, memory and automatic mode
 
 Measured on 2026-12-24 on Windows with two scans at a time, without API keys, and with the
 same independent check of every name. Each default scan ran twice, everything else once.
@@ -90,7 +180,7 @@ What this shows, and what not:
   do not exist: answers of two servers had been mixed up. Checking them by hand showed it. The
   cause is fixed and has a test, and the `--auto` row was measured afterwards.
 
-## With the benchmark harness
+### With the benchmark harness
 
 Measured on 2026-12-24 with `bench real` from [benchmark.md](benchmark.md) on Windows: one run,
 two domains at a time, passive, no API keys. crt.sh failed for Subzada. Existing hosts, of 8, 8 and 4
@@ -109,7 +199,7 @@ Subzada missed is `email.zonetransfer.me`. In a check afterwards only `crtname` 
 that Subfinder has and Subzada did not. The source was added after this run, and the next scan found
 the host. The table shows the state before.
 
-## Guessing, before and after
+### Guessing, before and after
 
 To measure guessing, a test serves an invented zone with 10 known and 39 hidden
 names, three of which nobody could guess. The zone was written before the change,
@@ -128,7 +218,7 @@ At about the same number of queries the new version finds more. With the default
 limit it also asks more. Repeat it with
 `go test -run TestGuessingYield -v ./internal/engine`.
 
-## A domain with a wildcard
+### A domain with a wildcard
 
 `badssl.com` answers for every name, and certificates list about 20,000 invented
 ones such as `san1234`. In rounds 2 and 3 Subfinder reported more than 10,000
@@ -138,27 +228,12 @@ certificates. In round 2 the certificate sources were unavailable, and Subzada
 left those real hosts out. DNS alone cannot tell which names are real there, so
 nobody gets a score for this domain.
 
-## Web probing, compared with httpx
+### Web probing, compared with httpx
 
 On 14 hosts, both tools reported the same status codes and titles wherever both
 reported a page. Subzada checks HTTP and HTTPS, while httpx by default tries HTTP
 only when HTTPS fails, so Subzada listed more addresses. httpx recognizes far
 more technologies overall.
-
-## Where others are better
-
-- Assetfinder answers fastest when a rough list is enough.
-- Subfinder has more sources and years of use behind it. With `-nW` it was faster than
-  Subzada in the earlier rounds.
-- Amass found as much and records how assets relate to each other.
-- httpx is the better choice for detailed probing of a known list.
-
-## Limits of this comparison
-
-The domains are small, and large ones may give another picture. Free sources
-fail and limit requests, which moved the results of every tool between rounds.
-Sources with API keys were not used at all. "Existing hosts" means those that at
-least one of the tools found.
 
 ### Names in pages
 

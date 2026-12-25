@@ -46,6 +46,8 @@ that a service hides in a successful answer.
 | Web checks when the computer has no free ports | 3,773 of 3,773 services found on Windows, where 0.3.0 found between 9 and 623 without a word. The warning itself was seen in tests only |
 | Wildcards with changing addresses, resolvers that lie or fail | in the [lab](benchmark.md#discover-finding-hosts-with-ground-truth), not at a real domain |
 | Delegated sub-zones | offline zone only |
+| Real hosts behind a wildcard, by other records or DNSSEC signature | offline DNS servers only, not at a real signed domain |
+| Real hosts behind a wildcard, by certificate | offline with four kinds of server, and live on `badssl.com` |
 
 ## Speed
 

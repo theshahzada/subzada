@@ -18,6 +18,11 @@ time, and when that can be measured. Nothing here is a promise.
 
 See the [changelog](../CHANGELOG.md), and [comparison.md](comparison.md) for the measurements.
 
+## Done, not released yet
+
+Better wildcard detection, resolvers that check each other, better guessing, a confidence level for every host, and scans in the
+background for agents. See "Unreleased" in the [changelog](../CHANGELOG.md); the effect is measured in [comparison.md](comparison.md).
+
 ## Next
 
 1. **Larger measurements.** The comparison uses four small domains. A larger set

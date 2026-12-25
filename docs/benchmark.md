@@ -103,8 +103,8 @@ Each tool runs several times per domain (`-rounds`, 3 unless set) in its passive
 in a changing order, with an empty configuration unless `-own-config` is given:
 `subzada -d D` (sources, then its own DNS check), `subfinder -d D` and
 `subfinder -d D -nW`, `assetfinder --subs-only D`, `amass enum -d D` followed by
-`amass subs -names -d D` (Amass 5 keeps its results in a database), and
-`sublist3r -d D`. Every name a tool prints is collected, whatever the format.
+`amass subs -names -d D` (Amass 5 keeps its results in a database),
+`bbot -t D -p subdomain-enum -rf passive`, and `sublist3r -d D`. Every name a tool prints is collected, whatever the format.
 
 All names are then checked with a separate DNS client against several
 resolvers (`-resolvers`, by default 1.1.1.1, 8.8.8.8 and 9.9.9.9). A name
