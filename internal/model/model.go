@@ -247,11 +247,13 @@ type Result struct {
 	Baseline    *time.Time     `json:"baseline,omitempty"` // scan the changes refer to
 	Changes     []Change       `json:"changes,omitempty"`
 	Warnings    []string       `json:"warnings,omitempty"`
-	VHosts      []VHost        `json:"vhosts,omitempty"`
-	Storage     []Storage      `json:"storage,omitempty"`
-	Related     []Related      `json:"related,omitempty"`
-	Insights    []Insight      `json:"insights,omitempty"`
-	Strategy    []string       `json:"strategy,omitempty"` // decisions of the automatic mode
+	// SourcesFailed means that every source failed, so most hosts are missing.
+	SourcesFailed bool      `json:"sources_failed,omitempty"`
+	VHosts        []VHost   `json:"vhosts,omitempty"`
+	Storage       []Storage `json:"storage,omitempty"`
+	Related       []Related `json:"related,omitempty"`
+	Insights      []Insight `json:"insights,omitempty"`
+	Strategy      []string  `json:"strategy,omitempty"` // decisions of the automatic mode
 }
 
 // HasMode reports whether the scan ran with mode m.

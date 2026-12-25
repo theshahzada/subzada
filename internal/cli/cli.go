@@ -27,6 +27,7 @@ const (
 	exitOK          = 0
 	exitFailure     = 1
 	exitUsage       = 2
+	exitNoSources   = 3 // the scan ended, but every source had failed
 	exitInterrupted = 130
 )
 
@@ -108,6 +109,8 @@ func (a *App) Main(ctx context.Context, args []string) int {
 		return exitOK
 	case errors.Is(err, context.Canceled):
 		return exitInterrupted
+	case errors.Is(err, errNoSources):
+		return exitNoSources // the scan has warned already
 	case errors.As(err, &ue):
 		fmt.Fprintf(a.Stderr, "subzada: %v\nRun \"subzada help\" for the options.\n", err)
 		return exitUsage

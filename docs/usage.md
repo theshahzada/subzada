@@ -143,6 +143,7 @@ Documentation: https://github.com/theshahzada/subzada
 | 0 | finished |
 | 1 | an error, or `sources test` found a source with problems |
 | 2 | wrong options |
+| 3 | the scan is finished and written, but every source had failed, so most hosts are probably missing |
 | 130 | interrupted; what was found until then is still written |
 
 ## Tab completion

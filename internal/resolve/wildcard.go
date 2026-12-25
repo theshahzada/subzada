@@ -29,6 +29,7 @@ type zone struct {
 	tested    bool
 	wildcard  bool
 	unknown   bool // the probes got no answer, so far
+	changed   bool // invented names exist only since some time in the scan
 	noData    bool // even invented names exist, without an address
 	failures  int
 	addresses bool // some probe got addresses without an alias
@@ -116,6 +117,28 @@ const (
 // Match reports whether answer a for host is what its zone's wildcard gives.
 func (w *Wildcards) Match(ctx context.Context, host string, a Answer) bool {
 	return w.Judge(ctx, host, a) == Same
+}
+
+// Canary asks for one more invented name in the zone. It reports true if such
+// names began to exist since the first test, because a resolver invents
+// answers now or the owner added a wildcard. Judge then knows the new answers.
+func (w *Wildcards) Canary(ctx context.Context, zoneName string) bool {
+	z := w.zone(zoneName)
+	host := randomLabel() + "." + zoneName
+	if len(host) > 253 {
+		return false
+	}
+	a := w.pool.Lookup(ctx, host, true)
+	news := (a.Status == model.Live || len(a.CNAME) > 0) && w.Judge(ctx, host, a) == Own && w.pool.Confirm(ctx, host, a) && ctx.Err() == nil
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	if news {
+		z.changed = true
+		z.record(host, a)
+		z.probes, z.quiet, z.ipQuiet, z.netQuiet, z.nameQuiet = 0, 0, 0, 0, 0
+		w.learn(ctx, z, zoneName)
+	}
+	return z.changed
 }
 
 // NoData reports whether every name in the zone exists without an address, so
@@ -328,6 +351,12 @@ func (w *Wildcards) probe(ctx context.Context, z *zone, name string) bool {
 	if !a.Status.Exists() || a.Status == model.NoAddress && len(a.CNAME) == 0 {
 		return false
 	}
+	z.record(host, a)
+	return true
+}
+
+// record learns from the answer for an invented name.
+func (z *zone) record(host string, a Answer) {
 	z.wildcard = true
 	ips, nets, aliases := len(z.ips), len(z.nets), len(z.aliases)
 	for _, ip := range a.Addrs() {
@@ -348,5 +377,4 @@ func (w *Wildcards) probe(ctx context.Context, z *zone, name string) bool {
 	count(&z.netQuiet, len(z.nets) > nets)
 	count(&z.nameQuiet, len(z.aliases) > aliases)
 	z.quiet = min(z.ipQuiet, z.nameQuiet)
-	return true
 }

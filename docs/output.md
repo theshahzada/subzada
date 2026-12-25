@@ -25,6 +25,7 @@ every file format next to each other.
 |---|---|
 | `domain`, `started`, `tool`, `modes` | what ran, and when |
 | `partial` | `true` when the scan was interrupted |
+| `sources_failed` | `true` when every source failed, so most hosts are probably missing |
 | `stats` | counters |
 | `coverage` | hosts named by sources (`observed`), how many there are at least (`estimated`), and the counts behind it |
 | `hosts` | the hosts |

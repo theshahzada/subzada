@@ -1,12 +1,14 @@
 # Benchmark harness
 
 `scripts/bench` compares Subzada with other tools in a way that anyone can
-repeat, and writes the results as JSON and Markdown. It has three modes.
+repeat, and writes the results as JSON and Markdown. It has four modes.
 
 ```
 go build -o bench ./scripts/bench
 ./bench lab  -subzada ./subzada -httpx httpx                 # ground truth, offline
 ./bench discover -bin old=./subzada-old -bin new=./subzada    # ground truth, two builds
+go build -tags lab -o subzada-lab ./cmd/subzada
+./bench techniques -subzada ./subzada-lab                      # what each technique finds
 ./bench real -domains vulnweb.com,testfire.net -bin subzada=./subzada \
              -bin sublist3r=/path/to/sublist3r.py              # real domains
 ```
@@ -83,6 +85,17 @@ domain, and only some of them take a list of names. A score for them here would 
 
 The author of Subzada also wrote the lab. It shows whether a change helps and whether errors slip in, not how much
 Subzada would find at a real company. Its names follow patterns that suit guessing.
+
+## `techniques`: what each technique finds
+
+A second, smaller lab: 97 hosts in 13 groups, and each group can be reached by one technique only, such as a transfer of a
+sub-zone, an SPF record or a naming pattern. It has traps too, and in one configuration the only resolver begins to invent answers in the
+middle of the scan. It was written separately from the changes in `discover`, without knowing them, and found a mistake in them:
+5,980 invented hosts in that configuration, now 0.
+
+It needs a build with `-tags lab`, because its name servers do not listen on the usual port. Without that tag, transfers are the one
+thing it cannot measure. Every group was designed around something that Subzada can do, so 100 % here means that
+each technique works, and not that Subzada finds everything.
 
 ## `real`: real domains, checked independently
 

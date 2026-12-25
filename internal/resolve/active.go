@@ -23,6 +23,53 @@ var Services = []string{
 	"_vlmcs._tcp", "_etcd-server._tcp", "_etcd-client._tcp", "_mongodb._tcp", "_puppet._tcp", "_collab-edge._tls",
 }
 
+// maxSPFLookups is the limit of RFC 7208 for the DNS lookups of one SPF check.
+const maxSPFLookups = 10
+
+// MailPolicy returns the text of the mail policy records of root that name
+// hosts: its SPF record and the SPF records it includes or redirects to
+// within root, and its DMARC record. When root publishes an MTA-STS policy,
+// the policy host is returned as well.
+func (p *Pool) MailPolicy(ctx context.Context, root string) (texts, hosts []string) {
+	queue, seen := []string{root}, map[string]bool{}
+	for lookups := 0; len(queue) > 0 && lookups < maxSPFLookups && ctx.Err() == nil; lookups++ {
+		d := queue[0]
+		queue = queue[1:]
+		if seen[d] {
+			continue
+		}
+		seen[d] = true
+		for _, r := range p.Records(ctx, d, []uint16{dns.TypeTXT}) {
+			if !strings.HasPrefix(strings.ToLower(r.Value), "v=spf1") {
+				continue
+			}
+			texts = append(texts, r.Value)
+			for f := range strings.FieldsSeq(r.Value) {
+				f = strings.ToLower(f)
+				_, target, ok := strings.Cut(f, "include:")
+				if !ok {
+					_, target, ok = strings.Cut(f, "redirect=")
+				}
+				if target = strings.TrimSuffix(target, "."); ok && names.Under(target, root) && !seen[target] {
+					queue = append(queue, target)
+				}
+			}
+		}
+	}
+	for _, r := range p.Records(ctx, "_dmarc."+root, []uint16{dns.TypeTXT}) {
+		if strings.HasPrefix(strings.ToLower(r.Value), "v=dmarc1") {
+			texts = append(texts, r.Value)
+		}
+	}
+	for _, r := range p.Records(ctx, "_mta-sts."+root, []uint16{dns.TypeTXT}) {
+		if strings.HasPrefix(strings.ToLower(r.Value), "v=stsv1") {
+			hosts = append(hosts, "mta-sts."+root)
+			break
+		}
+	}
+	return texts, hosts
+}
+
 // Transfer attempts a zone transfer of zone from each of its name servers and
 // returns every owner name and host target received. port is normally "53".
 // allow says which addresses may be contacted, because the owner of the zone

@@ -498,3 +498,27 @@ func TestKnownNamesFromAPipe(t *testing.T) {
 		t.Errorf("%d %s %s", code, out, errs)
 	}
 }
+
+func TestExitCodeWhenEverySourceFails(t *testing.T) {
+	e := newEnv(t)
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "down", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(down.Close)
+	e.app.Endpoints["anubis"] = down.URL
+	for _, mode := range [][]string{{"--passive"}, nil} {
+		out, errOut, code := e.scan(append([]string{"-d", "example.com", "--json"}, mode...)...)
+		if code != exitNoSources {
+			t.Errorf("%v: code %d, want %d; %s", mode, code, exitNoSources, errOut)
+		}
+		if !strings.Contains(errOut, "every source failed") {
+			t.Errorf("%v: the warning is missing: %s", mode, errOut)
+		}
+		var doc struct {
+			Scans []model.Result `json:"scans"`
+		}
+		if err := json.Unmarshal([]byte(out), &doc); err != nil || len(doc.Scans) != 1 || !doc.Scans[0].SourcesFailed {
+			t.Errorf("%v: the results must still be written and say so: %v %q", mode, err, out)
+		}
+	}
+}

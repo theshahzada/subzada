@@ -32,8 +32,15 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "noop" {
 		return // used as an empty source plugin in the lab
 	}
+	if len(os.Args) > 2 && os.Args[1] == "emit" { // the source of the techniques lab
+		if err := emit(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "bench:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: bench lab|discover|real [options]; bench lab -h for the options")
+		fmt.Fprintln(os.Stderr, "usage: bench lab|discover|techniques|real [options]; bench lab -h for the options")
 		os.Exit(2)
 	}
 	var err error
@@ -42,10 +49,12 @@ func main() {
 		err = lab(os.Args[2:])
 	case "discover":
 		err = discover(os.Args[2:])
+	case "techniques":
+		err = techniques(os.Args[2:])
 	case "real":
 		err = real(os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown mode %q: use lab, discover or real", os.Args[1])
+		err = fmt.Errorf("unknown mode %q: use lab, discover, techniques or real", os.Args[1])
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "bench:", err)

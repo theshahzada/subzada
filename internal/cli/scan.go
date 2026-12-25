@@ -317,6 +317,9 @@ func (a *App) scan(ctx context.Context, args []string) error {
 			return ctx.Err()
 		}
 		if in.watch == 0 {
+			if slices.ContainsFunc(results, func(r *model.Result) bool { return r.SourcesFailed }) {
+				return errNoSources
+			}
 			return nil
 		}
 		u.info(fmt.Sprintf("next scan at %s", time.Now().Add(in.watch).Format("15:04:05")))
@@ -327,6 +330,11 @@ func (a *App) scan(ctx context.Context, args []string) error {
 		}
 	}
 }
+
+// errNoSources ends a scan in which every source failed for at least one
+// domain. Its results are written; the exit code tells scripts that most
+// hosts are probably missing.
+var errNoSources = errors.New("every source failed")
 
 // apply turns the mode flags into options.
 func (s *scanArgs) apply(o *config.Options, fs *flag.FlagSet) error {

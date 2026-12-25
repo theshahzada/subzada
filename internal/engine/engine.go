@@ -105,6 +105,8 @@ type host struct {
 	sources map[string]bool
 	settled bool // announced to the observer
 
+	unproven bool // a guess that waits for the next canary
+
 	unsure   bool // whether the zone has a wildcard is unknown
 	disputed bool // resolvers disagreed, and the majority decided
 }
@@ -123,6 +125,7 @@ type scan struct {
 	hints    map[string]bool     // names without address that have children
 	leads    []string            // names seen in answers, not looked at yet
 	followed int                 // how many leads there were
+	unproven map[string][]string // guesses that exist, by zone, since the zone's last canary
 	silent   map[string]string   // guesses without an answer, and who made them
 	visited  map[string]bool     // zones that recursion has dealt with
 	zoned    map[string]bool     // sub-zones that the zone checks have dealt with
@@ -134,6 +137,9 @@ type scan struct {
 	accepted map[string]bool // wildcard look-alikes that an earlier scan accepted
 	series   map[string]int  // wildcard look-alikes by pattern; -1 once one is real
 	warnings []string
+
+	sourcesFailed bool         // every one that was asked
+	dropped       atomic.Int64 // guesses that were taken back
 
 	seed         maphash.Seed
 	wildcardHits atomic.Int64
@@ -150,7 +156,7 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 	own := *e // the automatic mode changes the options of this scan only
 	s := &scan{
 		Engine: &own, root: root, scope: scope, started: time.Now().UTC(),
-		hosts: map[string]*host{}, tried: map[uint64]struct{}{}, hints: map[string]bool{}, silent: map[string]string{},
+		hosts: map[string]*host{}, tried: map[uint64]struct{}{}, hints: map[string]bool{}, silent: map[string]string{}, unproven: map[string][]string{},
 		visited: map[string]bool{}, zoned: map[string]bool{}, guesses: e.Options.Permutations,
 		reports: map[string]*model.SourceReport{}, accepted: map[string]bool{}, series: map[string]int{}, seed: maphash.MakeSeed(),
 	}
@@ -290,6 +296,7 @@ func (s *scan) passive(ctx context.Context) {
 	}
 	s.mu.Unlock()
 	if failed > 0 && failed == asked && ctx.Err() == nil {
+		s.sourcesFailed = true
 		s.warn("every source failed, so most hosts are probably missing: check the network, or try again later")
 	}
 }
@@ -430,11 +437,18 @@ func (s *scan) check(ctx context.Context, name string) {
 	if parentOnly {
 		s.hints[name] = true
 	}
-	announce := h.Reportable() && !h.settled
-	h.settled = h.settled || announce
+	s.mu.Unlock()
+	s.announce(h)
+}
+
+// announce tells the observer about h, once, when it is certain enough.
+func (s *scan) announce(h *host) {
+	s.mu.Lock()
+	ready := h.Reportable() && !h.settled && !h.unproven
+	h.settled = h.settled || ready
 	c := h.Host
 	s.mu.Unlock()
-	if announce {
+	if ready {
 		s.Observer.Host(s.root, c)
 	}
 }
@@ -565,6 +579,7 @@ func (s *scan) guess(ctx context.Context, phase, src string, candidates iter.Seq
 		s.Observer.Phase(s.root, phase, total)
 	}
 	var hits atomic.Int64
+	dropped := s.dropped.Load()
 	ch := make(chan string, s.Options.DNSWorkers)
 	var wg sync.WaitGroup
 	for range s.Options.DNSWorkers {
@@ -589,8 +604,47 @@ func (s *scan) guess(ctx context.Context, phase, src string, candidates iter.Seq
 	}
 	close(ch)
 	wg.Wait()
+	s.mu.Lock()
+	zones := slices.Collect(maps.Keys(s.unproven))
+	s.mu.Unlock()
+	forEach(ctx, zones, s.Options.DNSWorkers, func(z string) { s.canary(ctx, z) })
 	s.follow(ctx)
-	return int(hits.Load())
+	return int(hits.Load() - s.dropped.Load() + dropped)
+}
+
+// canaryEvery is how many guesses may turn out to exist in a zone before
+// another invented name is tried there.
+const canaryEvery = 20
+
+// canary checks that names which cannot exist still do not, because a resolver
+// can begin to invent answers in the middle of a scan. If they do, the guesses
+// since the last canary are judged again.
+func (s *scan) canary(ctx context.Context, zone string) {
+	s.mu.Lock()
+	recent := s.unproven[zone]
+	delete(s.unproven, zone)
+	s.mu.Unlock()
+	invented := s.Options.WildcardMode != "off" && s.wild.Canary(ctx, zone)
+	dropped := 0
+	for _, name := range recent {
+		s.mu.Lock()
+		h := s.hosts[name]
+		a := resolve.Answer{Status: h.Status, A: h.A, AAAA: h.AAAA, CNAME: h.CNAME}
+		s.mu.Unlock()
+		same := invented && s.judge(ctx, name, a) == resolve.Same
+		s.mu.Lock()
+		h.unproven = false
+		if same {
+			h.Status, h.WildcardMatch = model.Wildcard, true
+			dropped++
+		}
+		s.mu.Unlock()
+		s.announce(h)
+	}
+	if invented {
+		s.dropped.Add(int64(dropped))
+		s.warn("names that cannot exist began to exist below " + zone + " during the scan: a resolver invents answers, or there is a new wildcard")
+	}
 }
 
 // first reports whether name was neither guessed nor known before.
@@ -651,8 +705,21 @@ func (s *scan) try(ctx context.Context, name, src string) bool {
 	if ctx.Err() != nil || !s.Pool.Confirm(ctx, name, a) {
 		return false
 	}
-	if _, ok, _ := s.add(name, src); ok {
+	if _, ok, fresh := s.add(name, src); ok {
+		s.mu.Lock()
+		s.hosts[name].unproven = fresh
+		s.mu.Unlock()
 		s.check(ctx, name)
+		if fresh {
+			zone := names.Parent(name)
+			s.mu.Lock()
+			s.unproven[zone] = append(s.unproven[zone], name)
+			full := len(s.unproven[zone]) >= canaryEvery
+			s.mu.Unlock()
+			if full {
+				s.canary(ctx, zone)
+			}
+		}
 	}
 	return true
 }
@@ -688,6 +755,11 @@ func (s *scan) mine(ctx context.Context) {
 	s.Observer.Phase(s.root, "DNS records", 0)
 	records := s.Pool.Records(ctx, s.root, resolve.ApexTypes)
 	found, servers := named(records, s.root)
+	texts, hosts := s.Pool.MailPolicy(ctx, s.root)
+	for _, t := range texts {
+		found = append(found, names.Extract(t, s.root)...)
+	}
+	found = append(found, hosts...)
 	s.mu.Lock()
 	if h := s.hosts[s.root]; h != nil {
 		h.Records = records
@@ -1168,6 +1240,7 @@ func (s *scan) finish(ctx context.Context, q0, t0 int64) *model.Result {
 		}
 	}
 	st.DurationMS = time.Since(s.started).Milliseconds()
+	r.SourcesFailed = s.sourcesFailed
 	r.Warnings = s.warnings
 	if s.Store != nil {
 		if _, err := s.Store.Save(r); err != nil {

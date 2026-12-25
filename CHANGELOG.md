@@ -9,6 +9,7 @@ Changed behaviour, please read before updating:
 - `subzada mcp --allow` alone now lets an agent use only the modes `passive` and `standard`. The modes `learn`,
   `probe` and `auto`, and checking names that the agent proposes, need `--allow-active` as well
 - the answer of `list_scans` is an object with the field `domains` instead of a bare list
+- the exit code is 3 instead of 0 when every source failed; the results are still written, with `sources_failed` in JSON
 - `--auto` leaves out stages that you switch off, for example with `--brute=false`
 - screenshots load nothing from hosts outside the scope, so pages that use other hosts for fonts, scripts or
   pictures can look incomplete
@@ -19,6 +20,7 @@ More accurate:
 - a name is given up only when a second resolver agrees, and a third one decides when they do not. A resolver that
   keeps being outvoted is no longer used, and a warning names it. Before, one bad resolver could hide a third of
   the real hosts
+- when resolvers begin to invent answers in the middle of a scan, the guesses affected are taken back
 - a zone whose test for a wildcard gets no answer is no longer treated as one without a wildcard
 - `confidence` and its reason for every host in JSON, CSV, HTML, `explain` and for agents
 - a host that was found by guessing keeps its origin in later scans
@@ -28,6 +30,7 @@ Finds more:
 - on targets with many hosts, the most plausible variations are tried first, wherever they are in the alphabet
 - names in aliases and records of any host are followed, not only those of the main domain
 - guesses without an answer are repeated at the end, and those that stay open are counted in a warning
+- hosts named in the domain's SPF records and those it includes, in its DMARC record and by MTA-STS
 - with zone checks, sub-zones with name servers of their own are checked too
 - crt.sh, the Web Archive, Common Crawl and RapidDNS get more tries when they are overloaded
 

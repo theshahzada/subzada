@@ -667,7 +667,7 @@ func (s *mcpServer) scan(ctx context.Context, in toolArgs) (any, error) {
 	if _, err := s.capture(func(a *App) error {
 		a.plainModes = true
 		return a.scan(ctx, args)
-	}); err != nil {
+	}); err != nil && !errors.Is(err, errNoSources) { // the overview has the warning
 		return nil, err
 	}
 	v, err := s.overview(in.Domain)
