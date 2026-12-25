@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -118,5 +120,26 @@ func TestToolPaths(t *testing.T) {
 	delete(b, "subfinder-nW")
 	if b.path("subfinder-nW") != "/x/subfinder" || b.path("amass") != "amass" {
 		t.Error("the path of the tool does not serve its variant")
+	}
+}
+
+func TestBBOTNamesAfterTheTimeLimit(t *testing.T) {
+	dir := t.TempDir()
+	log := `{"type": "SCAN", "data_json": {"id": "x.example.com"}}
+{"type": "DNS_NAME", "data": "www.example.com"}
+{"type": "DNS_NAME_UNRESOLVED", "data": "old.example.com"}
+{"type": "DNS_NAME", "data": "ns1.elsewhere.net"}
+{"type": "DNS_NA`
+	if err := os.WriteFile(filepath.Join(dir, "output.json"), []byte(log), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := extract(bbotNames(dir), "example.com"); len(got) != 1 || !got["www.example.com"] {
+		t.Errorf("without the final list: %v", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "subdomains.txt"), []byte("mail.example.com\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := extract(bbotNames(dir), "example.com"); len(got) != 1 || !got["mail.example.com"] {
+		t.Errorf("with the final list: %v", got)
 	}
 }

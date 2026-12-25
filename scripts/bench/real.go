@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"maps"
@@ -27,7 +28,7 @@ type tool struct {
 	// then, if set, runs after argv and prints the names; Amass 5 keeps its
 	// results in a database that "amass subs" reads.
 	then   func(bin, domain string) []string
-	result func(outFile string) string // where the names are, if not in outFile
+	result func(outFile string) string // reads the names, if they are not simply in outFile
 }
 
 var tools = []tool{
@@ -37,10 +38,10 @@ var tools = []tool{
 	{name: "assetfinder", argv: func(b, d, _ string) []string { return []string{b, "--subs-only", d} }},
 	{name: "amass", argv: func(b, d, _ string) []string { return []string{b, "enum", "-d", d} },
 		then: func(b, d string) []string { return []string{b, "subs", "-names", "-d", d} }},
-	// BBOT writes into a directory; its list appears when the scan ends.
+	// BBOT writes into a directory.
 	{name: "bbot", file: true, argv: func(b, d, f string) []string {
 		return []string{b, "-t", d, "-p", "subdomain-enum", "-rf", "passive", "-y", "-om", "subdomains", "-o", filepath.Dir(f), "-n", filepath.Base(f)}
-	}, result: func(f string) string { return filepath.Join(f, "subdomains.txt") }},
+	}, result: bbotNames},
 	{name: "sublist3r", file: true, argv: func(b, d, f string) []string { return []string{b, "-d", d, "-o", f, "-n"} }},
 }
 
@@ -146,6 +147,23 @@ func real(args []string) error {
 	return write(*out, "real", res, realMarkdown(res))
 }
 
+// bbotNames reads BBOT's list. BBOT writes that only when a scan ends by
+// itself; after the time limit, what it found is in its log of events.
+func bbotNames(dir string) string {
+	if b, err := os.ReadFile(filepath.Join(dir, "subdomains.txt")); err == nil {
+		return string(b)
+	}
+	var out strings.Builder
+	b, _ := os.ReadFile(filepath.Join(dir, "output.json"))
+	for line := range strings.Lines(string(b)) {
+		var e struct{ Type, Data any }
+		if json.Unmarshal([]byte(line), &e) == nil && e.Type == "DNS_NAME" {
+			fmt.Fprintln(&out, e.Data)
+		}
+	}
+	return out.String()
+}
+
 // runTool runs t once, with a home directory of its own unless ownConfig is set.
 func runTool(ctx context.Context, t tool, bin, domain, dir string, limit time.Duration, ownConfig bool) (Run, []string) {
 	dir = filepath.Join(dir, domain)
@@ -174,10 +192,11 @@ func runTool(ctx context.Context, t tool, bin, domain, dir string, limit time.Du
 	}
 	if t.file {
 		if t.result != nil {
-			f = t.result(f)
+			text = t.result(f)
+		} else {
+			b, _ := os.ReadFile(f)
+			text = string(b)
 		}
-		b, _ := os.ReadFile(f)
-		text = string(b)
 	}
 	return r, slices.Sorted(maps.Keys(extract(text, domain)))
 }
