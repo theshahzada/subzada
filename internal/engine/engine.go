@@ -413,7 +413,7 @@ func (s *scan) check(ctx context.Context, name string) {
 	if a.Status == model.Dead || a.Status == model.Dangling {
 		a, disputed = s.Pool.Vote(ctx, name, a, true)
 	}
-	verdict := s.judge(ctx, name, a)
+	verdict := s.judge(ctx, name, a, true)
 	if ctx.Err() != nil {
 		return
 	}
@@ -468,11 +468,18 @@ func (s *scan) pointless(name string) bool {
 	return true
 }
 
-func (s *scan) judge(ctx context.Context, name string, a resolve.Answer) resolve.Verdict {
+// judge compares the answer for name with the wildcard of its zone. thorough
+// spends a few more queries on a name that looks like it, which is worth it for
+// names that somebody has seen, and not for thousands of guesses.
+func (s *scan) judge(ctx context.Context, name string, a resolve.Answer, thorough bool) resolve.Verdict {
 	if s.Options.WildcardMode == "off" || name == s.root || a.Status != model.Live && len(a.CNAME) == 0 {
 		return resolve.Own
 	}
-	return s.wild.Judge(ctx, name, a)
+	v := s.wild.Judge(ctx, name, a)
+	if v == resolve.Same && s.wild.OwnRecord(ctx, name, names.Parent(name), a, thorough) {
+		return resolve.Own
+	}
+	return v
 }
 
 // corroboration is how many independent sources must know a name that answers
@@ -631,7 +638,7 @@ func (s *scan) canary(ctx context.Context, zone string) {
 		h := s.hosts[name]
 		a := resolve.Answer{Status: h.Status, A: h.A, AAAA: h.AAAA, CNAME: h.CNAME}
 		s.mu.Unlock()
-		same := invented && s.judge(ctx, name, a) == resolve.Same
+		same := invented && s.judge(ctx, name, a, false) == resolve.Same
 		s.mu.Lock()
 		h.unproven = false
 		if same {
@@ -694,7 +701,7 @@ func (s *scan) try(ctx context.Context, name, src string) bool {
 		s.mu.Unlock()
 		return false
 	}
-	switch s.judge(ctx, name, a) {
+	switch s.judge(ctx, name, a, false) {
 	case resolve.Same:
 		s.wildcardHits.Add(1)
 		return false
@@ -1054,7 +1061,63 @@ func (s *scan) allRecords(ctx context.Context) {
 
 // ---- Stage 5: HTTP ----
 
+// maxCertified limits how many names that look like a wildcard are checked for
+// a certificate of their own.
+const maxCertified = 200
+
+// certified looks at the names that sources know but that answer like the
+// zone's wildcard. A server that has a certificate for exactly this name was set up
+// for it. No such certificate means nothing: *.example.com fits every name.
+func (s *scan) certified(ctx context.Context) {
+	if s.Options.WildcardMode != "smart" {
+		return
+	}
+	addrs := map[string][]string{}
+	s.mu.Lock()
+	for n, h := range s.hosts {
+		if h.Status == model.Wildcard && len(h.A)+len(h.AAAA) > 0 && s.series[pattern(n)] <= maxSeries {
+			addrs[n] = slices.Concat(h.A, h.AAAA)
+		}
+	}
+	s.mu.Unlock()
+	all := slices.Sorted(maps.Keys(addrs))
+	if len(all) == 0 || ctx.Err() != nil {
+		return
+	}
+	if skipped := len(all) - maxCertified; skipped > 0 {
+		all = all[:maxCertified]
+		s.warn(plural(skipped, "name") + " that answer like a wildcard were not checked for a certificate of their own")
+	}
+	s.Observer.Phase(s.root, "certificates of possible wildcard names", len(all))
+	var mu sync.Mutex
+	own := map[string][]string{} // by zone
+	forEach(ctx, all, s.Options.ProbeWorkers, func(n string) {
+		if slices.Contains(s.Prober.CertNames(ctx, n, addrs[n]), n) {
+			mu.Lock()
+			own[names.Parent(n)] = append(own[names.Parent(n)], n)
+			mu.Unlock()
+		}
+		s.Observer.Tick(s.root, 1)
+	})
+	forEach(ctx, slices.Sorted(maps.Keys(own)), s.Options.ProbeWorkers, func(zone string) {
+		// Some servers make a certificate for whatever name they are asked for.
+		fake := resolve.Invent(zone)
+		if slices.Contains(s.Prober.CertNames(ctx, fake, addrs[own[zone][0]]), fake) || ctx.Err() != nil {
+			return
+		}
+		for _, n := range own[zone] {
+			s.mu.Lock()
+			h := s.hosts[n]
+			h.Status = model.Live
+			h.sources[srcHTTP] = true
+			s.mu.Unlock()
+			s.announce(h)
+		}
+	})
+}
+
 func (s *scan) probe(ctx context.Context) {
+	s.certified(ctx)
 	done := map[string]bool{}
 	// Certificates and headers name further hosts, which are probed as well. Two
 	// extra rounds are enough in practice and guarantee an end.
@@ -1280,7 +1343,7 @@ func (h *host) confidence() (level, basis string) {
 	}
 	switch {
 	case h.WildcardMatch:
-		return model.Likely, "answers like the zone's wildcard, but certificates or several sources name it"
+		return model.Likely, "answers like the zone's wildcard, but a certificate or several sources name it"
 	case h.unsure:
 		return model.Unverified, "DNS answers, but whether the zone has a wildcard could not be found out"
 	case h.disputed:

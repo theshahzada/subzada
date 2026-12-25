@@ -343,6 +343,11 @@ func subdomainCenter(base string) Source {
 			for _, n := range l {
 				q.Emit(n)
 			}
+			// Free access gives a random selection of 500, another one each time.
+			// Collecting them with many requests would get around that limit.
+			if err == nil && len(l) == 500 {
+				return errPages
+			}
 			return err
 		})
 }

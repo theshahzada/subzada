@@ -41,6 +41,7 @@ type zone struct {
 	ips       map[string]bool
 	nets      map[string]bool
 	aliases   map[string]bool
+	shape     shape
 	sticky    int8 // whether a random name keeps its answer: 0 unknown, 1 yes, -1 no
 }
 

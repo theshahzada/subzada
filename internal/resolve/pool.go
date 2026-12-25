@@ -133,7 +133,7 @@ func (p *Pool) Verify(ctx context.Context) (dropped map[string]string, err error
 		wg.Go(func() {
 			ask := func(name string) (m *dns.Msg, err error) {
 				for range 2 {
-					if m, err = s.exchange(ctx, name, dns.TypeA, min(p.cfg.Timeout, time.Second)); err == nil {
+					if m, err = s.exchange(ctx, name, dns.TypeA, false, min(p.cfg.Timeout, time.Second)); err == nil {
 						return m, nil
 					}
 				}
@@ -186,6 +186,15 @@ func (p *Pool) Verify(ctx context.Context) (dropped map[string]string, err error
 // timeouts, SERVFAIL and REFUSED. avoid lists servers that must not be used
 // first, for getting a second opinion.
 func (p *Pool) Exchange(ctx context.Context, name string, qtype uint16, avoid ...*server) (*dns.Msg, *server, error) {
+	return p.ask(ctx, name, qtype, false, avoid)
+}
+
+// ExchangeSigned is Exchange with the signatures of the answer, if there are any.
+func (p *Pool) ExchangeSigned(ctx context.Context, name string, qtype uint16, avoid ...*server) (*dns.Msg, *server, error) {
+	return p.ask(ctx, name, qtype, true, avoid)
+}
+
+func (p *Pool) ask(ctx context.Context, name string, qtype uint16, signed bool, avoid []*server) (*dns.Msg, *server, error) {
 	tried := avoid
 	for range p.cfg.Retries + 1 {
 		if err := p.limiter.Wait(ctx); err != nil {
@@ -193,7 +202,7 @@ func (p *Pool) Exchange(ctx context.Context, name string, qtype uint16, avoid ..
 		}
 		s := p.pick(tried)
 		p.queries.Add(1)
-		m, err := s.exchange(ctx, name, qtype, p.cfg.Timeout)
+		m, err := s.exchange(ctx, name, qtype, signed, p.cfg.Timeout)
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
@@ -385,15 +394,18 @@ func (s *server) cost() float64 {
 	return s.latency * float64(1+s.inflight/50) * float64(int(1)<<min(s.streak, restAfter))
 }
 
-func (s *server) exchange(ctx context.Context, name string, qtype uint16, timeout time.Duration) (*dns.Msg, error) {
+func (s *server) exchange(ctx context.Context, name string, qtype uint16, signed bool, timeout time.Duration) (*dns.Msg, error) {
 	s.mu.Lock()
 	s.inflight++
 	s.mu.Unlock()
 	begin := time.Now()
-	m, err := s.conns[rand.IntN(socketsPerServer)].exchange(ctx, name, qtype, timeout)
+	m, err := s.conns[rand.IntN(socketsPerServer)].exchange(ctx, name, qtype, signed, timeout)
 	if err == nil && m.Truncated {
 		c := dns.Client{Net: "tcp", Timeout: timeout}
 		req := new(dns.Msg).SetQuestion(dns.Fqdn(name), qtype)
+		if signed {
+			req.SetEdns0(1232, true)
+		}
 		if full, _, tcpErr := c.ExchangeContext(ctx, req, s.addr); tcpErr == nil {
 			m = full
 		}
@@ -480,9 +492,9 @@ func (c *conn) read() {
 	}
 }
 
-func (c *conn) exchange(ctx context.Context, name string, qtype uint16, timeout time.Duration) (*dns.Msg, error) {
+func (c *conn) exchange(ctx context.Context, name string, qtype uint16, signed bool, timeout time.Duration) (*dns.Msg, error) {
 	req := new(dns.Msg).SetQuestion(dns.Fqdn(name), qtype)
-	req.SetEdns0(1232, false)
+	req.SetEdns0(1232, signed)
 	w := &waiter{name: req.Question[0].Name, qtype: qtype, reply: make(chan *dns.Msg, 1)}
 	c.mu.Lock()
 	if len(c.pending) >= 60000 {
@@ -523,6 +535,9 @@ func (c *conn) exchange(ctx context.Context, name string, qtype uint16, timeout 
 }
 
 const labelChars = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+// Invent returns a name in zone that will not exist by accident.
+func Invent(zone string) string { return randomLabel() + "." + zone }
 
 // randomLabel returns a label that will not exist by accident.
 func randomLabel() string {

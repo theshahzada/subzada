@@ -231,6 +231,47 @@ func (p *Prober) Host(ctx context.Context, host string, addrs, cname []string) [
 	return out
 }
 
+// CertNames returns the names in the certificate that one of addrs shows for
+// host. It sends no request. With a proxy it does nothing.
+func (p *Prober) CertNames(ctx context.Context, host string, addrs []string) []string {
+	if p.cfg.Proxy != nil {
+		return nil
+	}
+	for _, a := range p.reachable(addrs) {
+		if p.limiter.Wait(ctx) != nil {
+			return nil
+		}
+		c, err := p.dial(ctx, "tcp", net.JoinHostPort(a, p.certPort()))
+		if err != nil {
+			continue
+		}
+		t := tls.Client(c, &tls.Config{ServerName: host, InsecureSkipVerify: true, MinVersion: tls.VersionTLS10}) //nolint:gosec // read, not trusted
+		hs, cancel := context.WithTimeout(ctx, p.cfg.Timeout)
+		err = t.HandshakeContext(hs)
+		cancel()
+		_ = c.Close()
+		if err != nil {
+			return nil
+		}
+		var out []string
+		if certs := t.ConnectionState().PeerCertificates; len(certs) > 0 {
+			for _, n := range certs[0].DNSNames {
+				out = append(out, strings.ToLower(n))
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// certPort is 443, or the first port if that is not to be probed.
+func (p *Prober) certPort() string {
+	if slices.Contains(p.cfg.Ports, 443) {
+		return "443"
+	}
+	return strconv.Itoa(p.cfg.Ports[0])
+}
+
 func schemes(port int) []string {
 	switch port {
 	case 80, 8080, 8000, 8888, 3000:

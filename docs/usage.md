@@ -251,6 +251,11 @@ and compares.
 - `strict` drops every such name.
 - `off` keeps them all.
 
+A name also counts as real when it has a type of record that invented names of the zone lack, or lacks one that they
+have, because a name with an entry of its own takes nothing from the wildcard. In zones with DNSSEC the signature shows
+which entry answered. With `--probe`, `smart` also asks up to 200 of the remaining names' web servers for their certificate and keeps those
+with a certificate for exactly this name. A certificate for `*.example.com` proves nothing, and neither does a missing one.
+
 ## Scope
 
 `--exclude dev.example.com` leaves out one host, `--exclude '*.dev.example.com'`

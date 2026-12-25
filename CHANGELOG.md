@@ -28,6 +28,10 @@ More accurate:
 Finds more:
 
 - on targets with many hosts, the most plausible variations are tried first, wherever they are in the alphabet
+- a real host whose address looks like the wildcard's is recognized by its other records, and in zones with DNSSEC by
+  the signature. This also helps when a load balancer gives every name a fixed address
+- with `--probe`, a name that looks like a wildcard answer is kept when its server has a certificate for exactly this name.
+  On `badssl.com` this found 56 hosts instead of 48 from the same names, and lost none
 - names in aliases and records of any host are followed, not only those of the main domain
 - guesses without an answer are repeated at the end, and those that stay open are counted in a warning
 - hosts named in the domain's SPF records and those it includes, in its DMARC record and by MTA-STS
@@ -46,6 +50,7 @@ Fixed:
 - web checks of thousands of hosts could lose most services without a word when the computer had no free
   ports. They now wait, and say so
 - `ai.max_cost` also works when the service adds a date to the model's name, and stops when a price is unknown
+- `subdomaincenter` says when its free limit cut the list; it gives a random selection then
 - a source that stops at a page limit says so instead of reporting success
 - interrupted scans no longer push the last complete scan out of the history
 - a server that answers "no data" for every name no longer causes thousands of queries
