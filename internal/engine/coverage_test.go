@@ -58,7 +58,7 @@ func TestCoverage(t *testing.T) {
 	passive := map[string]bool{"a": true, "b": true, "c": true}
 	host := func(sources ...string) *model.Host { return &model.Host{Status: model.Live, Sources: sources} }
 	hosts := []*model.Host{host("a"), host("b"), host("c"), host("a", "bruteforce"), host("a", "b"), host("a", "b", "c"), host("bruteforce"),
-		{Status: model.Dead, Sources: []string{"a"}}}
+		{Status: model.Dead, Sources: []string{"a"}}, {Status: model.NoAddress, Sources: []string{"b"}}}
 	// 6 observed, 4 by one source, 1 by two: 6 + 2/3 * 4*3/(2*2) = 8
 	if c := coverage(hosts, passive); c == nil || *c != (model.Coverage{Observed: 6, Estimated: 8, Sources: 3, Once: 4, Twice: 1}) {
 		t.Errorf("%+v", c)

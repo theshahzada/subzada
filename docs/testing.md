@@ -39,7 +39,9 @@ that a service hides in a successful answer.
 |---|---|
 | Test suite on Windows 11 and Linux (WSL 2) | passed |
 | Builds for Linux, Windows, macOS (each Intel and ARM) and FreeBSD | all compile; only the ones for Windows and Linux on Intel were run |
-| Race detector | **not run for these changes yet**; it runs on GitHub with the next push |
+| Race detector on Linux (WSL 2) | no races in 19 packages |
+| Known vulnerabilities (`govulncheck`) | none |
+| Checking names in the lab | 5,000 of 5,000 hosts right among 6,751 names, none wrong |
 | Agent interface with the official MCP Python SDK on Windows | 30 of 30 checks, passive and with `standard`; no language model was involved |
 | Scans in the background: start, status, cancel | live, for a practice domain; more cases offline |
 | Screenshots that load nothing outside the scope | live, for the eight hosts of a practice site; refusing other hosts is tested offline |

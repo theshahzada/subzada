@@ -55,6 +55,7 @@ For agents and automation:
 
 Fixed:
 
+- the estimate of missing hosts counted names without an address, which could make it far too high
 - web checks of thousands of hosts could lose most services without a word when the computer had no free
   ports. They now wait, and say so
 - `ai.max_cost` also works when the service adds a date to the model's name, and stops when a price is unknown

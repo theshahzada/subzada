@@ -25,14 +25,15 @@ background for agents. See "Unreleased" in the [changelog](../CHANGELOG.md); the
 
 ## Next
 
-1. **Larger measurements.** The comparison uses four small domains. A larger set
+1. **Larger measurements.** The comparison uses seven domains, one of them with more than 200 hosts. A larger set
    needs domains whose owners agree.
 2. **Sources with keys.** Most are tested against prepared answers only. Reports
    from people who have keys are welcome.
-3. **Measure language models.** How many real hosts `--ai` finds has not been measured on
-   real domains yet.
-4. **More technologies** in probing, as long as each has a specific mark.
-5. **Guesses from history:** words that worked in earlier scans of the same
+3. **Measure language models.** A small local model found nothing that the built-in guessing did not. Larger
+   models have not been measured since the guessing improved.
+4. **Guessing on very large targets** takes several seconds of computing with 10,000 hosts.
+5. **More technologies** in probing, as long as each has a specific mark.
+6. **Guesses from history:** words that worked in earlier scans of the same
    domain could go first.
 
 ## Not planned

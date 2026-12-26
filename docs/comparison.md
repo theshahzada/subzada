@@ -5,6 +5,57 @@ ranking. Corrections are welcome, and [benchmark.md](benchmark.md) says how to r
 
 "New" is the code after 0.3.0, which is not released yet.
 
+## The closest rivals on seven domains
+
+Measured on 2026-12-26 with `bench real`, after the last changes: the four government sites and three practice sites of the sections below,
+three rounds, one tool after the other in a changing order, on Ubuntu in WSL 2, without API keys, with public sources and DNS lookups
+only. These are the two tools that found the most in the larger comparison below. A separate DNS client checked every name afterwards.
+The tools together found 336 existing hosts.
+
+| Tool | Existing hosts, round 1 / 2 / 3 | Names that do not exist | Precision | Recall | F1 | Seconds | CPU seconds | Most memory |
+|---|---|---|---|---|---|---|---|---|
+| **Subzada, new** (`fe02a92`) | **336 / 335 / 335** | **0** | **100 %** | **99.8 %** | **99.9 %** | 275 ± 10 | 2.9 | 27 MB |
+| Subzada 0.3.0 | 317 / 313 / 314 | 0 | 100 % | 93.7 % | 96.7 % | 279 ± 12 | 2.0 | 24 MB |
+| Subfinder 2.17.0 | 294 / 292 / 291 | 1,553 ± 34 | 16 % | 87.0 % | 28 % | 196 ± 24 | 0.9 | 49 MB |
+| Findomain 11.0.0 | 223 / 198 / 199 | 1,085 ± 327 | 17 % | 61.5 % | 27 % | 163 ± 15 | 1.3 | 105 MB |
+
+- **Recall compares with what these tools found together**, not with every host there is, so it is too high for all of them. Most of the hosts
+  that only Subzada found come from a source that it alone asks (`subdomainapp`).
+- **Subfinder and Findomain were faster**, because they print unchecked names. With their own DNS checks both were slower than Subzada
+  and found fewer hosts; see the next section.
+- Findomain found far more a few hours earlier (next section). Its free sources had probably reached their limits, which shows how much
+  such results depend on the day.
+- On the four government sites Subzada took 148 seconds, instead of 255 before slow services were ended earlier.
+- `nsf.gov` has 243 of the 336 hosts, so it weighs most.
+
+## Nine setups on four government sites
+
+Measured on 2026-12-26 with `bench real`: `get.gov`, `usds.gov`, `nsf.gov` and `ftc.gov`, with
+public sources and DNS lookups only. Three rounds, one tool after the other in a changing order, on Ubuntu in WSL 2, without API keys,
+with a limit of three minutes per domain. All names were checked afterwards with a separate DNS client. The tools together found 307 existing hosts.
+This is the state **before** the two changes behind the table above.
+
+An *alias* is a real DNS record whose target has no address (any more). Subzada marks such hosts as "dangling". Precision counts
+existing hosts and aliases, and leaves out names that could not be judged.
+
+| Tool | Existing hosts, round 1 / 2 / 3 | Aliases | Names that do not exist | Precision | Seconds | CPU seconds | Most memory |
+|---|---|---|---|---|---|---|---|
+| **Subzada** (`ceeb0e0`) | 299 / 302 / 302 | 17 | 0 | 100 % | 255 ± 33 | 2.8 | 27 MB |
+| Subzada with `--source-timeout 10s` | 300 / 300 / 299 | 17 | 0 | 100 % | 80 ± 1 | 3.1 | 25 MB |
+| Findomain 11.0.0 | 294 / 295 / 290 | 14 | 1,564 ± 405 | 17 % | 117 ± 46 | 1.7 | 105 MB |
+| Subfinder 2.17.0 | 285 / 289 / 284 | 14 | 1,180 ± 76 | 20 % | 90 ± 31 | 1.3 | 50 MB |
+| BBOT 3.1.1 | 263 / 203 / 252 | 12 | 20 ± 2 | 93 % | 536 ± 65 | 85.6 | 231 MB |
+| Findomain with DNS checks (`-r`) | 236 / 232 / 231 | 0 | 0 | 100 % | 353 ± 4 | 6.5 | 108 MB |
+| Subfinder with DNS checks (`-nW`) | 287 / 277 / 62 | 0 | 0 | 100 % | 299 ± 31 | 12.3 | 53 MB |
+| Amass 5.1.3 | 10 / 10 / 4 | 0 | 0 | 100 % | 721, always stopped by the limit | 6.9 | 76 MB |
+| Assetfinder | 10 / 1 / 1 | 0 | 0 | 100 % | 170 ± 92 | 0.2 | 13 MB |
+
+- The time limit stopped every scan of Amass, 6 of 12 of BBOT, 3 of Findomain with DNS checks and one each of Subfinder with DNS checks and
+  Assetfinder. With more time they may find more. The result of 62 comes from such a stopped scan of `nsf.gov`.
+- The hosts that Subzada missed came from free services that had reached their daily limit or give a random selection.
+- `nsf.gov` has 241 of the 307 hosts, so it weighs most.
+- Other programs ran on the computer at the same time, so the times are a little less exact than in the table below.
+
 ## Seven tools on real domains
 
 Measured in the night of 2026-12-25 to 26 with `bench real`: three rounds on `vulnweb.com`, `testfire.net` and
@@ -30,7 +81,8 @@ How to read it:
 - Subzada, old and new, and BBOT found all 16 hosts of `vulnweb.com` and `testfire.net`. The whole difference is
   `zonetransfer.me`: 5 of 5 hosts for the new version, 3 for BBOT, and 5, 3 and 3 for version 0.3.0. **Two hosts on one domain
   are a small lead**, and 21 of 21 does not mean that Subzada finds everything.
-- **The new version was slower than 0.3.0.** Nearly all of the time is waiting for slow public sources, to which it gives more tries.
+- **The new version was slower than 0.3.0.** Nearly all of the time is waiting for slow public sources, to which it gives more tries. This was
+  improved afterwards; see the first section.
 - The limit cost BBOT the end of its scan on `vulnweb.com` in two rounds, `subfinder -nW` one whole result, and Amass
   every scan. With more time they may find more. Of a BBOT scan that was stopped, the names found until then count.
 - BBOT ran without the installation of its optional system packages, which needs administrator rights.
@@ -64,27 +116,32 @@ guesses the others. A local DNS server answers, so nobody was scanned.
 
 ## Finding hosts in a lab with known answers
 
-An invented company with 2,000 hosts, 748 of which Subzada is told among names that do not exist
-([how it works](benchmark.md#discover-finding-hosts-with-ground-truth)). Three runs each on a company that was not used during
-development. "Hidden" are existing hosts that nobody told it, "false" are reported names that do not exist.
+Invented companies, for each of which Subzada is told a part of the hosts among names that do not exist
+([how it works](benchmark.md#discover-finding-hosts-with-ground-truth)). Measured on 2026-12-26 on Windows with a company that was
+not used during development (seed 31), three runs each, one for 10,000 hosts. "Hidden" are existing hosts that nobody told it,
+"false" are reported names that do not exist. F1 combines precision and recall.
 
-| Resolvers | Task | 0.3.0: kept / hidden / false | New: kept / hidden / false |
-|---|---|---|---|
-| all good | check the given names | 748 / – / 91 | 748 / – / **0** |
-| all good | guess (`--active`) | 748 / 526 / 251 | 748 / **629** / **0** |
-| all good | guess and learn | 748 / 591 / 483 | 748 / **683** / **0** |
-| 2 % lost, 2 % errors | guess | 748 / 526 / 235 | 748 / **629** / **0** |
-| 2 % lost, 2 % errors | guess and learn | 748 / 591 / 448 | 748 / **683** / **0** |
-| one of four lies | check the given names | 656 ± 156 / – / 82 | **748** / – / **0** |
-| one of four lies | guess | 599 ± 131 / 145 ± 41 / 112 | **748** / **629** / **0** |
-| one of four lies | guess and learn | 677 ± 113 / 425 ± 251 / 315 | **748** / **680 ± 6** / **0** |
+| Hosts | Resolvers | Task | 0.3.0: kept / hidden / false | F1 | New: kept / hidden / false | F1 |
+|---|---|---|---|---|---|---|
+| 300 | all good | check the given names | 153 / 1 / 92 | 0.52 | 153 / 1 / **0** | **0.61** |
+| 300 | all good | guess and learn | 153 / 60 / 2,240 | 0.15 | 153 / **104** / **0** | **0.85** |
+| 2,000 | all good | guess (`--active`) | 748 / 484 / 227 | 0.70 | 748 / **723** / **0** | **0.84** |
+| 2,000 | all good | guess and learn | 748 / 560 / 420 | 0.69 | 748 / **723** / **0** | **0.84** |
+| 2,000 | one of four lies | guess | 485 / 119 / 187 | 0.43 | **748** / **723** / 1 | **0.84** |
+| 2,000 | one of four lies | guess and learn | 649 / 417 / 458 | 0.58 | **748** / **723** / 1 | **0.84** |
+| 10,000 | all good | check the given names | 3,548 / 2 / 88 | 0.52 | 3,548 / 2 / **0** | 0.52 |
+| 10,000 | all good | guess and learn | 3,548 / 2,028 / 163 | 0.71 | 3,548 / **2,832** / **0** | **0.78** |
 
-- With all good resolvers, guessing took 15,406 queries instead of 13,840, and with learning 17,164 instead of 16,849.
-- With lost queries the new version takes longer: 52 seconds instead of 46, and with learning 69 instead of 51.
-- **Even the best mode found only about 70 % of all hosts**, the given ones included. Most of the rest have names that nobody can guess.
-- After this table two checks for wildcard look-alikes were added. On another company (two runs) they
-  changed no result and cost 3 to 4 % more queries when guessing, and 14 % more when only checking.
-- The author of Subzada wrote the lab, and the other tools are not in it. It compares the two versions and nothing else.
+- **The one false name** is always the same: with one resolver lying, the three others happened to give the same address of a changing
+  wildcard for it. Six more companies (seeds 32 to 37, two runs each) gave no false name.
+- **The new version works more.** With 10,000 hosts it took 8.3 seconds instead of 1.3 and 14 CPU seconds instead of 3, and asked
+  39,000 instead of 30,000 queries. In a real scan the limit of 300 queries per second takes far longer than that.
+- **Even the best mode finds only about 60 to 75 % of all hosts**, the given ones included. Most of the rest have names that nobody can guess.
+- The author of Subzada wrote the lab, and the other tools are not in it. It compares the two versions and nothing else. For
+  guessing, the section above with real names says more.
+
+In the separate [lab for checking names](benchmark.md) the new version judged all 5,000 hosts among 6,751 names right and found all 3,773 web
+services.
 
 ## A domain with a wildcard
 
@@ -101,14 +158,14 @@ Nobody knows the full list of this domain, so this shows no precision.
 ## Where others are better
 
 - **Assetfinder** answers in a second or two, with the least CPU time and memory, when a rough list is enough.
-- **Subfinder** used less CPU time, and has more sources and years of use behind it.
+- **Subfinder** and **Findomain** give an unchecked list sooner. Subfinder used less CPU time, and has more sources and years of use behind it.
 - **BBOT** does far more than finding hosts, with a large collection of modules.
 - **Amass** records how assets relate to each other.
 - **httpx** recognizes far more technologies when probing a known list.
 
 ## Limits of this comparison
 
-The domains are small, and large ones may give another picture. Free sources
+Only one of the domains has more than 200 hosts, and other ones may give another picture. Free sources
 fail and limit requests, which moves the results of every tool between rounds.
 Sources with API keys were not used at all. "Existing hosts" means those that at
 least one of the tools found. Active methods of the other tools were not measured.

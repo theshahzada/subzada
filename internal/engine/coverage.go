@@ -32,7 +32,9 @@ func coverage(hosts []*model.Host, passive map[string]bool) *model.Coverage {
 	samples := map[string]bool{}
 	c := &model.Coverage{}
 	for _, h := range hosts {
-		if !h.Status.Exists() {
+		// A name without an address is no host, and some domains have hundreds
+		// of them that a single source knows.
+		if h.Status != model.Live && h.Status != model.Dangling {
 			continue
 		}
 		n := 0

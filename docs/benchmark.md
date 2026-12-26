@@ -130,13 +130,14 @@ All names are then checked with a separate DNS client against several
 resolvers (`-resolvers`, by default 1.1.1.1, 8.8.8.8 and 9.9.9.9). A name
 **exists** when two resolvers return an address that is not the wildcard answer
 of its zone; it is **dead** when they return none, **wildcard** when the address
-is the wildcard's, and **unclear** otherwise. For each tool and domain the table
+is the wildcard's, **alias** when the name has a CNAME record whose target has no address, and **unclear** otherwise. For each tool and domain the table
 gives reported, existing, dead, wildcard, unclear, **unique** (existing hosts
 that no other tool found), **coverage** (existing hosts as a share of all
 existing hosts that any tool found), time, CPU time and peak memory. Peak memory
 comes from the operating system and is missing on Windows.
 
 A missing answer is not a proof: a name that only failed to answer counts as unclear and not as an error of the tool.
+`-judge real.json` runs no tool and checks the names of an earlier run again.
 `-bin subzada-LABEL=path` adds another build of Subzada, and `-pause` sets the wait between runs, for the sake of the free services.
 
 Results are in [comparison.md](comparison.md).
