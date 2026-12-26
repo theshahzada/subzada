@@ -439,7 +439,7 @@ func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f
 func TestUnsteadySourcesGetTimeWhenFewNamesAreKnown(t *testing.T) {
 	late := New(Info{Name: "late", Category: Archive, Rate: 10000, Unsteady: true}, func(ctx context.Context, q *Query) error {
 		select {
-		case <-time.After(300 * time.Millisecond):
+		case <-time.After(250 * time.Millisecond):
 			q.Emit("late.example.com")
 			return nil
 		case <-ctx.Done():
@@ -450,6 +450,40 @@ func TestUnsteadySourcesGetTimeWhenFewNamesAreKnown(t *testing.T) {
 		srcs := []Source{fake("one", PDNS, false, names, nil), fake("two", CT, false, 1, nil), late}
 		if got := statuses(t, RunnerConfig{Sources: srcs, Patience: 200 * time.Millisecond}); got["late"] != want {
 			t.Errorf("with %d names known: %s, want %s", names, got["late"], want)
+		}
+	}
+}
+
+// A slow service may go on while names still arrive that nobody knew.
+func TestUnsteadySourcesEndWhenNothingNewArrives(t *testing.T) {
+	talk := func(name string, say func(i int) string) Source {
+		return New(Info{Name: name, Category: Archive, Rate: 10000, Unsteady: true}, func(ctx context.Context, q *Query) error {
+			for i := range 30 {
+				select {
+				case <-time.After(20 * time.Millisecond):
+					q.Emit(say(i))
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			return nil
+		})
+	}
+	old := talk("slow", func(i int) string { return fmt.Sprintf("h%d.example.com", i%5) })
+	fresh := talk("slow", func(i int) string { return fmt.Sprintf("new%d.example.com", i) })
+	for _, c := range []struct {
+		name     string
+		src      Source
+		patience time.Duration
+		want     string
+	}{
+		{"repeats known names", old, 200 * time.Millisecond, "partial"},
+		{"keeps finding names", fresh, 200 * time.Millisecond, "ok"},
+		{"the user chose to wait", old, 0, "ok"},
+	} {
+		srcs := []Source{fake("one", PDNS, false, thinYield+5, nil), fake("two", CT, false, 1, nil), c.src}
+		if got := statuses(t, RunnerConfig{Sources: srcs, Patience: c.patience}); got["slow"] != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got["slow"], c.want)
 		}
 	}
 }

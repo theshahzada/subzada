@@ -17,6 +17,9 @@ quota are an agreement between you and that service.
   names. If fewer than a third of the sources have answered by then, the
   connection is probably slow, and they get 30 more seconds. The wait is shorter, 10 seconds, for a source that also failed the last time. `--sources`,
   `--all-sources` and `--source-timeout` turn this off.
+- The slow services (crt.sh, the Web Archive, Common Crawl, RapidDNS) end 30 seconds after the start of the search when no source
+  has said anything new for 15 seconds, or after 45 seconds while fewer than 25 names are known. In 14 traced scans nothing
+  that exists came later than after 37 seconds, while some of these services went on for 98.
 - A source that failed in three scans in a row is paused for an hour, then for
   longer, up to a day. `--sources <name>` or `--all-sources` uses it anyway.
 

@@ -23,7 +23,10 @@ const thinYield = 25
 // time to theirs.
 const widenAfter = 8 * time.Second
 
-var errSlow = errors.New("too slow: no names yet while others had answered")
+var (
+	errSlow  = errors.New("too slow: no names yet while others had answered")
+	errStale = errors.New("stopped: nothing new for a while")
+)
 
 // RunnerConfig configures a Runner.
 type RunnerConfig struct {
@@ -36,6 +39,8 @@ type RunnerConfig struct {
 	Timeout time.Duration     // overrides every source's own budget when set
 	// Patience ends a source that has not delivered a single name after this
 	// time although others have. 0 means to wait for the source's own limit.
+	// Unsteady sources also end when this time has passed since the start of
+	// the scan and no source has said anything new for half of it.
 	Patience time.Duration
 	widen    time.Duration // for tests; 0 means widenAfter
 	Retries  int
@@ -168,6 +173,8 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 		reserve = keep
 		return out
 	}
+	begun, fresh := time.Now(), time.Now() // fresh: when a source last gave a name that none had given before
+	seen := map[string]struct{}{}
 	answered := 0
 	category, named := map[string]Category{}, map[Category]bool{} // named: has given a name
 	for _, s := range r.cfg.Sources {
@@ -180,6 +187,10 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 			mu.Lock()
 			found++
 			named[category[source]] = true
+			if n := strings.ToLower(strings.TrimSuffix(name, ".")); !has(seen, n) {
+				seen[n] = struct{}{}
+				fresh = time.Now()
+			}
 			mu.Unlock()
 		}
 		return ok
@@ -203,6 +214,18 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 		defer mu.Unlock()
 		return found < thinYield
 	}
+	// stale reports whether waiting for the slow services has stopped paying.
+	// When little is known, they get half as long again.
+	stale := func() bool {
+		long := r.cfg.Patience
+		if few() {
+			long += long / 2
+		}
+		mu.Lock()
+		quiet := time.Since(begun) >= long && time.Since(fresh) >= r.cfg.Patience/2
+		mu.Unlock()
+		return quiet && others(false)
+	}
 	running := 0
 	idle := make(chan struct{}, 1) // signals that no source is running
 	var start func(Source)
@@ -222,7 +245,7 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 					}
 				}
 			}()
-			rep, slow := r.runOne(ctx, s, domain, count, others, few, obs)
+			rep, slow := r.runOne(ctx, s, domain, count, others, few, stale, obs)
 			report(rep)
 			mu.Lock()
 			if rep.Status == "ok" {
@@ -325,6 +348,11 @@ func (r *Runner) plan(subzone bool) plan {
 	return p
 }
 
+func has(m map[string]struct{}, k string) bool {
+	_, ok := m[k]
+	return ok
+}
+
 func set(l []string) map[string]bool {
 	m := make(map[string]bool, len(l))
 	for _, x := range l {
@@ -333,7 +361,7 @@ func set(l []string) map[string]bool {
 	return m
 }
 
-func (r *Runner) runOne(parent context.Context, s Source, domain string, emit func(source, name string) bool, others func(again bool) bool, few func() bool, obs Observer) (rep model.SourceReport, slow bool) {
+func (r *Runner) runOne(parent context.Context, s Source, domain string, emit func(source, name string) bool, others func(again bool) bool, few, stale func() bool, obs Observer) (rep model.SourceReport, slow bool) {
 	found := 0
 	in := s.Info()
 	if obs != nil {
@@ -366,6 +394,25 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 		defer first.Stop()
 		second := time.AfterFunc(2*wait, func() { check(true) })
 		defer second.Stop()
+		if in.Unsteady {
+			done := make(chan struct{})
+			defer close(done)
+			go func() {
+				t := time.NewTicker(r.cfg.Patience / 30)
+				defer t.Stop()
+				for {
+					select {
+					case <-done:
+						return
+					case <-t.C:
+						if stale() {
+							stop(errStale)
+							return
+						}
+					}
+				}
+			}()
+		}
 	}
 	seen := map[string]struct{}{}
 	q := &Query{
@@ -391,6 +438,8 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 	if ctx.Err() != nil && parent.Err() == nil && err != nil {
 		if err = context.DeadlineExceeded; errors.Is(context.Cause(ctx), errSlow) {
 			err, slow = errSlow, true
+		} else if errors.Is(context.Cause(ctx), errStale) {
+			err, slow = errStale, true
 		}
 	}
 	rep = model.SourceReport{

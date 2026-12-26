@@ -41,6 +41,10 @@ Finds more:
 - with zone checks, sub-zones with name servers of their own are checked too
 - crt.sh, the Web Archive, Common Crawl and RapidDNS get more tries when they are overloaded
 
+Faster:
+
+- slow public services end when nothing new arrives any more, instead of holding up the scan for up to 98 seconds
+
 For agents and automation:
 
 - `subzada mcp --exclude`, and an `exclude` list in the configuration for every scan
