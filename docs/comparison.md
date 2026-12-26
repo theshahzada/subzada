@@ -42,8 +42,9 @@ Measured later on 2026-12-26, **one round only**, so without a spread. Subdomina
 
 - **Subdominator found more existing hosts here**: 11 that Subzada missed, 9 of them on `zonetransfer.me`. Subzada found 3 that Subdominator missed.
 - All 11 came from its `shodanx` source, which reads Shodan's public domain page. Shodan's robots.txt excludes that page for programs, so Subzada
-  does not use it. The official Shodan API with a key does: a scan of `zonetransfer.me` with only that source on
-  2026-12-27 found all 16 existing hosts of the domain, the 9 missed ones included. The other two domains were not repeated.
+  does not use it. The official Shodan API with a key does: scans on 2026-12-27
+  found all 11 (`zonetransfer.me` with that source alone, `get.gov` and `nsf.gov` with all sources). **With a Shodan key Subzada therefore knows
+  all 342 hosts**, without a name that does not exist. That is no equal contest: Subdominator had no key, and the scans ran some hours later.
 - Five scans of Subdominator were repeated after a limit of three minutes had stopped them, so they ran up to half an hour after those of Subzada.
 - Precision leaves out one name that could not be judged and counts 19 aliases of each tool as correct, as below.
 
