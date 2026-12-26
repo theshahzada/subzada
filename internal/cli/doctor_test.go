@@ -61,6 +61,14 @@ func TestDoctorFindsMisspeltKeys(t *testing.T) {
 	}
 }
 
+func TestDoctorRejectsUnknownSources(t *testing.T) {
+	e := newEnv(t)
+	_, errOut, code := e.run("doctor", "-r", e.dns[0].Addr, "-s", "anubiss")
+	if code == 0 || !strings.Contains(errOut, "did you mean anubis?") {
+		t.Errorf("%d\n%s", code, errOut)
+	}
+}
+
 // answering serves only the given status, for every request.
 func answering(t *testing.T, status int) *httptest.Server {
 	srv := httptest.NewServer(http.RedirectHandler("/", status))

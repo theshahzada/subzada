@@ -77,6 +77,7 @@ also to scans that an AI agent starts. No option takes a host off the list again
 
 A profile only switches existing options on or off and sets limits and rates. When a scan uses one, it says what
 the profile sets and whether the scan guesses names, asks name servers for zone transfers or sends HTTP requests.
+Of your own profiles it shows only the names of settings that can hold secrets, such as `proxy` and `headers`.
 Flags on the command line win over the profile. No profile changes what may be scanned, and AI agents cannot
 choose one: `subzada mcp` offers only its own modes.
 

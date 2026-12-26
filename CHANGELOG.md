@@ -67,7 +67,8 @@ Easier to use:
   does it invent names, how long it takes), the configuration file, every source (the same test as
   `subzada sources test`) and every key, including keys set for a source that does not exist. It sends only the
   test domain (`example.com` unless `-d` says otherwise) to the sources, never prints a key, gives one line of advice
-  for each problem, and exits with 0 when all is well. `--json` for scripts. Tested against prepared answers only
+  for each problem, and exits with 0 when all is well. `--json` for scripts. Tried live without keys;
+  refused keys are tested against prepared answers only
 
 Fixed:
 

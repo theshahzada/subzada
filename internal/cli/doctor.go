@@ -67,7 +67,7 @@ func (a *App) doctor(ctx context.Context, args []string) error {
 	fs.Var(&only, "sources", "")
 	asJSON := fs.Bool("json", false, "")
 	noSources := fs.Bool("no-sources", false, "")
-	timeout := fs.Duration("timeout", 30*time.Second, "")
+	timeout := fs.Duration("timeout", time.Minute, "")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -95,6 +95,19 @@ func (a *App) doctor(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	known := make([]string, len(srcs))
+	for i, s := range srcs {
+		known[i] = s.Info().Name
+	}
+	for _, n := range only {
+		if !slices.Contains(known, n) {
+			hint := ""
+			if x := nearest(n, known); x != "" {
+				hint = fmt.Sprintf(", did you mean %s?", x)
+			}
+			return usageError{fmt.Errorf("unknown source %q%s", n, hint)}
+		}
+	}
 	rep := &doctorReport{Home: home, Writable: writable(home), Domain: root, Summary: map[string]int{}}
 	if _, err := os.Stat(path); err == nil {
 		rep.ConfigFile = path
@@ -116,7 +129,13 @@ func (a *App) doctor(ctx context.Context, args []string) error {
 		return ctx.Err()
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		rep.Problems = append(rep.Problems, fmt.Sprintf("the checks did not finish within %s (raise it with --timeout)", *timeout))
+		// Some free sources are slow on any day, so that alone is no problem.
+		text := fmt.Sprintf("the checks did not finish within %s (raise it with --timeout)", *timeout)
+		if rep.Summary["resolvers_working"] > 0 && rep.Summary["sources_ok"]+rep.Summary["sources_partial"] > 0 {
+			rep.Advice = append(rep.Advice, text)
+		} else {
+			rep.Problems = append(rep.Problems, text)
+		}
 	}
 
 	if *asJSON {
@@ -253,6 +272,9 @@ func (a *App) doctorSources(ctx context.Context, rep *doctorReport, srcs []sourc
 		case "ok":
 			worked++
 		case "failed", "partial":
+			if d.State == "partial" && d.Names > 0 {
+				worked++
+			}
 			if d.KeysSet > 0 && keyRefused(d.Reason) {
 				rep.Problems = append(rep.Problems, fmt.Sprintf("%s refused its key: %s (check it with \"subzada setup\")", d.Name, d.Reason))
 			} else if d.State == "failed" {
@@ -309,8 +331,8 @@ func (a *App) printDoctor(rep *doctorReport) {
 	}
 
 	if len(rep.Sources) > 0 {
-		fmt.Fprintf(w, "\n%s  %d answered for %s, %d failed, %d need a key\n", st.bold("Sources  "),
-			rep.Summary["sources_ok"], rep.Domain, rep.Summary["sources_failed"]+rep.Summary["sources_partial"], rep.Summary["sources_needs_key"])
+		fmt.Fprintf(w, "\n%s  %d answered for %s, %d only in part, %d failed, %d need a key\n", st.bold("Sources  "),
+			rep.Summary["sources_ok"], rep.Domain, rep.Summary["sources_partial"], rep.Summary["sources_failed"], rep.Summary["sources_needs_key"])
 		for _, d := range rep.Sources {
 			// Show what needs attention and every source that has a key, so that
 			// each key's result is visible.

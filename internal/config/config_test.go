@@ -207,7 +207,8 @@ func TestProfilesSayWhatTheySend(t *testing.T) {
 		{"passive", []string{"asks only the passive sources, nothing goes to the target"}},
 		{"redteam", []string{"checks the names it finds with public resolvers only"}},
 		{"bugbounty", []string{"guesses names", "sends HTTP requests to the hosts it finds"}},
-		{"pentest", []string{"guesses names", "asks the domain's name servers for zone transfers", "sends HTTP requests to the hosts it finds"}},
+		{"pentest", []string{"guesses names", "asks the domain's name servers for zone transfers", "sends HTTP requests to the hosts it finds",
+			"asks public services about the addresses it finds"}},
 	} {
 		o, err := f.Options(c.profile)
 		if err != nil {
@@ -220,5 +221,21 @@ func TestProfilesSayWhatTheySend(t *testing.T) {
 	got, _ := f.ProfileSettings("redteam")
 	if !slices.Equal(got, []string{"all_sources: true", "dns_rate: 20", "dns_workers: 10"}) {
 		t.Errorf("redteam settings: %q", got)
+	}
+}
+
+func TestProfileSettingsHideSecrets(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.yaml")
+	text := "profiles:\n  mine:\n    proxy: http://bob:hidden-pass@127.0.0.1:1\n    headers: {Authorization: Bearer hidden-token}\n    dns_rate: 50\n"
+	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(p, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.ProfileSettings("mine")
+	if want := []string{"proxy (value not shown)", "headers (value not shown)", "dns_rate: 50"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("%q, %v, want %q", got, err, want)
 	}
 }

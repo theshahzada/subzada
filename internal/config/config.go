@@ -132,7 +132,9 @@ var profileKeys = map[string]bool{
 }
 
 // ProfileSettings lists the settings that a profile sets, as key: value, in
-// the order the profile has them.
+// the order the profile has them. A profile of the user can hold secrets, such
+// as a password in the proxy address or a token in a header, so only the
+// values of profileKeys are shown; the others are named without their value.
 func (f *File) ProfileSettings(profile string) ([]string, error) {
 	n, err := f.profileNode(profile)
 	if err != nil {
@@ -144,6 +146,10 @@ func (f *File) ProfileSettings(profile string) ([]string, error) {
 	}
 	var out []string
 	for i := 0; i+1 < len(m.Content); i += 2 {
+		if !profileKeys[m.Content[i].Value] {
+			out = append(out, m.Content[i].Value+" (value not shown)")
+			continue
+		}
 		v, err := yaml.Marshal(m.Content[i+1])
 		if err != nil {
 			return nil, err
@@ -180,6 +186,12 @@ func (o Options) Contacts() []string {
 	}
 	if o.Probe || o.VHosts || o.Scripts || o.Screenshots != "" {
 		out = append(out, "sends HTTP requests to the hosts it finds")
+	}
+	if o.Network {
+		out = append(out, "asks public services about the addresses it finds")
+	}
+	if o.Cloud {
+		out = append(out, "asks cloud providers about the storage it finds")
 	}
 	if len(out) == 0 {
 		out = append(out, "checks the names it finds with public resolvers only")
