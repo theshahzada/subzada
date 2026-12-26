@@ -37,6 +37,31 @@ How to read it:
 - Sublist3r and SubdomainX were not part of this run.
 - Two small changes for wildcard domains came after this measurement; see the next section.
 
+## Guessing names of real organizations
+
+Measured on 2026-12-26 with [`bench names`](benchmark.md#names-guessing-real-host-names): 300 organizations from a public list of
+popular host names, none of them used while the rules were made. Each tool knows about half of an organization's names and
+guesses the others. A local DNS server answers, so nobody was scanned.
+
+| Tool | Found of 6,178 hidden names | Mean share per organization | Names without digits, of 3,046 | DNS queries |
+|---|---|---|---|---|
+| **Subzada, new** (`--active --recursive --learn`) | **2,452** (39.7 %) | **40.7 %** | **1,081** | 1,114,356 |
+| Subzada after 0.3.0, before this change (`400d90b`) | 2,119 (34.3 %) | 33.2 % | 813 | 1,085,283 |
+| Subzada 0.3.0 | 2,116 (34.3 %) | 33.1 % | 812 | 1,117,512 |
+| Subzada's word list, then dnsgen 1.0.4 | 831 (13.5 %) | 21.2 % | not counted | the same number of guesses |
+| Subzada's word list, then alterx 0.1.0 with learned patterns | 705 (11.4 %) | 20.3 % | not counted | the same number of guesses |
+| dnsgen alone | 421 (6.8 %) | 9.0 % | not counted | the same number of guesses |
+| alterx alone, with learned patterns / default | 250 / 169 | 7.5 % / 6.0 % | not counted | the same number of guesses |
+
+- Compared with 0.3.0 the new version was better for 135 organizations, worse for 5 and equal for 160. The gain in the mean share is
+  7.6 points (95 % interval by resampling: 6.3 to 8.9).
+- **Two of three hidden names without digits stay hidden.** Guessing does not replace good sources.
+- **The other two tools only write lists.** They cannot learn from an answer, as Subzada does after each batch, and they do
+  not order their guesses by chance, so a limit cuts them off anywhere. With far more queries they would find more.
+  They are made to be combined with other programs, which this does not show.
+- The row `400d90b` has a lesson: that version was much better than 0.3.0 in the invented lab below, and no better here.
+  A first run of this test also counted reverse DNS zones as organizations, which made Subzada look better than it is. They are excluded now.
+
 ## Finding hosts in a lab with known answers
 
 An invented company with 2,000 hosts, 748 of which Subzada is told among names that do not exist

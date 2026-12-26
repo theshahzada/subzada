@@ -37,7 +37,7 @@ var affixes = []string{"dev", "test", "staging", "stg", "qa", "uat", "prod", "ap
 // measures it. The list has popular names only, which leaves out most hosts for
 // tests and internal use, so the values marked "set by hand" are higher than measured.
 var chance = [features]float32{
-	nextNumber: 0.148, nearNumber: 0.047, lowNumber: 0.0036, noNumber: 0.024,
+	nextNumber: 0.137, nearNumber: 0.041, lowNumber: 0.0036, noNumber: 0.024,
 	firstNumber:    0.0020, // set by hand, 0.0007 measured
 	firstNumberFew: 0.0010, // set by hand, 0.0006 measured
 	swapKnown:      0.067, swapNew: 0.0060,
@@ -46,11 +46,11 @@ var chance = [features]float32{
 	affixKnown: 0.0020, // set by hand, 0.0002 measured
 	affixNew:   0.0005, // set by hand, 0.00002 measured
 	joinOften:  0.00012, joinSome: 0.00008, glued: 0.00001,
-	partOften: 0.015, partSome: 0.018,
-	kinMany: 0.264, kinClose: 0.078, kinTwo: 0.027, kinSibling: 0.056, kinOneOften: 0.0073, kinOne: 0.0030,
-	siblingOften: 0.020, siblingSome: 0.0060, siblingOnce: 0.0018,
-	rootOften: 0.029, rootOnce: 0.0039, topOften: 0.0012,
-	series: 0.027,
+	partOften: 0.014, partSome: 0.018,
+	kinMany: 0.335, kinClose: 0.102, kinTwo: 0.047, kinSibling: 0.067, kinOneOften: 0.064, kinOne: 0.0040,
+	siblingOften: 0.024, siblingSome: 0.0092, siblingOnce: 0.0016,
+	rootOften: 0.023, rootOnce: 0.0030, topOften: 0.0010,
+	series: 0.033,
 }
 
 // feature is a reason to believe that a name exists.

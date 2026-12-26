@@ -17,6 +17,9 @@ func TestRead(t *testing.T) {
 		}
 	}
 	b.WriteString("1,small.example.com\n2,example.org\n3,not a name\n")
+	for i := range 20 {
+		fmt.Fprintf(&b, "%d,%d.2.1.in-addr.arpa\n", 500+i, i)
+	}
 	path := filepath.Join(t.TempDir(), "list.csv")
 	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
 		t.Fatal(err)

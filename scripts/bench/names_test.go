@@ -34,9 +34,9 @@ func TestNamesDNS(t *testing.T) {
 
 func TestNamesMarkdown(t *testing.T) {
 	md := namesMarkdown(NamesResult{Part: "test", Orgs: 2, Runs: []NamesScore{
-		{Run: Run{Tool: "a"}, Hidden: 10, Found: 5, Queries: 1000}, {Run: Run{Tool: "a"}, Hidden: 90, Found: 9, Queries: 1000},
+		{Run: Run{Tool: "a"}, Hidden: 10, Found: 5, Worded: 4, WordedFound: 1, Queries: 1000}, {Run: Run{Tool: "a"}, Hidden: 90, Found: 9, Queries: 1000},
 	}})
-	if !strings.Contains(md, "| a | 100 | 14 | 14.0% | 30.0% | 2000 | 7.00 | 0 |") {
+	if !strings.Contains(md, "| a | 100 | 14 | 14.0% | 30.0% | 1 of 4 | 2000 | 7.00 | 0 |") {
 		t.Error(md)
 	}
 }

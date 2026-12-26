@@ -78,11 +78,15 @@ func (s *namesDNS) ServeDNS(w dns.ResponseWriter, q *dns.Msg) {
 // NamesScore is one run for one organization.
 type NamesScore struct {
 	Run
-	Given   int      `json:"given"`
-	Hidden  int      `json:"hidden"`
-	Found   int      `json:"hidden_found"`
-	Queries int64    `json:"dns_queries"`
-	Names   []string `json:"found_names,omitempty"`
+	Given  int `json:"given"`
+	Hidden int `json:"hidden"`
+	Found  int `json:"hidden_found"`
+	// The same without names that contain a digit, because long series of
+	// numbered servers are easy and can outweigh everything else.
+	Worded      int      `json:"hidden_without_digits"`
+	WordedFound int      `json:"found_without_digits"`
+	Queries     int64    `json:"dns_queries"`
+	Names       []string `json:"found_names,omitempty"`
 }
 
 // NamesResult is the outcome of the names mode.
@@ -189,6 +193,7 @@ func realNames(args []string) error {
 				}
 				slices.Sort(s.Names)
 				s.Found = len(s.Names)
+				s.Worded, s.WordedFound = worded(slices.Collect(maps.Keys(o.Hidden))), worded(s.Names)
 				runs[i] = s
 			})
 		}
@@ -199,6 +204,16 @@ func realNames(args []string) error {
 	return write(*out, "names", res, namesMarkdown(res))
 }
 
+// worded counts the names without a digit.
+func worded(l []string) (n int) {
+	for _, h := range l {
+		if !strings.ContainsAny(h, "0123456789") {
+			n++
+		}
+	}
+	return n
+}
+
 func namesMarkdown(r NamesResult) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Guessing real host names, %s\n\n", r.When.Format(time.DateTime))
@@ -206,7 +221,7 @@ func namesMarkdown(r NamesResult) string {
 	for _, v := range r.Versions {
 		fmt.Fprintf(&b, "- %s\n", v)
 	}
-	b.WriteString("\n| Tool | Hidden names | Found | Share of all | Mean share per organization | DNS queries | Found per 1,000 queries | Runs with errors |\n|---|---|---|---|---|---|---|---|\n")
+	b.WriteString("\n| Tool | Hidden names | Found | Share of all | Mean share per organization | Names without digits | DNS queries | Found per 1,000 queries | Runs with errors |\n|---|---|---|---|---|---|---|---|---|\n")
 	var order []string
 	for _, s := range r.Runs {
 		if !slices.Contains(order, s.Tool) {
@@ -214,7 +229,7 @@ func namesMarkdown(r NamesResult) string {
 		}
 	}
 	for _, t := range order {
-		var hidden, found, bad, n int
+		var hidden, found, words, wordsFound, bad, n int
 		var queries int64
 		var share float64
 		for _, s := range r.Runs {
@@ -223,6 +238,7 @@ func namesMarkdown(r NamesResult) string {
 			}
 			n++
 			hidden, found, queries = hidden+s.Hidden, found+s.Found, queries+s.Queries
+			words, wordsFound = words+s.Worded, wordsFound+s.WordedFound
 			if s.Hidden > 0 {
 				share += float64(s.Found) / float64(s.Hidden)
 			}
@@ -230,8 +246,8 @@ func namesMarkdown(r NamesResult) string {
 				bad++
 			}
 		}
-		fmt.Fprintf(&b, "| %s | %d | %d | %.1f%% | %.1f%% | %d | %.2f | %d |\n", t, hidden, found, 100*float64(found)/float64(max(hidden, 1)),
-			100*share/float64(max(n, 1)), queries, 1000*float64(found)/float64(max(queries, 1)), bad)
+		fmt.Fprintf(&b, "| %s | %d | %d | %.1f%% | %.1f%% | %d of %d | %d | %.2f | %d |\n", t, hidden, found, 100*float64(found)/float64(max(hidden, 1)),
+			100*share/float64(max(n, 1)), wordsFound, words, queries, 1000*float64(found)/float64(max(queries, 1)), bad)
 	}
 	b.WriteString("\nThe list has only popular names, so some guesses that count as wrong here may exist.\n")
 	return b.String()

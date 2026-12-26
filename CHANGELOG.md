@@ -27,7 +27,10 @@ More accurate:
 
 Finds more:
 
-- on targets with many hosts, the most plausible variations are tried first, wherever they are in the alphabet
+- guesses are ordered by success rates measured on names of real organizations, labels move between zones that resemble each
+  other, and every batch learns from the one before. On 300 organizations not used during development this found 2,452 of
+  6,178 hidden names instead of 2,116, with the same number of queries
+- the built-in word list has about 1,900 words instead of 1,100
 - a real host whose address looks like the wildcard's is recognized by its other records, and in zones with DNSSEC by
   the signature. This also helps when a load balancer gives every name a fixed address
 - with `--probe`, a name that looks like a wildcard answer is kept when its server has a certificate for exactly this name.

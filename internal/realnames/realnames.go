@@ -50,8 +50,8 @@ func Read(path, part string, least, most int) ([]Org, error) {
 		}
 		h := strings.ToLower(strings.TrimSuffix(line, "."))
 		d, err := publicsuffix.EffectiveTLDPlusOne(h)
-		if err != nil || d == h {
-			continue
+		if err != nil || d == h || strings.HasSuffix(h, ".arpa") {
+			continue // reverse DNS is no organization, only endless numbers
 		}
 		if inTest := Hash("part", d)%2 == 1; inTest == (part == "test") {
 			hosts[d] = append(hosts[d], h)

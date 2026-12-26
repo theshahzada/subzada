@@ -168,6 +168,12 @@ On 37 hidden hosts of `badssl.com` the small model found nothing more with 1 gue
 the practice domain `testfire.net` with `--ai` and `redact` also worked: DNS rejected the model's
 guesses, no false host was reported, and the real domain did not reach the model.
 
+**On names of real organizations** (`bench names`, 26 December 2026, ten organizations with 201 hidden names), Qwen3 4B found
+nothing more: 83 names with it and 83 without. A scan took between 11 seconds and 8 minutes with it, and about one second
+without. Claude has not been measured on this test, nor since the guessing without a model became better,
+so its lead in the table above may be smaller today. On the same day Qwen3 4B classified 43 of 50 hosts correctly and passed
+5 of 5 checks of the assessment.
+
 What this says: a small local model is good enough to classify hosts and to write the assessment,
 and **not worth using for guessing**. Use `--learn` there, or a stronger model: Sonnet 5.6 came
 close to Opus 5.6 for less money, and Haiku 5.5 costs about a cent.
