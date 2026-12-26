@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -181,6 +182,10 @@ var fixtures = map[string]fixture{
 		}
 	}, []string{"a.example.com", "b.example.com", "c.example.com"}},
 	"shodan": {testKey, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api-info" && r.URL.Query().Get("key") == testKey {
+			fmt.Fprint(w, `{"plan":"dev","query_credits":100}`)
+			return
+		}
 		if expect(w, r, r.URL.Path == "/dns/domain/example.com", r.URL.Query().Get("key") == testKey) {
 			p := r.URL.Query().Get("page")
 			fmt.Fprintf(w, `{"subdomains":["s%s"],"more":%v}`, p, p == "1")
@@ -488,5 +493,32 @@ func TestBuiltinInfo(t *testing.T) {
 		if !pluginName.MatchString(in.Name) || !strings.HasPrefix(in.Website, "http") || in.Rate < 1 || in.Timeout <= 0 {
 			t.Errorf("incomplete: %+v", in)
 		}
+	}
+}
+
+// The domain API of Shodan answered invalid keys too, so the key is checked
+// before anything is asked there.
+func TestShodanRejectsAnInvalidKey(t *testing.T) {
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api-info" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		asked.Add(1)
+		fmt.Fprint(w, `{"subdomains":["www"]}`)
+	}))
+	defer srv.Close()
+	r, err := NewRunner(RunnerConfig{Sources: Builtin(map[string]string{"shodan": srv.URL}), Only: []string{"shodan"}, Keys: map[string][]string{"shodan": {"wrong"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range r.Run(t.Context(), "example.com", false, func(string, string) bool { return true }, nil) {
+		if p.Status == "ok" || p.Reason == "" {
+			t.Errorf("an invalid key was accepted: %+v", p)
+		}
+	}
+	if asked.Load() != 0 {
+		t.Error("the domain API was asked with an invalid key")
 	}
 }

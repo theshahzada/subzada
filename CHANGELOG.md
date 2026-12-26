@@ -24,6 +24,7 @@ More accurate:
 - a zone whose test for a wildcard gets no answer is no longer treated as one without a wildcard
 - `confidence` and its reason for every host in JSON, CSV, HTML, `explain` and for agents
 - a host that was found by guessing keeps its origin in later scans
+- `shodan` checks the key first; before, `setup` said "It works" for an invalid one
 
 Finds more:
 

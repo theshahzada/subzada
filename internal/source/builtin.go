@@ -605,9 +605,17 @@ func urlscan(base string) Source {
 		})
 }
 
+// shodan checks the key first: the domain API also answered requests with an
+// invalid one, so that a mistyped key seemed to work. The check costs nothing.
 func shodan(base string) Source {
 	return New(Info{Name: "shodan", Website: "https://www.shodan.io", Category: Scan, Key: RequiredKey},
 		func(ctx context.Context, q *Query) error {
+			var plan struct{}
+			if err := q.JSON(ctx, func(k string) Request {
+				return Request{URL: base + "/api-info?key=" + url.QueryEscape(k)}
+			}, &plan); err != nil {
+				return err
+			}
 			for page := 1; page <= 20; page++ {
 				var r struct {
 					Subdomains []string `json:"subdomains"`
