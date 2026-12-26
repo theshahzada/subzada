@@ -37,6 +37,7 @@ func Builtin(endpoints map[string]string) []Source {
 		anubis(base("anubis", "https://anubisdb.com")),
 		thc(base("thc", "https://ip.thc.org")),
 		subdomainCenter(base("subdomaincenter", "https://api.subdomain.center")),
+		subdomainApp(base("subdomainapp", "https://api.subdomain.app")),
 		siteDossier(base("sitedossier", "http://www.sitedossier.com")),
 		alienVault(base("alienvault", "https://otx.alienvault.com")),
 		virusTotal(base("virustotal", "https://www.virustotal.com")),
@@ -349,6 +350,26 @@ func subdomainCenter(base string) Source {
 				return errPages
 			}
 			return err
+		})
+}
+
+func subdomainApp(base string) Source {
+	return New(Info{Name: "subdomainapp", Website: "https://subdomain.app", Category: PDNS},
+		func(ctx context.Context, q *Query) error {
+			var r struct {
+				Subdomains []string `json:"subdomains"`
+				Total      int      `json:"total"`
+			}
+			if err := q.JSON(ctx, Get(base+"/v1/query?domain="+url.QueryEscape(q.Domain), nil), &r); err != nil {
+				return err
+			}
+			for _, n := range r.Subdomains {
+				q.Emit(n)
+			}
+			if len(r.Subdomains) < r.Total { // it gives the 10,000 seen last
+				return errPages
+			}
+			return nil
 		})
 }
 
