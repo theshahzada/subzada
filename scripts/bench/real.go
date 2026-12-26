@@ -33,6 +33,11 @@ type tool struct {
 
 var tools = []tool{
 	{name: "subzada", argv: func(b, d, _ string) []string { return []string{b, "-d", d, "--silent", "--no-history"} }},
+	{name: "subzada-fast", argv: func(b, d, _ string) []string {
+		return []string{b, "-d", d, "--silent", "--no-history", "--source-timeout", "10s"}
+	}},
+	{name: "findomain", argv: func(b, d, _ string) []string { return []string{b, "-t", d, "-q"} }},
+	{name: "findomain-resolved", argv: func(b, d, _ string) []string { return []string{b, "-t", d, "-q", "-r"} }},
 	{name: "subfinder", argv: func(b, d, _ string) []string { return []string{b, "-d", d, "-silent"} }},
 	{name: "subfinder-nW", argv: func(b, d, _ string) []string { return []string{b, "-d", d, "-silent", "-nW"} }},
 	{name: "assetfinder", argv: func(b, d, _ string) []string { return []string{b, "--subs-only", d} }},
@@ -99,7 +104,7 @@ func real(args []string) error {
 	defer os.RemoveAll(work)
 	all := slices.Clone(tools)
 	for _, name := range slices.Sorted(maps.Keys(bins)) {
-		if strings.HasPrefix(name, "subzada-") {
+		if strings.HasPrefix(name, "subzada-") && name != "subzada-fast" {
 			all = append(all, tool{name: name, argv: tools[0].argv})
 		}
 	}
@@ -119,7 +124,7 @@ func real(args []string) error {
 		switch {
 		case strings.HasPrefix(t.name, "subzada"):
 			vers[t.name] = []string{bin, "version"}
-		case t.name == "bbot":
+		case t.name == "bbot", t.name == "findomain":
 			vers[t.name] = []string{bin, "--version"}
 		case strings.HasPrefix(t.name, "subfinder"), t.name == "amass":
 			vers[strings.TrimSuffix(t.name, "-nW")] = []string{bin, "-version"}
@@ -288,8 +293,10 @@ func (b binFlag) path(name string) string {
 	if p := b[name]; p != "" {
 		return p
 	}
-	if base, ok := strings.CutSuffix(name, "-nW"); ok {
-		return b.path(base)
+	for _, variant := range []string{"-nW", "-fast", "-resolved"} { // the same program with other options
+		if base, ok := strings.CutSuffix(name, variant); ok {
+			return b.path(base)
+		}
 	}
 	return name
 }

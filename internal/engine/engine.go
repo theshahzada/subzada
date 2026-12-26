@@ -843,8 +843,10 @@ func named(records []model.Record, root string) (found, servers []string) {
 // ---- Stage 3: recursion ----
 
 const (
-	minZoneHosts  = 5   // hosts below a zone that make asking sources about it worthwhile
-	recursiveWord = 300 // labels tried below each sub-zone
+	minZoneHosts = 5 // hosts below a zone that make asking sources about it worthwhile
+	// recursiveWord is how many labels are tried below each sub-zone at a time.
+	// The next ones follow only if these found something.
+	recursiveWord = 100
 )
 
 // recurse searches the sub-zones that were not visited yet and reports whether
@@ -866,8 +868,12 @@ func (s *scan) recurse(ctx context.Context) (any bool) {
 				s.stream(ctx, func(offer func(string)) { s.ask(ctx, z.name, true, offer) })
 			}
 			if s.Options.Brute && !s.wild.IsWildcard(ctx, z.name) {
-				w := s.Words[:min(recursiveWord, len(s.Words))]
-				s.guess(ctx, "brute force of "+z.name, srcBrute, join(w, z.name), len(w))
+				phase := "brute force of " + z.name
+				for w := range slices.Chunk(s.Words, recursiveWord) {
+					if s.guess(ctx, phase, srcBrute, join(w, z.name), len(w)) == 0 {
+						break
+					}
+				}
 			}
 		}
 	}
@@ -917,13 +923,16 @@ func (s *scan) zones(skip map[string]bool, limit int) []zoneCount {
 // ---- Stage 4: permutation ----
 
 const (
-	permuteBatch  = 1000
-	permuteRounds = 6
+	permuteBatch  = 400
+	permuteRounds = 25
+	barrenGuesses = 2000 // in a row, after which the rest will hardly find more
 )
 
-// permute guesses in rounds, because every find can suggest further names. It
-// ends when a round finds nothing or the limit for generated names is used up.
+// permute guesses in small batches, the most promising names first. A batch that finds
+// something is followed by a new list, because every find can suggest further
+// names and shows which zones resemble each other.
 func (s *scan) permute(ctx context.Context) {
+	barren := 0
 	for range permuteRounds {
 		if s.guesses <= 0 || ctx.Err() != nil {
 			return
@@ -936,25 +945,26 @@ func (s *scan) permute(ctx context.Context) {
 			}
 		}
 		s.mu.Unlock()
-		list := permute.Generate(known, s.root, s.guesses, s.wasTried)
+		// Making a new list takes time on a large target, so a round is longer there.
+		size := max(permuteBatch, len(known)/2)
+		list := permute.Generate(known, s.root, min(s.guesses, barrenGuesses+size), s.wasTried)
 		if len(list) == 0 {
 			return
 		}
 		s.Observer.Phase(s.root, "permutation", len(list))
-		hits, barren := 0, 0
-		for batch := range slices.Chunk(list, permuteBatch) {
+		found := false
+		for batch := range slices.Chunk(list, size) {
 			n := s.guess(ctx, "", srcPermute, slices.Values(batch), len(batch))
-			hits += n
 			s.guesses -= len(batch)
-			// The list is sorted by plausibility, so once two batches in a row
-			// find nothing, the rest will hardly find more.
 			if n > 0 {
-				barren = 0
-			} else if barren++; barren == 2 {
+				barren, found = 0, true
 				break
 			}
+			if barren += len(batch); barren >= barrenGuesses {
+				return
+			}
 		}
-		if hits == 0 {
+		if !found {
 			return
 		}
 	}
