@@ -15,7 +15,7 @@ Measured on 2026-12-27 with `bench verify`. **Not compared with dnsx or puredns 
 | Lab, 1,988 names, resolvers that work, lose answers or lie | 748 of 748 | 0 of 240 | 0 of 1,000 | 0.1 to 6.1 |
 | Lab, 100,000 hosts, the same three kinds | 35,048 of 35,048 | 0 | 0 | 1.2 to 52.5 |
 
-An independent DNS client judged the real names. It could not decide about some; 23 names that Subzada reported are aliases without an address or undecided. None of
+An independent DNS client judged the real names. It could not decide about 217; 23 names that Subzada reported are aliases without an address or undecided. None of
 the seven domains has a wildcard among these names, so wildcards are tested in the lab only, and that was built together with these checks.
 
 ## Not waiting for sources that add nothing
