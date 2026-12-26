@@ -29,8 +29,10 @@ Finds more:
 
 - a new source without a key, `subdomainapp`. It alone listed 238 of the 241 hosts of `nsf.gov` that all tools together had found
 - guesses are ordered by success rates measured on names of real organizations, labels move between zones that resemble each
-  other, and every batch learns from the one before. On 300 organizations not used during development this found 2,452 of
-  6,178 hidden names instead of 2,116, with the same number of queries
+  other, and every batch learns from the one before. On 300 organizations not used during development this found 2,471 of
+  5,806 hidden names instead of 2,221, with the same number of queries
+- `--permute` also asks for the levels above known hosts (`unit7.example.com` for `login.unit7.example.com`) and for `www` in front of them
+- `--network` also asks Shodan InternetDB which names it saw on the addresses found
 - the built-in word list has about 1,900 words instead of 1,100
 - a real host whose address looks like the wildcard's is recognized by its other records, and in zones with DNSSEC by
   the signature. This also helps when a load balancer gives every name a fixed address
@@ -49,6 +51,7 @@ Faster:
 
 For agents and automation:
 
+- the summary, JSON (`next_steps`) and the overview for agents list techniques that the scan did not use, with their cost in queries
 - `subzada mcp --exclude`, and an `exclude` list in the configuration for every scan
 - scans in the background: `start_scan`, `scan_status`, `scan_result` and `cancel_scan`
 - structured answers with schemas; unknown arguments are refused; interrupted scans are marked; the user's

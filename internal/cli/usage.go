@@ -41,6 +41,7 @@ MODES
       --zone-checks           try zone transfer, NSEC walking and SRV records
       --records               collect NS, MX, TXT, SOA and CAA records of every host
       --network               find the network and host of each address, and use reverse DNS
+                              and the names that Shodan InternetDB saw on it
       --vhosts                ask web servers for names that DNS does not know
       --scripts               read the JavaScript files of the target for more hosts
       --cloud                 ask whether cloud storage that the target uses is open or gone

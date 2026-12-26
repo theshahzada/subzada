@@ -376,6 +376,12 @@ func (u *ui) summary(r *model.Result) {
 			u.line("    " + clean(strings.Join(x.Hosts[:n], ", ")+more(len(x.Hosts)-n)) + u.st.dim(": "+cut(clean(x.Text), 160)))
 		}
 	}
+	if len(r.NextSteps) > 0 {
+		u.line(u.st.bold("  Not tried yet") + u.st.dim(" (these ask for names that may not exist, so only with permission)"))
+		for _, x := range r.NextSteps[:min(len(r.NextSteps), 3)] {
+			u.line(fmt.Sprintf("    %s: %s%s", u.st.bold(x.Flags), clean(x.Reason), u.st.dim(fmt.Sprintf(" (about %d queries)", x.Queries))))
+		}
+	}
 	if skipped > 0 {
 		u.line(u.st.dim(fmt.Sprintf("  %d more sources work with an API key: run \"subzada setup\"", skipped)))
 	}

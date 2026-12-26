@@ -31,9 +31,8 @@ background for agents. See "Unreleased" in the [changelog](../CHANGELOG.md); the
    from people who have keys are welcome.
 3. **Measure language models.** A small local model found nothing that the built-in guessing did not. Larger
    models have not been measured since the guessing improved.
-4. **Guessing on very large targets** takes several seconds of computing with 10,000 hosts.
-5. **More technologies** in probing, as long as each has a specific mark.
-6. **Guesses from history:** words that worked in earlier scans of the same
+4. **More technologies** in probing, as long as each has a specific mark.
+5. **Guesses from history:** words that worked in earlier scans of the same
    domain could go first.
 
 ## Not planned

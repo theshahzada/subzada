@@ -169,7 +169,8 @@ the practice domain `testfire.net` with `--ai` and `redact` also worked: DNS rej
 guesses, no false host was reported, and the real domain did not reach the model.
 
 **On names of real organizations** (`bench names`, 26 December 2026, ten organizations with 201 hidden names), Qwen3 4B found
-nothing more: 83 names with it and 83 without. A scan took between 11 seconds and 8 minutes with it, and about one second
+nothing more: 83 names with it and 83 without. (The test still counted the levels above names as hosts then; see
+[comparison.md](comparison.md#guessing-names-of-real-organizations).) A scan took between 11 seconds and 8 minutes with it, and about one second
 without. Claude has not been measured on this test, nor since the guessing without a model became better,
 so its lead in the table above may be smaller today. On the same day Qwen3 4B classified 43 of 50 hosts correctly and passed
 5 of 5 checks of the assessment.

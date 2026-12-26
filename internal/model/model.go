@@ -210,6 +210,14 @@ type Stats struct {
 	DurationMS  int64 `json:"duration_ms"`
 }
 
+// NextStep is a technique that a scan did not use.
+type NextStep struct {
+	Flags      string `json:"flags"` // options to add, such as "--recursive --brute"
+	Reason     string `json:"reason"`
+	Candidates int    `json:"candidates,omitempty"`        // names or zones it would try, where known
+	Queries    int    `json:"estimated_queries,omitempty"` // DNS queries it would cost, roughly
+}
+
 // Coverage estimates how much of what the data sources know was found.
 type Coverage struct {
 	Observed  int `json:"observed"`       // existing hosts that a data source named
@@ -247,6 +255,9 @@ type Result struct {
 	Baseline    *time.Time     `json:"baseline,omitempty"` // scan the changes refer to
 	Changes     []Change       `json:"changes,omitempty"`
 	Warnings    []string       `json:"warnings,omitempty"`
+	// NextSteps are techniques that this scan did not use, the most promising
+	// first, so that a person or an agent can decide what to run next.
+	NextSteps []NextStep `json:"next_steps,omitempty"`
 	// SourcesFailed means that every source failed, so most hosts are missing.
 	SourcesFailed bool      `json:"sources_failed,omitempty"`
 	VHosts        []VHost   `json:"vhosts,omitempty"`

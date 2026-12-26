@@ -48,6 +48,7 @@ const (
 	srcHTTP     = "http-response"
 	srcKnown    = "imported"
 	srcReverse  = "reverse-dns"
+	srcIPNames  = "internetdb"
 	srcScript   = "javascript"
 )
 
@@ -80,6 +81,9 @@ type Engine struct {
 	CT       map[string]bool // sources that report certificate names
 	Observer Observer
 	AXFRPort string // optional, "53" by default
+	// IPNames, optional, asks a service which host names it saw on an
+	// address. It runs with Options.Network.
+	IPNames source.HostNamesOfIP
 	// Guessers propose further names after permutation, in active mode. They
 	// are optional, and every name they propose is checked like any guess.
 	Guessers []Guesser
@@ -1314,6 +1318,7 @@ func (s *scan) finish(ctx context.Context, q0, t0 int64) *model.Result {
 		}
 	}
 	st.DurationMS = time.Since(s.started).Milliseconds()
+	r.NextSteps = s.nextSteps()
 	r.SourcesFailed = s.sourcesFailed
 	r.Warnings = s.warnings
 	if s.Store != nil {

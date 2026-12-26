@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -573,6 +574,7 @@ func (a *App) build(ctx context.Context, home string, in *scanArgs, o *config.Op
 	e := &engine.Engine{
 		Known:   in.known,
 		Version: a.Version, Options: *o, Runner: runner, Exclude: in.exclude, CT: ct, Observer: u, AXFRPort: a.AXFRPort,
+		IPNames: source.InternetDB(client, cmp.Or(a.Endpoints["internetdb"], "https://internetdb.shodan.io"), agent),
 	}
 	if o.History {
 		e.Store = store.Open(filepath.Join(home, "history"), o.HistoryKeep)

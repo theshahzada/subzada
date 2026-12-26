@@ -42,6 +42,7 @@ MODES
       --zone-checks           try zone transfer, NSEC walking and SRV records
       --records               collect NS, MX, TXT, SOA and CAA records of every host
       --network               find the network and host of each address, and use reverse DNS
+                              and the names that Shodan InternetDB saw on it
       --vhosts                ask web servers for names that DNS does not know
       --scripts               read the JavaScript files of the target for more hosts
       --cloud                 ask whether cloud storage that the target uses is open or gone
@@ -177,7 +178,10 @@ These are fixed rules, so the same findings lead to the same decisions.
 `--network` asks [Team Cymru's IP to ASN service](https://www.team-cymru.com/ip-asn-mapping)
 over DNS who announces each public address, and looks up the names that up to 512
 addresses point back to. Names inside the scope are checked like all others.
-Your resolvers and Team Cymru therefore see the addresses. Private ones are never asked about.
+It also asks [Shodan InternetDB](https://internetdb.shodan.io/) which host names it saw on up to 250 of the addresses.
+That service needs no key and is free for use that is not commercial; Shodan allows it at a company, but not inside a
+product that is sold.
+Your resolvers, Team Cymru and Shodan therefore see the addresses. Private ones are never asked about.
 
 `hosting` names the cloud or hosting service. It comes from the alias, or else
 from the network, and is empty when neither is known.

@@ -142,7 +142,7 @@ error, so pipes work: `subzada -d example.com --silent | sort`.
 | default | yes | yes | its name servers, through the resolvers |
 | `--active` | yes | many guesses | its name servers, also directly |
 | `--probe` | yes | yes | its web servers |
-| `--network` | yes, also Team Cymru | yes | nothing more |
+| `--network` | yes, also Team Cymru and Shodan InternetDB | yes | nothing more |
 | `--vhosts` | yes | yes | its web servers, with up to 100 names each |
 | `--scripts` | yes | yes | its web servers, up to 10 files for each host |
 | `--cloud` | yes, also the storage providers | yes | like `--probe` |

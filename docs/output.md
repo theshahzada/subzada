@@ -28,6 +28,7 @@ every file format next to each other.
 | `sources_failed` | `true` when every source failed, so most hosts are probably missing |
 | `stats` | counters |
 | `coverage` | hosts named by sources (`observed`), how many there are at least (`estimated`), and the counts behind it |
+| `next_steps` | techniques that the scan did not use: `flags` to add, `reason`, `candidates` and `estimated_queries` |
 | `hosts` | the hosts |
 | `unconfirmed` | hosts of earlier scans that could be neither confirmed nor ruled out |
 | `sources` | for each source: `status`, `reason`, `names`, `unique`, `live`, `requests`, `duration_ms` |

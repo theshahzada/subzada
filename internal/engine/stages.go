@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/theshahzada/subzada/internal/model"
 	"github.com/theshahzada/subzada/internal/names"
@@ -136,6 +137,47 @@ func (s *scan) reverse(ctx context.Context) {
 		s.Observer.Tick(s.root, 1)
 	})
 	s.resolveFresh(ctx, srcReverse, found)
+	s.namesOfAddresses(ctx, l)
+}
+
+// ipNameWorkers keeps the questions to the address service polite.
+const ipNameWorkers = 4
+
+// maxIPNames limits the addresses that are sent to the address service.
+const maxIPNames = 250
+
+// namesOfAddresses asks a service without a key which host names it saw on
+// the addresses of the hosts found: other names on the same servers, often
+// ones that no source lists. Names outside the domain are dropped.
+func (s *scan) namesOfAddresses(ctx context.Context, addrs []string) {
+	if s.IPNames == nil || len(addrs) == 0 || ctx.Err() != nil {
+		return
+	}
+	addrs = addrs[:min(len(addrs), maxIPNames)]
+	s.Observer.Phase(s.root, "host names seen on the addresses", len(addrs))
+	var mu sync.Mutex
+	var found []string
+	var failures atomic.Int64
+	forEach(ctx, addrs, ipNameWorkers, func(a string) {
+		defer s.Observer.Tick(s.root, 1)
+		if failures.Load() >= 5 {
+			return // the service is down or refuses us; do not insist
+		}
+		l, err := s.IPNames(ctx, a)
+		if err != nil {
+			failures.Add(1)
+			return
+		}
+		mu.Lock()
+		for _, n := range l {
+			found = append(found, names.Extract(n, s.root)...)
+		}
+		mu.Unlock()
+	})
+	if failures.Load() >= 5 {
+		s.warn("the address service stopped answering, so some host names on shared servers may be missing")
+	}
+	s.resolveFresh(ctx, srcIPNames, found)
 }
 
 // networks notes who announces the addresses of each host.
