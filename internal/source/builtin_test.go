@@ -130,7 +130,7 @@ var fixtures = map[string]fixture{
 		}
 	}, []string{"a.example.com", "b.example.com"}},
 	"subdomaincenter": {testKey, reply("/", "header", "X-API-Key", testKey, `["a.example.com"]`), []string{"a.example.com"}},
-	"subdomainapp": {"", reply("/v1/query", "query", "domain", "example.com", `{"domain":"example.com","count":2,"total":2,"subdomains":["a.example.com","b.example.com"]}`), []string{"a.example.com", "b.example.com"}},
+	"subdomainapp":    {"", reply("/v1/query", "query", "domain", "example.com", `{"domain":"example.com","count":2,"total":2,"subdomains":["a.example.com","b.example.com"]}`), []string{"a.example.com", "b.example.com"}},
 	"sitedossier": {"", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/parentdomain/example.com" {
 			fmt.Fprint(w, `<a href="/site/a.example.com">x</a> <a href="/parentdomain/example.com/101"><b>Show next 100 items</b></a>`)

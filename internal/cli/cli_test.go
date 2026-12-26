@@ -274,7 +274,7 @@ func TestSourcesCommand(t *testing.T) {
 	e := newEnv(t)
 	t.Setenv("SUBZADA_KEY_SHODAN", "top-secret-value")
 	out, _, code := e.run("sources")
-	if code != 0 || strings.Contains(out, "top-secret") || !strings.Contains(out, "set (1)") || !strings.Contains(out, "of 42 sources") {
+	if code != 0 || strings.Contains(out, "top-secret") || !strings.Contains(out, "set (1)") || !strings.Contains(out, "of 43 sources") {
 		t.Errorf("%d %s", code, out)
 	}
 	if out, _, code := e.run("sources", "test", "-s", "anubis"); code != 0 || !strings.Contains(out, "ok") || !strings.Contains(out, "3 names") {
