@@ -64,3 +64,27 @@ func TestLargeTargetsKeepTheBestGuesses(t *testing.T) {
 		}
 	}
 }
+
+// Zones that have labels in common are set up alike, so what one has the other
+// probably has too. That beats every variation of a single name.
+func TestSimilarZonesComeFirst(t *testing.T) {
+	hosts := []string{
+		"api.eu.example.com", "login.eu.example.com", "cdn.eu.example.com", "grafana.eu.example.com",
+		"api.us.example.com", "login.us.example.com", "cdn.us.example.com",
+		"zoo.fun.example.com",
+	}
+	got := Generate(hosts, "example.com", 500, nil)
+	if len(got) == 0 || got[0] != "grafana.us.example.com" {
+		t.Fatalf("the first guesses are %v", got[:min(5, len(got))])
+	}
+}
+
+func TestSeriesNeedEvidence(t *testing.T) {
+	got := Generate([]string{"a.img.example.com", "c.img.example.com", "x.other.example.com"}, "example.com", 5000, nil)
+	if !slices.Contains(got, "b.img.example.com") || !slices.Contains(got, "z.img.example.com") {
+		t.Error("two letters did not suggest the others")
+	}
+	if slices.Contains(got, "q.other.example.com") {
+		t.Error("a single letter suggested all others")
+	}
+}

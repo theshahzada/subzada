@@ -64,7 +64,7 @@ DNS
       --wildcard <mode>       smart, strict or off (default smart)
 
 GUESSING
-  -w, --wordlist <file>       labels for brute force (default: about 1100 built in)
+  -w, --wordlist <file>       labels for brute force (default: about 1900 built in)
       --depth <n>             rounds of recursion (default 2)
       --recursive-zones <n>   sub-zones searched in each round (default 5)
       --permutations <n>      limit for generated names (default 5000)

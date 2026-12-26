@@ -873,6 +873,7 @@ func (s *scan) recurse(ctx context.Context) (any bool) {
 					if s.guess(ctx, phase, srcBrute, join(w, z.name), len(w)) == 0 {
 						break
 					}
+					phase = "" // announced already
 				}
 			}
 		}

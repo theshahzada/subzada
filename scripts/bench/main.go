@@ -3,6 +3,7 @@
 //
 //	go run ./scripts/bench lab  [options]   ground truth on this machine
 //	go run ./scripts/bench discover [options]   an invented organization
+//	go run ./scripts/bench names [options]   guessing names of real organizations
 //	go run ./scripts/bench real [options]   real domains, checked independently
 //
 // "discover" gives builds of Subzada some hosts of an invented organization,
@@ -40,7 +41,7 @@ func main() {
 		return
 	}
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: bench lab|discover|techniques|real [options]; bench lab -h for the options")
+		fmt.Fprintln(os.Stderr, "usage: bench lab|discover|techniques|names|real [options]; bench lab -h for the options")
 		os.Exit(2)
 	}
 	var err error

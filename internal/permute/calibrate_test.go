@@ -3,7 +3,9 @@ package permute
 import (
 	"math"
 	"os"
+	"runtime"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/theshahzada/subzada/internal/realnames"
@@ -26,23 +28,33 @@ func TestCalibrate(t *testing.T) {
 	// known only after a first pass.
 	for pass := range 3 {
 		var tries, hits, plain [features]float64
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		slots := make(chan struct{}, max(runtime.NumCPU()/2, 1))
 		for _, o := range orgs {
-			reasons := map[string]feature{}
-			generate(o.Given, o.Domain, math.MaxInt32, nil, func(h string, f feature) {
-				if old, ok := reasons[h]; !ok || chance[f] > chance[old] {
-					reasons[h] = f
+			slots <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-slots }()
+				reasons := map[string]feature{}
+				generate(o.Given, o.Domain, math.MaxInt32, nil, func(h string, f feature) {
+					if old, ok := reasons[h]; !ok || chance[f] > chance[old] {
+						reasons[h] = f
+					}
+				})
+				// Large organizations would outweigh all others.
+				w := 1 / math.Sqrt(float64(len(o.Given)))
+				mu.Lock()
+				defer mu.Unlock()
+				for h, f := range reasons {
+					tries[f] += w
+					plain[f]++
+					if o.Hidden[h] {
+						hits[f] += w
+					}
 				}
 			})
-			// Large organizations would outweigh all others.
-			w := 1 / math.Sqrt(float64(len(o.Given)))
-			for h, f := range reasons {
-				tries[f] += w
-				plain[f]++
-				if o.Hidden[h] {
-					hits[f] += w
-				}
-			}
 		}
+		wg.Wait()
 		for f := range chance {
 			chance[f] = float32((hits[f] + 0.001) / (tries[f] + 1))
 		}
@@ -61,4 +73,4 @@ func TestCalibrate(t *testing.T) {
 
 var featureNames = [features]string{"nextNumber", "nearNumber", "lowNumber", "noNumber", "firstNumber", "firstNumberFew", "swapKnown",
 	"swapNew", "wordOften", "wordSome", "wordOnce", "dropped", "affixKnown", "affixNew", "joinOften", "joinSome", "partOften", "partSome", "glued",
-	"kinClose", "kinTwo", "kinSibling", "kinOneOften", "kinOne", "siblingOften", "siblingSome", "siblingOnce", "rootOften", "rootOnce", "topOften", "series"}
+	"kinMany", "kinClose", "kinTwo", "kinSibling", "kinOneOften", "kinOne", "siblingOften", "siblingSome", "siblingOnce", "rootOften", "rootOnce", "topOften", "series"}

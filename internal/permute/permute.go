@@ -37,7 +37,7 @@ var affixes = []string{"dev", "test", "staging", "stg", "qa", "uat", "prod", "ap
 // measures it. The list has popular names only, which leaves out most hosts for
 // tests and internal use, so the values marked "set by hand" are higher than measured.
 var chance = [features]float32{
-	nextNumber: 0.150, nearNumber: 0.047, lowNumber: 0.0036, noNumber: 0.024,
+	nextNumber: 0.148, nearNumber: 0.047, lowNumber: 0.0036, noNumber: 0.024,
 	firstNumber:    0.0020, // set by hand, 0.0007 measured
 	firstNumberFew: 0.0010, // set by hand, 0.0006 measured
 	swapKnown:      0.067, swapNew: 0.0060,
@@ -47,7 +47,7 @@ var chance = [features]float32{
 	affixNew:   0.0005, // set by hand, 0.00002 measured
 	joinOften:  0.00012, joinSome: 0.00008, glued: 0.00001,
 	partOften: 0.015, partSome: 0.018,
-	kinClose: 0.099, kinTwo: 0.026, kinSibling: 0.060, kinOneOften: 0.0073, kinOne: 0.0030,
+	kinMany: 0.264, kinClose: 0.078, kinTwo: 0.027, kinSibling: 0.056, kinOneOften: 0.0073, kinOne: 0.0030,
 	siblingOften: 0.020, siblingSome: 0.0060, siblingOnce: 0.0018,
 	rootOften: 0.029, rootOnce: 0.0039, topOften: 0.0012,
 	series: 0.027,
@@ -78,6 +78,7 @@ const (
 	partOften  // a part of names, such as api of api-dev, alone in a zone
 	partSome
 	glued        // apidev for api
+	kinMany      // the label of several zones, each with two labels or more in common
 	kinClose     // the label of a zone that has three labels or more in common
 	kinTwo       // two in common
 	kinSibling   // one in common, side by side
@@ -311,6 +312,7 @@ func kin(bases []string, root string, add func(label, rest string, f feature)) {
 	}
 	for _, z := range list {
 		best := map[string]feature{}
+		votes := map[string]int{} // zones with two labels or more in common that have it
 		_, up, _ := strings.Cut(z, ".")
 		for _, other := range list {
 			if other == z {
@@ -327,6 +329,9 @@ func kin(bases []string, root string, add func(label, rest string, f feature)) {
 			for l := range zones[other] {
 				if zones[z][l] {
 					continue
+				}
+				if common >= 2 {
+					votes[l]++
 				}
 				var f feature
 				switch {
@@ -361,6 +366,9 @@ func kin(bases []string, root string, add func(label, rest string, f feature)) {
 			}
 		}
 		for l, f := range best {
+			if votes[l] >= 2 {
+				f = kinMany
+			}
 			add(l, z, f)
 		}
 		letters, numbers := 0, 0

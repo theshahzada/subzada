@@ -1,7 +1,7 @@
 # Benchmark harness
 
 `scripts/bench` compares Subzada with other tools in a way that anyone can
-repeat, and writes the results as JSON and Markdown. It has four modes.
+repeat, and writes the results as JSON and Markdown. It has five modes.
 
 ```
 go build -o bench ./scripts/bench
@@ -9,6 +9,7 @@ go build -o bench ./scripts/bench
 ./bench discover -bin old=./subzada-old -bin new=./subzada    # ground truth, two builds
 go build -tags lab -o subzada-lab ./cmd/subzada
 ./bench techniques -subzada ./subzada-lab                      # what each technique finds
+./bench names -list top-1m.csv -part test -bin subzada=./subzada   # guessing real names, offline
 ./bench real -domains vulnweb.com,testfire.net -bin subzada=./subzada \
              -bin sublist3r=/path/to/sublist3r.py              # real domains
 ```
@@ -97,12 +98,31 @@ It needs a build with `-tags lab`, because its name servers do not listen on the
 thing it cannot measure. Every group was designed around something that Subzada can do, so 100 % here means that
 each technique works, and not that Subzada finds everything.
 
+## `names`: guessing real host names
+
+The other labs use invented names, and whoever invents them knows the rules that will find them. This one uses
+real names without contacting anybody: a public list of popular host names, such as the
+[Cisco Umbrella list](https://s3-us-west-1.amazonaws.com/umbrella-static/index.html), which you download yourself. For each
+organization Subzada is told about half of the names, and a DNS server on this machine answers for all of them. What counts is how many
+of the others it guesses, and with how many queries.
+
+Half of the organizations are the part `dev`, for work on the rules, and the other half `test`. Results count only
+when they come from `test`. `-cases DIR` writes the names out, so that other tools can be tried on the same task.
+
+The success rates in `internal/permute` come from `dev`
+(`SUBZADA_NAMES=top-1m.csv go test -run TestCalibrate -v ./internal/permute`). The words of the
+built-in list were written for Subzada, and `dev` only decided in which order they are tried. No part of the list is in Subzada:
+it has no stated licence.
+
+Its weakness: it has popular names only. Hosts for tests and internal use are rare in it, so it says little about guesses such as
+`api-staging`, and a guess that counts as wrong may exist.
+
 ## `real`: real domains, checked independently
 
 Each tool runs several times per domain (`-rounds`, 3 unless set) in its passive mode, with a time limit and
 in a changing order, with an empty configuration unless `-own-config` is given:
-`subzada -d D` (sources, then its own DNS check), `subfinder -d D` and
-`subfinder -d D -nW`, `assetfinder --subs-only D`, `amass enum -d D` followed by
+`subzada -d D` (sources, then its own DNS check), the same with `--source-timeout 10s` as `subzada-fast`, `subfinder -d D` and
+`subfinder -d D -nW`, `findomain -t D -q` with and without `-r`, `assetfinder --subs-only D`, `amass enum -d D` followed by
 `amass subs -names -d D` (Amass 5 keeps its results in a database),
 `bbot -t D -p subdomain-enum -rf passive`, and `sublist3r -d D`. Every name a tool prints is collected, whatever the format.
 

@@ -396,6 +396,14 @@ func scoreDiscover(r Run, c *company) DiscoverScore {
 	return s
 }
 
+// f1 is the harmonic mean of precision and recall.
+func (s DiscoverScore) f1() float64 {
+	if s.Precision+s.Recall == 0 {
+		return 0
+	}
+	return 2 * s.Precision * s.Recall / (s.Precision + s.Recall)
+}
+
 // spread is the mean and the sample standard deviation.
 func spread(v []float64) (mean, sd float64) {
 	for _, x := range v {
@@ -424,7 +432,7 @@ func discoverMarkdown(r DiscoverResult) string {
 	for _, v := range r.Versions {
 		fmt.Fprintf(&b, "- %s\n", v)
 	}
-	b.WriteString("\n| Resolvers | Task | Tool | Runs | Given hosts kept | Hidden found | False | Precision | Recall | DNS queries | Seconds | CPU s | Max RSS MB |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	b.WriteString("\n| Resolvers | Task | Tool | Runs | Given hosts kept | Hidden found | False | Precision | Recall | F1 | DNS queries | Seconds | CPU s | Max RSS MB |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	type key struct{ fault, task, tool string }
 	groups := map[key][]DiscoverScore{}
 	var order []key
@@ -455,10 +463,10 @@ func discoverMarkdown(r DiscoverResult) string {
 		if g[0].MaxRSSMB > 0 {
 			rss = col(0, func(s DiscoverScore) float64 { return s.MaxRSSMB })
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %d | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", k.fault, k.task, name, len(g),
+		fmt.Fprintf(&b, "| %s | %s | %s | %d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", k.fault, k.task, name, len(g),
 			col(0, func(s DiscoverScore) float64 { return float64(s.KnownKept) }), col(0, func(s DiscoverScore) float64 { return float64(s.Found) }),
 			col(0, func(s DiscoverScore) float64 { return float64(s.False) }), col(4, func(s DiscoverScore) float64 { return s.Precision }),
-			col(3, func(s DiscoverScore) float64 { return s.Recall }), col(0, func(s DiscoverScore) float64 { return float64(s.Queries) }),
+			col(3, func(s DiscoverScore) float64 { return s.Recall }), col(3, DiscoverScore.f1), col(0, func(s DiscoverScore) float64 { return float64(s.Queries) }),
 			col(1, func(s DiscoverScore) float64 { return s.Seconds }), col(1, func(s DiscoverScore) float64 { return s.CPU }), rss)
 	}
 	b.WriteString("\nPart of the hosts have code names that nobody can guess, so a recall of 1 is out of reach for the active tasks.\n")
