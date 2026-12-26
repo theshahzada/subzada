@@ -522,3 +522,27 @@ func TestExitCodeWhenEverySourceFails(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileIsShownAndFlagsWin(t *testing.T) {
+	e := newEnv(t)
+	_, errOut, code := e.scan("-d", "example.com", "--profile", "redteam", "--no-history")
+	if code != 0 || !strings.Contains(errOut, "Profile redteam sets all_sources: true, dns_rate: 20, dns_workers: 10.") ||
+		!strings.Contains(errOut, "This scan checks the names it finds with public resolvers only.") {
+		t.Errorf("%d\n%s", code, errOut)
+	}
+	// --probe=false wins over the profile, and the description follows it.
+	_, errOut, code = e.scan("-d", "example.com", "--profile", "bugbounty", "--probe=false", "--no-history")
+	if code != 0 || !strings.Contains(errOut, "This scan guesses names. Options on the command line win") {
+		t.Errorf("%d\n%s", code, errOut)
+	}
+}
+
+func TestAgentsCannotUseProfiles(t *testing.T) {
+	e := newEnv(t)
+	for _, p := range []string{"pentest", "deep", "bugbounty"} {
+		m := e.talkScan(t, fmt.Sprintf(`{"domain":"example.com","mode":%q}`, p), "--allow-active")["1"]
+		if _, failed := toolText(m); !failed {
+			t.Errorf("an agent could start a scan with the profile %s", p)
+		}
+	}
+}

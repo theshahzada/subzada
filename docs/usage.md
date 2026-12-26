@@ -47,7 +47,8 @@ MODES
       --scripts               read the JavaScript files of the target for more hosts
       --cloud                 ask whether cloud storage that the target uses is open or gone
       --screenshots <dir>     save screenshots (needs Chrome, Chromium or Edge)
-      --profile <name>        passive, standard, gentle, deep or your own
+      --profile <name>        passive, standard, gentle, deep, bugbounty, pentest, redteam
+                              or your own; says what it sets, and the flags you give win
 
 SOURCES
   -s, --sources <name,...>          use only these sources

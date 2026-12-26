@@ -279,6 +279,9 @@ func (a *App) scan(ctx context.Context, args []string) error {
 			fmt.Fprintln(a.Stderr, u.st.cyan(strings.TrimPrefix(banner, "\n"))+"  "+tagline+"\n")
 		}
 		fmt.Fprintf(a.Stderr, "%s  %s\n\n", u.st.bold("Subzada "+a.Version), u.st.dim("scan only what you own or are authorized to test"))
+		if in.profile != "" {
+			fmt.Fprint(a.Stderr, describeProfile(file, in.profile, opts))
+		}
 	}
 	u.start()
 	defer u.end()
@@ -405,6 +408,22 @@ func (s *scanArgs) apply(o *config.Options, fs *flag.FlagSet) error {
 		return usagef("--watch must be at least 1m")
 	}
 	return nil
+}
+
+// describeProfile says what a profile sets and what the scan will therefore
+// send or guess. Options given on the command line are already in o.
+func describeProfile(file *config.File, profile string, o config.Options) string {
+	settings, err := file.ProfileSettings(profile)
+	if err != nil || len(settings) == 0 {
+		settings = []string{"nothing"}
+	}
+	what := o.Contacts()
+	sentence := what[0]
+	if len(what) > 1 {
+		sentence = strings.Join(what[:len(what)-1], ", ") + " and " + what[len(what)-1]
+	}
+	return fmt.Sprintf("Profile %s sets %s.\nThis scan %s. Options on the command line win over the profile.\n\n",
+		profile, strings.Join(settings, ", "), sentence)
 }
 
 func (s *scanArgs) outputFormat() (string, error) {

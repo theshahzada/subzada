@@ -181,3 +181,44 @@ func TestExposed(t *testing.T) {
 		}
 	}
 }
+
+func TestBuiltinProfilesOnlyNameExistingOptions(t *testing.T) {
+	f := &File{}
+	for n := range builtinProfiles {
+		settings, err := f.ProfileSettings(n)
+		if err != nil {
+			t.Fatal(n, err)
+		}
+		for _, s := range settings {
+			key, _, _ := strings.Cut(s, ":")
+			if !profileKeys[key] {
+				t.Errorf("profile %s sets %s, which is not a stage, a limit or a rate", n, key)
+			}
+		}
+	}
+}
+
+func TestProfilesSayWhatTheySend(t *testing.T) {
+	f := &File{}
+	for _, c := range []struct {
+		profile string
+		want    []string
+	}{
+		{"passive", []string{"asks only the passive sources, nothing goes to the target"}},
+		{"redteam", []string{"checks the names it finds with public resolvers only"}},
+		{"bugbounty", []string{"guesses names", "sends HTTP requests to the hosts it finds"}},
+		{"pentest", []string{"guesses names", "asks the domain's name servers for zone transfers", "sends HTTP requests to the hosts it finds"}},
+	} {
+		o, err := f.Options(c.profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := o.Contacts(); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.profile, got, c.want)
+		}
+	}
+	got, _ := f.ProfileSettings("redteam")
+	if !slices.Equal(got, []string{"all_sources: true", "dns_rate: 20", "dns_workers: 10"}) {
+		t.Errorf("redteam settings: %q", got)
+	}
+}

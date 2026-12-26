@@ -59,6 +59,10 @@ For agents and automation:
 
 Easier to use:
 
+- the profiles `bugbounty`, `pentest` and `redteam` are names for existing options (see docs/configuration.md).
+  Every profile now says, when used, what it sets and whether the scan guesses names, asks name servers for zone
+  transfers or sends HTTP requests; flags given on the command line still win, and agents cannot choose a profile
+
 - `subzada doctor` tests in one go what a scan depends on: the settings directory, each resolver (does it answer,
   does it invent names, how long it takes), the configuration file, every source (the same test as
   `subzada sources test`) and every key, including keys set for a source that does not exist. It sends only the
