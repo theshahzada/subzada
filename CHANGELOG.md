@@ -26,6 +26,13 @@ More accurate:
 - a host that was found by guessing keeps its origin in later scans
 - `shodan` checks the key first; before, `setup` said "It works" for an invalid one
 
+Faster and clearer:
+
+- a passive scan stops waiting for slow sources when the others agree on the hosts; see [docs/sources.md](docs/sources.md)
+- the host list marks only hosts worth a look. The `low` on every other line looked like doubt whether the host exists;
+  such doubt is now shown as `likely` or `unverified`
+- the status line names the last sources that a scan waits for
+
 Finds more:
 
 - six new sources with a key, `dnsdumpster`, `driftnet`, `odin`, `onyphe`, `validin` and `whoisfreaks`, tested against prepared answers only

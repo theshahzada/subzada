@@ -5,6 +5,26 @@ ranking. Corrections are welcome, and [benchmark.md](benchmark.md) says how to r
 
 "New" is the code after 0.3.0, which is not released yet.
 
+## Not waiting for sources that add nothing
+
+Measured on 2026-12-27 with `bench real` on the seven domains below: public sources and DNS lookups only, no keys, three rounds, in a changing
+order, 340 existing hosts. Since then Subzada stops waiting for slow sources when the others agree ([how](sources.md#how-sources-are-chosen)).
+
+| | Existing hosts, round 1 / 2 / 3 | Names that do not exist | Seconds for all seven |
+|---|---|---|---|
+| **With the rule** | 340 / 340 / 339 | 0 | **183 ± 5** |
+| Before | 340 / 339 / 340 | 0 | 249 ± 11 |
+
+- It helps where the sources agree: `nsf.gov` took 16 instead of 32 seconds, `ftc.gov` 16 instead of 32. `get.gov`, `vulnweb.com` and
+  `zonetransfer.me` still take 31 to 58 seconds, because single sources know hosts there that the others do not.
+- The host missed in round 3 was probably not lost through the rule: that scan of `zonetransfer.me` ran for 49 seconds, as long as without it.
+  The version without the rule missed the same host once in another run.
+- A free service had used up its hourly limit during these tests, which costs about 9 seconds a scan. Without that, scans of the domains
+  where the sources agree took 7 seconds.
+- Two looser versions of the rule were tried first. One needed 146 seconds and missed `data.get.gov` in all three rounds, so it was dropped.
+- With the first version, on the same day and next to the others: Subzada 187 ± 32 seconds and 338 of 339 hosts in every round, Subfinder
+  267 ± 22 seconds and 300 to 302, Findomain 161 ± 8 seconds and 127 to 226.
+
 ## The closest rivals on seven domains
 
 Measured on 2026-12-26 with `bench real`: the four government sites and three practice sites of the sections below, three rounds, one

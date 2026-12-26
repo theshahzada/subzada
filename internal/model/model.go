@@ -227,6 +227,12 @@ type Coverage struct {
 	Twice     int `json:"by_two_sources"` // hosts named by two
 }
 
+// Complete reports whether the estimate leaves at most one host, or one in
+// twenty, to be found.
+func (c *Coverage) Complete() bool {
+	return c.Estimated-c.Observed <= max(1, c.Observed/20)
+}
+
 // Change is a difference between two scans of the same domain.
 type Change struct {
 	Kind   string `json:"kind"` // new, removed, changed

@@ -546,3 +546,61 @@ func TestNoRetryStopsAfterALimit(t *testing.T) {
 		t.Errorf("%d requests, want 1", n.Load())
 	}
 }
+
+// Slow sources are left once the caller says that the others agree, but not
+// against the user's wish and not while no certificate source has answered.
+func TestRunUntilTheSourcesAgree(t *testing.T) {
+	slow := func(c Category) Source {
+		return New(Info{Name: "slow", Category: c, Rate: 10000, Unsteady: true}, func(ctx context.Context, _ *Query) error {
+			select {
+			case <-time.After(700 * time.Millisecond):
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
+	}
+	quick := func(ct Category, n int) (l []Source) {
+		for i := range n {
+			c := PDNS
+			if i == 0 {
+				c = ct
+			}
+			l = append(l, fake(fmt.Sprintf("quick%d", i), c, false, thinYield+5, nil))
+		}
+		return append(l, fake("spare", PDNS, true, 1, nil))
+	}
+	for _, c := range []struct {
+		name     string
+		srcs     []Source
+		patience time.Duration
+		agreed   bool
+		want     string
+	}{
+		{"agreed", append(quick(CT, 5), slow(Archive)), 30 * time.Second, true, "skipped"},
+		{"the sources differ", append(quick(CT, 5), slow(Archive)), 30 * time.Second, false, "ok"},
+		{"the user chose to wait", append(quick(CT, 5), slow(Archive)), 0, true, "ok"},
+		{"too few answers", append(quick(CT, 3), slow(Archive)), 30 * time.Second, true, "ok"},
+		{"no certificate source yet", append(quick(PDNS, 5), slow(CT)), 30 * time.Second, true, "ok"},
+		{"no certificate source, but many others", append(quick(PDNS, 6), slow(CT)), 30 * time.Second, true, "skipped"},
+	} {
+		h := LoadHealth(filepath.Join(t.TempDir(), "health.json"))
+		r, err := NewRunner(RunnerConfig{Sources: c.srcs, Patience: c.patience, agree: 100 * time.Millisecond, Health: h})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]model.SourceReport{}
+		for _, rep := range r.RunUntil(t.Context(), "example.com", false, (&collector{}).emit, nil, func() bool { return c.agreed }) {
+			got[rep.Name] = rep
+		}
+		if got["slow"].Status != c.want || (got["slow"].Reason == Agreed) != (c.want == "skipped") {
+			t.Errorf("%s: %+v, want %s", c.name, got["slow"], c.want)
+		}
+		if got["spare"].Status != "skipped" {
+			t.Errorf("%s: the reserve has no report: %+v", c.name, got["spare"])
+		}
+		if h.Failing("slow") {
+			t.Errorf("%s: counted against the source", c.name)
+		}
+	}
+}

@@ -27,6 +27,20 @@ const widenAfter = 8 * time.Second
 var (
 	errSlow  = errors.New("too slow: no names yet while others had answered")
 	errStale = errors.New("stopped: nothing new for a while")
+	errAgree = errors.New(Agreed)
+)
+
+// Agreed is the reason given for a source that RunUntil did not wait for.
+const Agreed = "not waited for: the other sources agree"
+
+// A scan may end its passive stage early when the caller says that the sources
+// agree, but not before this time, nor before this many sources have answered.
+const (
+	agreeAfter   = 6 * time.Second
+	agreeSources = 4
+	// Without an answer from a certificate source, it takes more of both.
+	agreeAfterNoLogs   = 15 * time.Second
+	agreeSourcesNoLogs = 6
 )
 
 // RunnerConfig configures a Runner.
@@ -44,6 +58,7 @@ type RunnerConfig struct {
 	// the scan and no source has said anything new for half of it.
 	Patience time.Duration
 	widen    time.Duration // for tests; 0 means widenAfter
+	agree    time.Duration // for tests; 0 means agreeAfter
 	Retries  int
 	Backoff  time.Duration // first retry delay; 0 means one second
 	Agent    string
@@ -144,6 +159,17 @@ func (r *Runner) Sources() []Source { return r.cfg.Sources }
 // source. emit is called concurrently. With subzone set, only sources that
 // return extra names for a sub-zone take part.
 func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func(source, name string) bool, obs Observer) []model.SourceReport {
+	return r.RunUntil(ctx, domain, subzone, emit, obs, nil)
+}
+
+// RunUntil is Run with a way to end early. agreed reports whether the names
+// found so far suggest that few are missing. The sources that are still running
+// are then stopped, which does not count against them. It is not asked when
+// Patience is 0. While no certificate source has answered, it is asked later
+// and only when more of the others have: those logs are the most complete record.
+func (r *Runner) RunUntil(outer context.Context, domain string, subzone bool, emit func(source, name string) bool, obs Observer, agreed func() bool) []model.SourceReport {
+	ctx, end := context.WithCancelCause(outer)
+	defer end(nil)
 	var (
 		mu      sync.Mutex
 		wg      sync.WaitGroup
@@ -199,6 +225,35 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 			mu.Unlock()
 		}
 		return ok
+	}
+	logs := true // whether a certificate source has answered, if there is one
+	for _, s := range plan.primary {
+		logs = logs && s.Info().Category != CT
+	}
+	if agreed != nil && r.cfg.Patience > 0 {
+		after, late := agreeAfter, agreeAfterNoLogs
+		if r.cfg.agree > 0 {
+			after, late = r.cfg.agree, r.cfg.agree*3
+		}
+		go func() {
+			t := time.NewTicker(after / 20)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					mu.Lock()
+					took := time.Since(begun)
+					ask := took >= after && answered >= agreeSources && logs || took >= late && answered >= agreeSourcesNoLogs
+					mu.Unlock()
+					if ask && agreed() {
+						end(errAgree)
+						return
+					}
+				}
+			}
+		}()
 	}
 	started := 0
 	// others reports whether a silent source is the odd one out. When most
@@ -256,6 +311,9 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 			if rep.Status == "ok" {
 				answered++
 			}
+			if rep.Status == "ok" || rep.Status == "partial" {
+				logs = logs || s.Info().Category == CT
+			}
 			var next []Source
 			if rep.Status == "failed" && !slow && ctx.Err() == nil {
 				next = take(func(i Info) bool { return i.Category == s.Info().Category })
@@ -276,6 +334,7 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 	if len(plan.primary) > 0 {
 		select {
 		case <-idle:
+		case <-ctx.Done():
 		case <-time.After(widen):
 			mu.Lock()
 			var next []Source
@@ -291,8 +350,8 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 		}
 	}
 	wg.Wait()
-	if len(reserve) > 0 && ctx.Err() == nil {
-		if found < thinYield {
+	if len(reserve) > 0 && outer.Err() == nil {
+		if found < thinYield && ctx.Err() == nil {
 			for _, s := range take(func(Info) bool { return true }) {
 				start(s)
 			}
@@ -453,6 +512,9 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 	}
 	if err != nil {
 		rep.Reason, rep.Status = Reason(err), "failed"
+		if errors.Is(context.Cause(parent), errAgree) {
+			rep.Reason, rep.Status = errAgree.Error(), "skipped"
+		}
 		if found > 0 {
 			rep.Status = "partial"
 		}

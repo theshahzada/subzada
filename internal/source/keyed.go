@@ -65,6 +65,9 @@ func apiError(msg string) error {
 	if msg = strings.TrimSpace(msg); msg == "" {
 		msg = "the service reported an error"
 	}
+	if strings.Contains(msg, "限制") { // Chinese services answer in Chinese
+		msg = "its query limit is reached"
+	}
 	return errors.New(clip(msg, 120))
 }
 

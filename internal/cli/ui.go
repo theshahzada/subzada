@@ -100,7 +100,9 @@ func (u *ui) draw() {
 		}
 		parts = append(parts, s)
 	}
-	if n := len(u.running); n > 0 {
+	if n := len(u.running); n > 0 && n <= 3 {
+		parts = append(parts, "waiting for "+strings.Join(slices.Sorted(maps.Keys(u.running)), ", "))
+	} else if n > 0 {
 		parts = append(parts, strconv.Itoa(n)+" sources running")
 	}
 	line := fmt.Sprintf(" %c %s  %d found  %s", spinner[int(el.Milliseconds()/120)%4], clock(el), u.found, strings.Join(parts, " | "))
@@ -230,7 +232,9 @@ func (u *ui) table(w io.Writer, r *model.Result, width int) {
 		nameWidth = max(nameWidth, min(len(h.Name), 48))
 	}
 	for _, h := range r.Hosts {
-		mark := u.st.dim("  low ")
+		// Only hosts worth a look are marked. A "low" on every other line read
+		// like doubt whether the host exists, which confidence is about.
+		mark := "      "
 		switch h.Priority {
 		case "high":
 			mark = u.st.red("  HIGH")
@@ -242,6 +246,10 @@ func (u *ui) table(w io.Writer, r *model.Result, width int) {
 			flag = u.st.green("+")
 		}
 		room := max(width-nameWidth-12, 30)
+		doubt := h.Confidence == model.Likely || h.Confidence == model.Unverified && h.Status != model.Unchecked
+		if doubt {
+			room -= len(h.Confidence) + 1
+		}
 		var detail string
 		if p := output.Primary(h); p != nil {
 			code := strconv.Itoa(p.StatusCode)
@@ -276,6 +284,9 @@ func (u *ui) table(w io.Writer, r *model.Result, width int) {
 			} else if probed && h.Status == model.Live {
 				detail += u.st.dim("  no web service")
 			}
+		}
+		if doubt {
+			detail = u.st.yellow(h.Confidence) + " " + detail
 		}
 		fmt.Fprintf(w, "%s %s %s  %s\n", mark, flag, pad(h.Name, nameWidth), detail)
 		if len(h.Reasons) > 0 && h.Priority != "low" {
@@ -418,7 +429,7 @@ func (u *ui) change(c model.Change) string {
 }
 
 func coverageText(c *model.Coverage) string {
-	if missing := c.Estimated - c.Observed; missing > 0 {
+	if missing := c.Estimated - c.Observed; !c.Complete() {
 		return fmt.Sprintf("the sources agree little: at least %d more public hosts are likely (more API keys or --active help)", missing)
 	}
 	return "the sources mostly name the same hosts, so few public ones should be missing"

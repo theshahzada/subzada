@@ -143,6 +143,8 @@ type scan struct {
 	warnings []string
 
 	sourcesFailed bool         // every one that was asked
+	pending       atomic.Int64 // sourced names that DNS has not answered yet
+	lastHost      time.Time    // when the latest host was confirmed
 	dropped       atomic.Int64 // guesses that were taken back
 
 	seed         maphash.Seed
@@ -287,6 +289,18 @@ func (s *scan) passive(ctx context.Context) {
 		}
 		s.ask(ctx, s.root, false, offer)
 	})
+	s.mu.Lock()
+	var left []string
+	for _, r := range s.reports {
+		if r.Reason == source.Agreed {
+			left = append(left, r.Name)
+		}
+	}
+	s.mu.Unlock()
+	if len(left) > 0 {
+		slices.Sort(left)
+		s.Observer.Phase(s.root, "the sources agree, so slow ones are not waited for: "+strings.Join(left, ", "), 0)
+	}
 	asked, failed := 0, 0
 	s.mu.Lock()
 	for _, r := range s.reports {
@@ -307,13 +321,17 @@ func (s *scan) passive(ctx context.Context) {
 
 // ask runs the passive sources for domain and offers every fresh name.
 func (s *scan) ask(ctx context.Context, domain string, subzone bool, offer func(string)) {
-	reports := s.Runner.Run(ctx, domain, subzone, func(src, raw string) bool {
+	var agreed func() bool
+	if s.Options.Resolve && !subzone {
+		agreed = s.agreed
+	}
+	reports := s.Runner.RunUntil(ctx, domain, subzone, func(src, raw string) bool {
 		n, ok, fresh := s.add(raw, src)
 		if fresh {
 			offer(n)
 		}
 		return ok
-	}, s.Observer)
+	}, s.Observer, agreed)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range reports {
@@ -350,11 +368,15 @@ func (s *scan) stream(ctx context.Context, produce func(offer func(string))) {
 					return
 				}
 				s.check(ctx, n)
+				s.pending.Add(-1)
 				s.Observer.Tick(s.root, 1)
 			}
 		})
 	}
-	produce(q.push)
+	produce(func(n string) {
+		s.pending.Add(1)
+		q.push(n)
+	})
 	q.close()
 	wg.Wait()
 	s.follow(ctx)
@@ -450,6 +472,9 @@ func (s *scan) announce(h *host) {
 	s.mu.Lock()
 	ready := h.Reportable() && !h.settled && !h.unproven
 	h.settled = h.settled || ready
+	if ready {
+		s.lastHost = time.Now()
+	}
 	c := h.Host
 	s.mu.Unlock()
 	if ready {

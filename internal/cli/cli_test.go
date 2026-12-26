@@ -403,11 +403,16 @@ func TestTableIsSafeAndReadable(t *testing.T) {
 		{Name: "admin.example.com", Status: model.Live, Priority: "high", Reasons: []string{"administration name"}, New: true,
 			HTTP: []model.HTTP{{URL: "https://admin.example.com/", StatusCode: 200, Title: "a\x1b]0;owned\x07b\nc", Tech: []string{"nginx"}}}},
 		{Name: "old.example.com", Status: model.Dangling, Priority: "high", CNAME: []string{"gone.example.net"}},
+		{Name: "plain.example.com", Status: model.Live, Priority: "low", Confidence: model.Confirmed, A: []string{"192.0.2.1"}},
+		{Name: "maybe.example.com", Status: model.Live, Priority: "low", Confidence: model.Likely, A: []string{"192.0.2.2"}},
 	}}
 	var b bytes.Buffer
 	(&ui{}).table(&b, r, 100)
 	if got := b.String(); strings.ContainsAny(got, "\x1b\x07") || !strings.Contains(got, "HIGH + admin.example.com") || !strings.Contains(got, "dangling -> gone.example.net") {
 		t.Errorf("%q", got)
+	}
+	if got := b.String(); strings.Contains(got, "low") || strings.Contains(got, model.Confirmed) || !strings.Contains(got, "likely 192.0.2.2") {
+		t.Errorf("the label says the wrong thing: %q", got)
 	}
 	for _, l := range strings.Split(b.String(), "\n") {
 		if len(l) > 100 {

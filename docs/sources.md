@@ -13,6 +13,10 @@ quota are an agreement between you and that service.
   others found fewer than 25 names. `--all-sources` always uses them.
 - When the first sources have found fewer than 25 names after 8 seconds, the
   reserve sources start without waiting for the slow ones.
+- **Subzada stops waiting when the sources agree.** From 6 seconds on it estimates from the overlap of their answers how many hosts are still
+  missing. If that is at most one, or one in twenty, the sources that are still running are not waited for, and the output names them. This needs
+  answers from four sources, one of them a certificate source (or, after 15 seconds, from any six), at least five hosts, every name checked, no new host for 3 seconds, and on a domain with fewer than 25 hosts two sources for each. When the
+  sources know different hosts, the slow ones get their time. The estimate is no proof: `--all-sources` waits for everything.
 - A source without a single name after 30 seconds is given up if others had
   names. If fewer than a third of the sources have answered by then, the
   connection is probably slow, and they get 30 more seconds. The wait is shorter, 10 seconds, for a source that also failed the last time. `--sources`,

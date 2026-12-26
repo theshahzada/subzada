@@ -442,6 +442,13 @@ func TestSourcesReportFailures(t *testing.T) {
 	}
 }
 
+// Nobody should need to read Chinese to learn that a limit is reached.
+func TestLimitInChinese(t *testing.T) {
+	if got := apiError("CTLog 查询超过限制").Error(); got != "its query limit is reached" {
+		t.Error(got)
+	}
+}
+
 func TestSourcesReportErrorsInSuccessfulResponses(t *testing.T) {
 	for name, answer := range map[string]string{
 		"crtname":      "internal error",
