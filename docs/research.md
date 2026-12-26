@@ -1,8 +1,9 @@
-# Research: six existing tools
+# Research: other tools
 
 Subzada started with a reading of the source code of five tools, as of
-December 2026. A sixth, SubdomainX, was read after version 0.1.0. No code was copied from any of them. Sizes count the lines of Go
-or Python, and dependencies are direct and total entries in `go.mod`.
+December 2026. SubdomainX was read after version 0.1.0, and Findomain, BBOT, alterx and dnsgen after 0.3.0. No code was
+copied from any of them; [testing.md](testing.md#own-code) says how that is checked. Sizes count the lines of Go,
+Python or Rust, and dependencies are direct and total entries in `go.mod`.
 
 | Tool | Version read | Files / lines | Dependencies | License |
 |---|---|---|---|---|
@@ -12,6 +13,10 @@ or Python, and dependencies are direct and total entries in `go.mod`.
 | [Assetfinder](https://github.com/tomnomnom/assetfinder) | `4e95d87`, 2020-04 | 16 / 695 | | MIT |
 | [Sublist3r](https://github.com/aboul3la/Sublist3r) | `729d649`, 2020-07 | 11 / 1,677 | | GPL-2.0 |
 | [SubdomainX](https://github.com/elementalsouls/SubdomainX) | `fdc46c0`, 2026-07 | about 3,000 lines | | README says MIT, no license file |
+| [Findomain](https://github.com/Findomain/Findomain) | 11.0.0, `d4b0ad4`, 2026-11 | about 13,000 lines | 21 direct | GPL-3.0 |
+| [BBOT](https://github.com/blacklanternsecurity/bbot) | 3.1.1 | more than 100 modules | | AGPL-3.0 |
+| [alterx](https://github.com/projectdiscovery/alterx) | `685e823`, 2026-12 | about 7,200 lines | | MIT |
+| [dnsgen](https://pypi.org/project/dnsgen/1.0.4/) | 1.0.4 | 254 lines | | MIT |
 
 ## Subfinder
 
@@ -113,6 +118,46 @@ asks without a key, three answered when tried once.
 ordered by plausibility and within one limit; the bare word and the first numbers of
 a series; `--known`; an unclaimed-service check that needs the alias and a
 specific text; and the three services that answered. All of it was written anew.
+
+## Findomain
+
+*How it works.* A Rust program that asks its sources in parallel and can look the names up afterwards.
+
+*Strong:* fast, a single program file, and made for monitoring: it keeps results in a database and
+sends a message when something new appears.
+
+*Weak:* it takes the addresses of 19 random names as the wildcard and drops every host with one of these addresses. A real
+host on the same server is lost, and a wildcard with changing addresses can pass.
+
+*In Subzada:* nothing was taken over. It is a measure for speed in [comparison.md](comparison.md).
+
+## BBOT
+
+*How it works.* A Python framework in which every discovery is an event that modules pick up and turn into new ones.
+
+*Strong:* by far the widest: hosts, web pages, storage, code, e-mail addresses and more. It learns
+words and number patterns from the names it finds.
+
+*Weak, for this one question:* it needs much more time and memory. It stops brute force for a domain with a wildcard.
+
+*In Subzada:* `--auto` also reacts to what was found, but in a fixed and short list of stages with a stated reason.
+
+## alterx and dnsgen
+
+*How they work.* Both turn a list of known names into a longer list of possible ones, alterx from patterns, dnsgen from a few
+fixed rules. alterx can also learn patterns from the names it is given.
+
+*Strong:* small, and easy to combine with any resolver.
+
+*Weak:* they do not know what an answer was, unless a script feeds it back, and they do not order the guesses by chance.
+
+*In Subzada:* learning patterns as an idea, with other rules, an order by measured success rates, and feedback after every
+batch. See the [measurement](comparison.md#guessing-names-of-real-organizations).
+
+## Chaos
+
+A data set by the makers of Subfinder, and not a program that searches. It needs a key, so its data was not compared. Subzada can
+use it as one of its sources when you have a key.
 
 ## Side by side
 
