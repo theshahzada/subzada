@@ -131,6 +131,9 @@ subzada setup
 subzada sources test
 ```
 
+Before the first scan, or when results look thin, `subzada doctor` tests the
+resolvers, every source and every key in one go, and says what to fix.
+
 Results go to standard output, one host per line, and progress goes to standard
 error, so pipes work: `subzada -d example.com --silent | sort`.
 

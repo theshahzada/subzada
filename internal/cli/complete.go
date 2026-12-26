@@ -11,7 +11,7 @@ import (
 	"github.com/theshahzada/subzada/internal/source"
 )
 
-var commands = []string{"scan", "sources", "setup", "history", "diff", "explain", "report", "ai", "mcp", "export", "config", "completion", "version", "help"}
+var commands = []string{"scan", "sources", "setup", "doctor", "history", "diff", "explain", "report", "ai", "mcp", "export", "config", "completion", "version", "help"}
 
 // The scripts only pass on the words typed so far. All the knowledge is in
 // candidates, so they never go out of date.
@@ -140,6 +140,8 @@ func flagNames(command string) []string {
 		return []string{"--domain", "--format", "--output", "--scan"}
 	case "config", "setup":
 		return []string{"--config"}
+	case "doctor":
+		return []string{"--config", "--domain", "--json", "--no-sources", "--resolvers", "--sources", "--timeout"}
 	}
 	var s scanArgs
 	o := config.Default()

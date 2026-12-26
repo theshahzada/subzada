@@ -69,6 +69,8 @@ func (a *App) Main(ctx context.Context, args []string) int {
 			err = a.sources(ctx, args[1:])
 		case "setup":
 			err = a.setup(ctx, args[1:])
+		case "doctor":
+			err = a.doctor(ctx, args[1:])
 		case "export":
 			err = a.export(args[1:])
 		case "completion":
@@ -303,16 +305,10 @@ func (a *App) testSources(ctx context.Context, raw string, only []string, srcs [
 	if err != nil {
 		return usageError{err}
 	}
-	r, err := source.NewRunner(source.RunnerConfig{Sources: srcs, Only: only, Keys: keys, Rates: rates, All: true, Retries: 1, Agent: a.agent()})
+	reports, err := a.askSources(ctx, domain, only, srcs, keys, rates)
 	if err != nil {
 		return err
 	}
-	scope, _ := names.NewScope(domain, nil)
-	reports := r.Run(ctx, domain, false, func(_, name string) bool {
-		n, ok := names.Normalize(name)
-		return ok && scope.Contains(n)
-	}, nullObserver{})
-	slices.SortFunc(reports, func(x, y model.SourceReport) int { return strings.Compare(x.Name, y.Name) })
 	failed := 0
 	for _, p := range reports {
 		mark := st.dim(pad(p.Status, 8))
@@ -332,6 +328,23 @@ func (a *App) testSources(ctx context.Context, raw string, only []string, srcs [
 		return fmt.Errorf("%s had problems", count(failed, "source"))
 	}
 	return nil
+}
+
+// askSources asks each of the sources in only, or every usable one, once for
+// domain, as "subzada sources test" and "subzada doctor" do. The reports are
+// sorted by name.
+func (a *App) askSources(ctx context.Context, domain string, only []string, srcs []source.Source, keys map[string][]string, rates map[string]string) ([]model.SourceReport, error) {
+	r, err := source.NewRunner(source.RunnerConfig{Sources: srcs, Only: only, Keys: keys, Rates: rates, All: true, Retries: 1, Agent: a.agent()})
+	if err != nil {
+		return nil, err
+	}
+	scope, _ := names.NewScope(domain, nil)
+	reports := r.Run(ctx, domain, false, func(_, name string) bool {
+		n, ok := names.Normalize(name)
+		return ok && scope.Contains(n)
+	}, nullObserver{})
+	slices.SortFunc(reports, func(x, y model.SourceReport) int { return strings.Compare(x.Name, y.Name) })
+	return reports, nil
 }
 
 func (a *App) agent() string { return "subzada/" + strings.TrimPrefix(a.Version, "v") }

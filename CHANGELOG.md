@@ -57,6 +57,14 @@ For agents and automation:
 - structured answers with schemas; unknown arguments are refused; interrupted scans are marked; the user's
   defaults no longer change what a mode does
 
+Easier to use:
+
+- `subzada doctor` tests in one go what a scan depends on: the settings directory, each resolver (does it answer,
+  does it invent names, how long it takes), the configuration file, every source (the same test as
+  `subzada sources test`) and every key, including keys set for a source that does not exist. It sends only the
+  test domain (`example.com` unless `-d` says otherwise) to the sources, never prints a key, gives one line of advice
+  for each problem, and exits with 0 when all is well. `--json` for scripts. Tested against prepared answers only
+
 Fixed:
 
 - the estimate of missing hosts counted names without an address, which could make it far too high

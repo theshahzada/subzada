@@ -7,7 +7,7 @@ Finds the subdomains of a domain, checks them and describes what runs there.
 USAGE
   subzada -d example.com [options]        or simply: subzada example.com
   subzada -l domains.txt [options]        or: cat domains.txt | subzada [options]
-  subzada setup | sources | history | diff | explain | report | ai | mcp | export
+  subzada setup | doctor | sources | history | diff | explain | report | ai | mcp | export
   subzada config | completion | version
 
 EXAMPLES
@@ -110,6 +110,8 @@ GENERAL
 
 OTHER COMMANDS
   subzada setup                         add API keys step by step
+  subzada doctor [-d <domain>] [-r <ip,...>] [--json]
+                                        test the resolvers, every source and every key at once
   subzada sources                       list the sources and their state
   subzada sources test [-d <domain>] [-s <name,...>]
                                         ask each source once and show what works

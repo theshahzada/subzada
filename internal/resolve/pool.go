@@ -127,59 +127,92 @@ func (p *Pool) Servers() []string {
 // and the reasons. If every server fails, it keeps them all and returns an
 // error.
 func (p *Pool) Verify(ctx context.Context) (dropped map[string]string, err error) {
-	reasons := make([]string, len(p.servers))
-	var wg sync.WaitGroup
-	for i, s := range p.servers {
-		wg.Go(func() {
-			ask := func(name string) (m *dns.Msg, err error) {
-				for range 2 {
-					if m, err = s.exchange(ctx, name, dns.TypeA, false, min(p.cfg.Timeout, time.Second)); err == nil {
-						return m, nil
-					}
-				}
-				return nil, err
-			}
-			m, err := ask("example.com")
-			switch {
-			case err != nil:
-				reasons[i] = "unreachable"
-				return
-			case m.Rcode != dns.RcodeSuccess || len(m.Answer) == 0:
-				reasons[i] = "cannot resolve example.com"
-				return
-			}
-			// ".invalid" is reserved (RFC 6761), and a random name under .com
-			// catches resolvers that redirect typos to an advertising page.
-			for _, n := range []string{randomLabel() + ".invalid", randomLabel() + randomLabel() + ".com"} {
-				if m, err := ask(n); err == nil && m.Rcode == dns.RcodeSuccess && len(m.Answer) > 0 {
-					reasons[i] = "invents answers for names that do not exist"
-				}
-			}
-		})
-	}
-	wg.Wait()
+	checks := p.Diagnose(ctx)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	dropped = map[string]string{}
 	var good []*server
 	for i, s := range p.servers {
-		if reasons[i] == "" {
+		if checks[i].Problem == "" {
 			good = append(good, s)
 		} else {
-			dropped[s.addr] = reasons[i]
+			dropped[s.addr] = checks[i].Problem
 		}
 	}
 	if len(good) == 0 {
 		return dropped, errors.New("no resolver passed the check")
 	}
 	for i, s := range p.servers {
-		if reasons[i] != "" {
+		if checks[i].Problem != "" {
 			s.close()
 		}
 	}
 	p.servers = good
 	return dropped, nil
+}
+
+// ServerCheck is what Diagnose found out about one resolver.
+type ServerCheck struct {
+	Server  string        `json:"server"`
+	Problem string        `json:"problem,omitempty"` // empty when it may be used
+	Typical time.Duration `json:"-"`                 // middle answer time of the queries that were answered
+	Lost    int           `json:"lost"`              // queries without an answer, of Asked
+	Asked   int           `json:"asked"`
+}
+
+// Diagnose tests every server without changing the pool: whether it answers,
+// whether it invents answers for names that do not exist, and how long its
+// answers take. The result is in the order of Servers.
+func (p *Pool) Diagnose(ctx context.Context) []ServerCheck {
+	out := make([]ServerCheck, len(p.servers))
+	var wg sync.WaitGroup
+	for i, s := range p.servers {
+		wg.Go(func() { out[i] = p.check(ctx, s) })
+	}
+	wg.Wait()
+	return out
+}
+
+func (p *Pool) check(ctx context.Context, s *server) ServerCheck {
+	c := ServerCheck{Server: s.addr}
+	var times []time.Duration
+	ask := func(name string) (m *dns.Msg, err error) {
+		for range 2 {
+			c.Asked++
+			begin := time.Now()
+			if m, err = s.exchange(ctx, name, dns.TypeA, false, min(p.cfg.Timeout, time.Second)); err == nil {
+				times = append(times, time.Since(begin))
+				return m, nil
+			}
+			c.Lost++
+		}
+		return nil, err
+	}
+	finish := func(problem string) ServerCheck {
+		c.Problem = problem
+		if len(times) > 0 {
+			slices.Sort(times)
+			c.Typical = times[len(times)/2]
+		}
+		return c
+	}
+	m, err := ask("example.com")
+	switch {
+	case err != nil:
+		return finish("unreachable")
+	case m.Rcode != dns.RcodeSuccess || len(m.Answer) == 0:
+		return finish("cannot resolve example.com")
+	}
+	// ".invalid" is reserved (RFC 6761), and a random name under .com
+	// catches resolvers that redirect typos to an advertising page.
+	problem := ""
+	for _, n := range []string{randomLabel() + ".invalid", randomLabel() + randomLabel() + ".com"} {
+		if m, err := ask(n); err == nil && m.Rcode == dns.RcodeSuccess && len(m.Answer) > 0 {
+			problem = "invents answers for names that do not exist"
+		}
+	}
+	return finish(problem)
 }
 
 // Exchange asks for one record type. It retries on other servers after
