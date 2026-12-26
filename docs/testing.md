@@ -49,6 +49,19 @@ that a service hides in a successful answer.
 | Real hosts behind a wildcard, by other records or DNSSEC signature | offline DNS servers only, not at a real signed domain |
 | Real hosts behind a wildcard, by certificate | offline with four kinds of server, and live on `badssl.com` |
 
+## Own code
+
+`python scripts/similarity/check.py DIRECTORY` looks for passages that Subzada shares with the source code of other
+tools, also when names were changed. Run on 2026-12-26 against Subfinder, Amass, httpx, Assetfinder, alterx, dnsgen,
+Findomain, BBOT, Sublist3r, theHarvester and SubdomainX:
+
+- without names, texts and numbers, at most 0.6 % of the code matches any one of them. Outside of tests these are lists of
+  words, which look the same in every program
+- word for word, matches are found only with Subfinder, Amass and httpx (0.1 to 0.6 %) and one line with alterx. They are standard Go for tests, such as
+  starting a local web server
+
+This finds copied passages. It cannot tell where an idea came from; [research.md](research.md) lists what was learned from whom.
+
 ## Speed
 
 Measured with `go test -bench` on one 16-thread Windows computer, against a DNS
