@@ -7,26 +7,28 @@ ranking. Corrections are welcome, and [benchmark.md](benchmark.md) says how to r
 
 ## The closest rivals on seven domains
 
-Measured on 2026-12-26 with `bench real`, after the last changes: the four government sites and three practice sites of the sections below,
-three rounds, one tool after the other in a changing order, on Ubuntu in WSL 2, without API keys, with public sources and DNS lookups
-only. These are the two tools that found the most in the larger comparison below. A separate DNS client checked every name afterwards.
-The tools together found 336 existing hosts.
+Measured on 2026-12-26 with `bench real`: the four government sites and three practice sites of the sections below, three rounds, one
+tool after the other in a changing order, on Ubuntu in WSL 2, without API keys, with public sources and DNS lookups only. Subfinder and
+Findomain are the two tools that found the most in the larger comparison below. A separate DNS client checked every name afterwards, and
+once more later, because it could not judge the names of two domains the first time. The tools together found 340 existing hosts.
 
 | Tool | Existing hosts, round 1 / 2 / 3 | Names that do not exist | Precision | Recall | F1 | Seconds | CPU seconds | Most memory |
 |---|---|---|---|---|---|---|---|---|
-| **Subzada, new** (`fe02a92`) | **336 / 335 / 335** | **0** | **100 %** | **99.8 %** | **99.9 %** | 275 ± 10 | 2.9 | 27 MB |
-| Subzada 0.3.0 | 317 / 313 / 314 | 0 | 100 % | 93.7 % | 96.7 % | 279 ± 12 | 2.0 | 24 MB |
-| Subfinder 2.17.0 | 294 / 292 / 291 | 1,553 ± 34 | 16 % | 87.0 % | 28 % | 196 ± 24 | 0.9 | 49 MB |
-| Findomain 11.0.0 | 223 / 198 / 199 | 1,085 ± 327 | 17 % | 61.5 % | 27 % | 163 ± 15 | 1.3 | 105 MB |
+| **Subzada, new** (`833cb4f`) | **340 / 340 / 340** | **0** | **100 %** | **100 %** | **100 %** | 260 ± 16 | 3.0 | 27 MB |
+| The same without `subdomainapp` (`430a877`) | 320 / 320 / 319 | 0 | 100 % | 94.0 % | 96.9 % | 258 ± 13 | 2.8 | 28 MB |
+| Subzada 0.3.0 | 320 / 319 / 318 | 0 | 100 % | 93.8 % | 96.8 % | 261 ± 25 | 2.1 | 24 MB |
+| Subfinder 2.17.0 | 301 / 300 / 301 | 1,987 ± 288 | 14 % | 88.4 % | 24 % | 222 ± 20 | 1.0 | 50 MB |
+| Findomain 11.0.0 | 235 / 212 / 107 | 1,616 ± 228 | 11 % | 54.3 % | 18 % | 153 ± 5 | 1.0 | 95 MB |
 
-- **Recall compares with what these tools found together**, not with every host there is, so it is too high for all of them. Most of the hosts
-  that only Subzada found come from a source that it alone asks (`subdomainapp`).
-- **Subfinder and Findomain were faster**, because they print unchecked names. With their own DNS checks both were slower than Subzada
-  and found fewer hosts; see the next section.
-- Findomain found far more a few hours earlier (next section). Its free sources had probably reached their limits, which shows how much
-  such results depend on the day.
-- On the four government sites Subzada took 148 seconds, instead of 255 before slow services were ended earlier.
-- `nsf.gov` has 243 of the 336 hosts, so it weighs most.
+- **The whole gain over 0.3.0 in this test comes from one source**, `subdomainapp`: 20 or 21 hosts in each round, of which the other tools
+  knew 4 or 5. Without it the new version finds as much as 0.3.0. The other improvements concern guessing, wildcards and resolvers that lie,
+  which a passive scan of these domains does not show.
+- **Recall compares with what these tools found together**, not with every host there is, so it is too high for all of them. The 100 % means
+  that no other tool found a host that Subzada missed.
+- The new version is as fast as 0.3.0 here. **Subfinder and Findomain were faster**, because they print unchecked names. With their own DNS
+  checks both were slower than Subzada and found fewer hosts; see the next section.
+- Findomain found less in every round. Its free sources had probably reached their limits, which shows how much such results depend on the day.
+- `nsf.gov` has 247 of the 340 hosts, so it weighs most.
 
 ## Nine setups on four government sites
 
