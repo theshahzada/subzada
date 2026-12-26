@@ -2,6 +2,22 @@
   <img src="docs/images/subzada.svg" alt="Subzada: every domain has its heirs" width="800">
 </p>
 
+<p align="center">
+  <a href="https://github.com/theshahzada/subzada/releases/latest"><img src="https://img.shields.io/github/v/release/theshahzada/subzada?label=release&amp;style=flat&amp;labelColor=111318&amp;color=ff2a3d" alt="Latest release"></a>
+  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/theshahzada/subzada?label=go&amp;style=flat&amp;labelColor=111318&amp;color=ff2a3d" alt="Go version"></a>
+  <a href="docs/getting-started.md"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-ff2a3d?style=flat&amp;labelColor=111318" alt="Platforms: Linux, macOS, Windows"></a>
+  <a href="https://github.com/theshahzada/subzada/commits/main"><img src="https://img.shields.io/github/last-commit/theshahzada/subzada?label=last%20commit&amp;style=flat&amp;labelColor=111318&amp;color=ff2a3d" alt="Last commit"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/theshahzada/subzada?label=license&amp;style=flat&amp;labelColor=111318&amp;color=ff2a3d" alt="MIT License"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/theshahzada"><img src="https://img.shields.io/badge/author-Shahriar%20Khan-ff2a3d?style=flat&amp;labelColor=111318" alt="Author: Shahriar Khan"></a>
+  <a href="https://www.theshahzada.com/"><img src="https://img.shields.io/badge/website-theshahzada.com-ff2a3d?style=flat&amp;labelColor=111318" alt="Website: theshahzada.com"></a>
+  <a href="https://www.linkedin.com/in/theshahzada/"><img src="https://img.shields.io/badge/linkedin-theshahzada-ff2a3d?style=flat&amp;labelColor=111318" alt="LinkedIn: theshahzada"></a>
+  <a href="https://blog.theshahzada.com/2026/12/introducing-subzada-subdomain-enumeration-tool.html"><img src="https://img.shields.io/badge/blog-blog.theshahzada.com-ff2a3d?style=flat&amp;labelColor=111318" alt="Blog: blog.theshahzada.com"></a>
+  <a href="https://youtu.be/P94woXkmXSs"><img src="https://img.shields.io/badge/video-YouTube-ff2a3d?style=flat&amp;labelColor=111318" alt="Video on YouTube"></a>
+</p>
+
 # Subzada
 
 **Every domain has its heirs.** Subzada finds the subdomains of a domain, proves
