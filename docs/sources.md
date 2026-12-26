@@ -74,7 +74,6 @@ key was available. Run `subzada sources test` after adding a key.
 | `securitytrails` | passive DNS | required | simulated | <https://securitytrails.com> |  |
 | `shodan` | internet scanner | required | simulated | <https://www.shodan.io> |  |
 | `sitedossier` | passive DNS, reserve | none | live | <http://www.sitedossier.com> |  |
-| `subdomainapp` | passive DNS | none | live, 2026-12-26 | <https://subdomain.app> |  |
 | `subdomaincenter` | passive DNS, reserve | optional | live | <https://www.subdomain.center> |  |
 | `thc` | passive DNS | none | live | <https://ip.thc.org> |  |
 | `threatbook` | passive DNS | required | simulated | <https://x.threatbook.cn/en> |  |

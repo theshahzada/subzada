@@ -27,7 +27,6 @@ More accurate:
 
 Finds more:
 
-- a new source without a key, `subdomainapp`. It alone listed 238 of the 241 hosts of `nsf.gov` that all tools together had found
 - guesses are ordered by success rates measured on names of real organizations, labels move between zones that resemble each
   other, and every batch learns from the one before. On 300 organizations not used during development this found 2,471 of
   5,806 hidden names instead of 2,221, with the same number of queries
