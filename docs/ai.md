@@ -129,10 +129,10 @@ suits the miner. Neither is a real domain.
 
 | Zone | Permutation alone | Miner alone | Half each |
 |---|---|---|---|
-| invented, 39 hidden names | 29 found, 692 queries | 20 found, 182 queries | 30 found, 543 queries |
-| shaped, 15 hidden names | 13 found, 656 queries | 13 found, 266 queries | 13 found, 566 queries |
+| invented, 39 hidden names | 30 found, 705 queries | 20 found, 188 queries | 30 found, 548 queries |
+| shaped, 15 hidden names | 13 found, 666 queries | 13 found, 272 queries | 13 found, 573 queries |
 
-The miner complements permutation and does not replace it.
+On these two zones the miner adds almost nothing to permutation, but it needs far fewer queries.
 
 ## Real models
 
