@@ -38,6 +38,19 @@ leaves the service alone for an hour when it answers "too many requests". What y
 
 It logs which domains are asked for, according to its terms without IP addresses. To leave it out: `--exclude-sources subdomainapp`.
 
+## Two sources with limits of their own
+
+- `dnsdumpster`: a free account gets at most 50 records for a domain and 50 requests a day. It belongs to HackerTarget, so expect many names
+  that `hackertarget` lists too.
+- `whoisfreaks`: a page of 100 names costs 2 credits, a new account has 500, and Subzada reads at most ten pages for a domain. Their free
+  credits come with a license for use inside your own organization only; showing the data to customers needs another one.
+
+## Looked at and left out
+
+Checked on 2026-12-26: AbuseIPDB (asks not to be scraped, and its API lists no subdomains), Digitorus (its search blocks programs), Driftnet
+(its terms forbid automated access and commercial use), ONYPHE (only plans on request), Reconeer (could not be reached), Hudson Rock (data from
+stolen credentials).
+
 ## Adding keys
 
 `subzada setup` asks for them one by one. See
@@ -67,6 +80,7 @@ key was available. Run `subzada sources test` after adding a key.
 | `crtname` | passive DNS | none | live | <https://crt.name> |  |
 | `crtsh` | certificates | none | answered live, but without names (the service was failing) | <https://crt.sh> |  |
 | `dnsdb` | passive DNS | required | simulated | <https://api.dnsdb.info> |  |
+| `dnsdumpster` | passive DNS | required | simulated | <https://dnsdumpster.com/developer/> |  |
 | `dnsrepo` | passive DNS | required | simulated | <https://dnsrepo.noc.org> | `TOKEN:APIKEY` |
 | `fofa` | internet scanner | required | simulated | <https://fofa.info/api> | `EMAIL:KEY` |
 | `fullhunt` | internet scanner | required | simulated | <https://fullhunt.io> |  |
@@ -93,6 +107,7 @@ key was available. Run `subzada sources test` after adding a key.
 | `urlscan` | internet scanner | optional | live | <https://urlscan.io> |  |
 | `virustotal` | passive DNS | required | simulated | <https://www.virustotal.com> |  |
 | `wayback` | web archive | none | live | <https://web.archive.org> |  |
+| `whoisfreaks` | passive DNS | required | simulated | <https://whoisfreaks.com/products/subdomains-api> |  |
 | `whoisxmlapi` | passive DNS | required | simulated | <https://whoisxmlapi.com> |  |
 | `zoomeye` | internet scanner | required | simulated | <https://www.zoomeye.ai> | `zoomeye.ai:KEY` worldwide, `zoomeye.org:KEY` in China |
 

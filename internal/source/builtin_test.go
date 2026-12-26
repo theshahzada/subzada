@@ -244,6 +244,15 @@ var fixtures = map[string]fixture{
 			fmt.Fprintf(w, `{"code":200,"data":{"total":150,"arr":[{"domain":"h%s.example.com"}]}}`, q.Get("page"))
 		}
 	}, []string{"h1.example.com", "h2.example.com"}},
+	"dnsdumpster": {testKey, reply("/domain/example.com", "header", "X-API-Key", testKey,
+		`{"a":[{"host":"a.example.com","ips":[{"ip":"192.0.2.1"}]}],"cname":[{"host":"b.example.com"}],"mx":[],"ns":[{"host":"ns1.example.net"}],"total_a_recs":1}`),
+		[]string{"a.example.com", "b.example.com"}},
+	"whoisfreaks": {testKey, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if expect(w, r, r.URL.Path == "/v1.0/subdomains", q.Get("apiKey") == testKey, q.Get("domain") == "example.com") {
+			fmt.Fprintf(w, `{"status":true,"current_page":%s,"total_pages":2,"subdomains":[{"subdomain":"p%s.example.com"}]}`, q.Get("page"), q.Get("page"))
+		}
+	}, []string{"p1.example.com", "p2.example.com"}},
 	"intelx": {"2.intelx.io:" + testKey, func(w http.ResponseWriter, r *http.Request) {
 		if !expect(w, r, r.URL.Query().Get("k") == testKey) {
 			return
@@ -408,6 +417,7 @@ func TestSourcesReportErrorsInSuccessfulResponses(t *testing.T) {
 		"dnsdb":        `{"cond":"failed","msg":"Quota exceeded"}`,
 		"dnsrepo":      `{"status":"error","reason":"bad token"}`,
 		"fofa":         `{"error":true,"errmsg":"Account Invalid"}`,
+		"dnsdumpster":  `{"error":"Rate limit exceeded"}`,
 		"hunter":       `{"code":401,"message":"Token expired","data":null}`,
 		"quake":        `{"code":"q3005","message":"Too many requests","data":{}}`,
 		"threatbook":   `{"response_code":-1,"verbose_msg":"Invalid Access IP"}`,

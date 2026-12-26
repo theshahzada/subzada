@@ -24,6 +24,7 @@ func keyed(base func(name, def string) string) []Source {
 		censys(base("censys", "https://api.platform.censys.io")),
 		chinaz(base("chinaz", "https://apidatav2.chinaz.com")),
 		dnsdb(base("dnsdb", "https://api.dnsdb.info")),
+		dnsDumpster(base("dnsdumpster", "https://api.dnsdumpster.com")),
 		dnsRepo(base("dnsrepo", "https://dnsarchive.net")),
 		fofa(base("fofa", "https://fofa.info")),
 		hunter(base("hunter", "https://hunter.qianxin.com")),
@@ -32,6 +33,7 @@ func keyed(base func(name, def string) string) []Source {
 		quake(base("quake", "https://quake.360.net")),
 		robtex(base("robtex", "https://proapi.robtex.com")),
 		threatBook(base("threatbook", "https://api.threatbook.cn")),
+		whoisFreaks(base("whoisfreaks", "https://api.whoisfreaks.com")),
 		whoisXML(base("whoisxmlapi", "https://subdomains.whoisxmlapi.com")),
 		zoomEye(base("zoomeye", "")),
 	}
@@ -605,6 +607,71 @@ func zoomEye(override string) Source {
 					q.Emit(x.Domain)
 				}
 				if len(r.Data) == 0 || page*size >= r.Total {
+					return nil
+				}
+			}
+			return errPages
+		})
+}
+
+// dnsDumpster asks for one page: a free account gets 50 records for a domain,
+// and only paid ones have more pages. The limit is one request in 2 seconds.
+func dnsDumpster(base string) Source {
+	return New(Info{Name: "dnsdumpster", Website: "https://dnsdumpster.com/developer/", Category: PDNS, Key: RequiredKey, Rate: 1, Per: 2 * time.Second},
+		func(ctx context.Context, q *Query) error {
+			type hosts []struct {
+				Host string `json:"host"`
+			}
+			var r struct {
+				Error string `json:"error"`
+				A     hosts  `json:"a"`
+				CNAME hosts  `json:"cname"`
+				MX    hosts  `json:"mx"`
+				NS    hosts  `json:"ns"`
+				Total int    `json:"total_a_recs"`
+			}
+			if err := q.JSON(ctx, func(k string) Request {
+				return Request{URL: base + "/domain/" + q.Domain, Header: map[string]string{"X-API-Key": k}}
+			}, &r); err != nil {
+				return err
+			}
+			if r.Error != "" {
+				return apiError(r.Error)
+			}
+			for _, l := range []hosts{r.A, r.CNAME, r.MX, r.NS} {
+				for _, h := range l {
+					q.Emit(h.Host)
+				}
+			}
+			if len(r.A) < r.Total {
+				return errPages
+			}
+			return nil
+		})
+}
+
+// whoisFreaks reads at most ten pages of 100 names. Each page costs two of the
+// 500 credits of a free account. It lists nested names too, so sub-zones are
+// not asked for again.
+func whoisFreaks(base string) Source {
+	return New(Info{Name: "whoisfreaks", Website: "https://whoisfreaks.com/products/subdomains-api", Category: PDNS, Key: RequiredKey},
+		func(ctx context.Context, q *Query) error {
+			for page := 1; page <= 10; page++ {
+				var r struct {
+					Pages      int `json:"total_pages"`
+					Subdomains []struct {
+						Name string `json:"subdomain"`
+					} `json:"subdomains"`
+				}
+				if err := q.JSON(ctx, func(k string) Request {
+					return Request{URL: fmt.Sprintf("%s/v1.0/subdomains?apiKey=%s&domain=%s&page=%d", base, url.QueryEscape(k), q.Domain, page)}
+				}, &r); err != nil {
+					return err
+				}
+				for _, x := range r.Subdomains {
+					q.Emit(x.Name)
+				}
+				if len(r.Subdomains) == 0 || page >= r.Pages {
 					return nil
 				}
 			}
