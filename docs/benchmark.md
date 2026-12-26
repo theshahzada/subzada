@@ -115,7 +115,9 @@ built-in list were written for Subzada, and `dev` only decided in which order th
 it has no stated licence.
 
 Its weakness: it has popular names only. Hosts for tests and internal use are rare in it, so it says little about guesses such as
-`api-staging`, and a guess that counts as wrong may exist.
+`api-staging`, and a guess that counts as wrong may exist. It also has every level above a name, whether that is a host or not. Those
+levels are left out of the test, so it cannot say how good guesses for them, or for `www` in front of a host, are.
+Their rates in `internal/permute` were set by hand after checked scans of two domains.
 
 ## `real`: real domains, checked independently
 

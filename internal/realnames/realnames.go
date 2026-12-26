@@ -35,6 +35,10 @@ func Hash(parts ...string) uint64 {
 // Read groups a list of host names, one per line and optionally with a
 // rank in front, by organization. Every organization belongs to one of two parts:
 // rules may be made and tuned with "dev", and only "test" gives results.
+//
+// Popularity lists add every level above a name (eu.example.com for
+// api.eu.example.com), whether it is a host or not. Such names say nothing, so
+// they are left out.
 func Read(path, part string, least, most int) ([]Org, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -61,6 +65,13 @@ func Read(path, part string, least, most int) ([]Org, error) {
 	for d, l := range hosts {
 		slices.Sort(l)
 		l = slices.Compact(l)
+		above := map[string]bool{}
+		for _, h := range l {
+			for _, p, ok := strings.Cut(h, "."); ok && p != d; _, p, ok = strings.Cut(p, ".") {
+				above[p] = true
+			}
+		}
+		l = slices.DeleteFunc(l, func(h string) bool { return above[h] })
 		if len(l) < least || len(l) > most {
 			continue
 		}

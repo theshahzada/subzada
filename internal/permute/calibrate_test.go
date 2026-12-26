@@ -73,4 +73,4 @@ func TestCalibrate(t *testing.T) {
 
 var featureNames = [features]string{"nextNumber", "nearNumber", "lowNumber", "noNumber", "firstNumber", "firstNumberFew", "swapKnown",
 	"swapNew", "wordOften", "wordSome", "wordOnce", "dropped", "affixKnown", "affixNew", "joinOften", "joinSome", "partOften", "partSome", "glued",
-	"kinMany", "kinClose", "kinTwo", "kinSibling", "kinOneOften", "kinOne", "siblingOften", "siblingSome", "siblingOnce", "rootOften", "rootOnce", "topOften", "series"}
+	"kinMany", "kinClose", "kinTwo", "kinSibling", "kinOneOften", "kinOne", "siblingOften", "siblingSome", "siblingOnce", "rootOften", "rootOnce", "topOften", "level", "wwwOften", "wwwSome", "wwwNever", "series"}

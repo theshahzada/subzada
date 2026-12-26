@@ -13,8 +13,11 @@ func TestRead(t *testing.T) {
 	var b strings.Builder
 	for org := range 40 {
 		for h := range 12 {
-			fmt.Fprintf(&b, "%d,h%d.org%d.co.uk\n", org*12+h, h, org)
+			fmt.Fprintf(&b, "%d,h%d.eu.org%d.co.uk\n", org*12+h, h, org)
 		}
+	}
+	for org := range 40 { // a level above the others is no host
+		fmt.Fprintf(&b, "%d,eu.org%d.co.uk\n", 900+org, org)
 	}
 	b.WriteString("1,small.example.com\n2,example.org\n3,not a name\n")
 	for i := range 20 {

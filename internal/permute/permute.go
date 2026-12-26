@@ -37,20 +37,24 @@ var affixes = []string{"dev", "test", "staging", "stg", "qa", "uat", "prod", "ap
 // measures it. The list has popular names only, which leaves out most hosts for
 // tests and internal use, so the values marked "set by hand" are higher than measured.
 var chance = [features]float32{
-	nextNumber: 0.137, nearNumber: 0.041, lowNumber: 0.0036, noNumber: 0.024,
-	firstNumber:    0.0020, // set by hand, 0.0007 measured
-	firstNumberFew: 0.0010, // set by hand, 0.0006 measured
-	swapKnown:      0.067, swapNew: 0.0060,
-	wordOften: 0.0027, wordSome: 0.0022, wordOnce: 0.0011,
-	dropped:    0.035,
+	nextNumber: 0.139, nearNumber: 0.042, lowNumber: 0.0038, noNumber: 0.023,
+	firstNumber:    0.0020, // set by hand, 0.0008 measured
+	firstNumberFew: 0.0010, // set by hand, 0.0007 measured
+	swapKnown:      0.047, swapNew: 0.0058,
+	wordOften: 0.0028, wordSome: 0.0023, wordOnce: 0.0010,
+	dropped:    0.032,
 	affixKnown: 0.0020, // set by hand, 0.0002 measured
 	affixNew:   0.0005, // set by hand, 0.00002 measured
-	joinOften:  0.00012, joinSome: 0.00008, glued: 0.00001,
-	partOften: 0.014, partSome: 0.018,
-	kinMany: 0.335, kinClose: 0.102, kinTwo: 0.047, kinSibling: 0.067, kinOneOften: 0.064, kinOne: 0.0040,
-	siblingOften: 0.024, siblingSome: 0.0092, siblingOnce: 0.0016,
-	rootOften: 0.023, rootOnce: 0.0030, topOften: 0.0010,
-	series: 0.033,
+	joinOften:  0.00011, joinSome: 0.00006, glued: 0.00001,
+	partOften: 0.0015, partSome: 0.0036,
+	kinMany: 0.242, kinClose: 0.086, kinTwo: 0.034, kinSibling: 0.064, kinOneOften: 0.039, kinOne: 0.0065,
+	siblingOften: 0.023, siblingSome: 0.012, siblingOnce: 0.0017,
+	rootOften: 0.016, rootOnce: 0.0026, topOften: 0.0008,
+	// The list has every level above its names, host or not, so it cannot tell
+	// about these. They are set by hand after checked scans of nsf.gov and
+	// ftc.gov: 22 of 42 levels were hosts, and 25 of 272 hosts had a www name.
+	level: 0.5, wwwOften: 0.1, wwwSome: 0.03, wwwNever: 0.002,
+	series: 0.023,
 }
 
 // feature is a reason to believe that a name exists.
@@ -90,6 +94,10 @@ const (
 	rootOften // the label of a sub-zone at the top, seen in several zones
 	rootOnce
 	topOften // the label at the top in a sub-zone, or from any other zone
+	level    // a level between a known host and the root
+	wwwOften // www in front of a host, where a tenth of the names have it
+	wwwSome  // where fewer have it
+	wwwNever // where none has it, apart from the main domain
 	series   // all short numbers or letters, where a zone has some of them
 	features
 )
@@ -166,6 +174,7 @@ func generate(hosts []string, root string, limit int, skip func(string) bool, tr
 	}
 
 	kin(bases, root, add)
+	above(bases, root, add)
 	words := topWords(vocab, 40)
 	// A target that never uses dashes probably joins words directly.
 	joiners := []string{"-"}
@@ -409,6 +418,38 @@ func prune(score map[string]float32, keep, need int) (floor float32) {
 	}
 	maps.DeleteFunc(score, func(_ string, s float32) bool { return s <= floor })
 	return floor
+}
+
+// above suggests the levels between known hosts and the root, which exist and are
+// often hosts themselves (login.unit7.example.com suggests unit7.example.com),
+// and www in front of each host.
+func above(bases []string, root string, add func(label, rest string, f feature)) {
+	levels := map[string]bool{}
+	www := 0
+	for _, h := range bases {
+		for p := names.Parent(h); names.Under(p, root); p = names.Parent(p) {
+			levels[p] = true
+		}
+		if strings.HasPrefix(h, "www.") && h != "www."+root {
+			www++
+		}
+	}
+	for _, p := range slices.Sorted(maps.Keys(levels)) {
+		label, rest, _ := strings.Cut(p, ".")
+		add(label, rest, level)
+	}
+	f := wwwNever
+	switch {
+	case www*10 >= len(bases):
+		f = wwwOften
+	case www > 0:
+		f = wwwSome
+	}
+	for _, h := range bases {
+		if !strings.HasPrefix(h, "www.") {
+			add("www", h, f)
+		}
+	}
 }
 
 func topWords(vocab map[string]int, n int) []string {

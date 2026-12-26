@@ -73,7 +73,9 @@ func TestSimilarZonesComeFirst(t *testing.T) {
 		"api.us.example.com", "login.us.example.com", "cdn.us.example.com",
 		"zoo.fun.example.com",
 	}
-	got := Generate(hosts, "example.com", 500, nil)
+	got := slices.DeleteFunc(Generate(hosts, "example.com", 500, nil), func(h string) bool { // the levels come first
+		return slices.Contains([]string{"eu.example.com", "us.example.com", "fun.example.com"}, h)
+	})
 	if len(got) == 0 || got[0] != "grafana.us.example.com" {
 		t.Fatalf("the first guesses are %v", got[:min(5, len(got))])
 	}
@@ -86,5 +88,17 @@ func TestSeriesNeedEvidence(t *testing.T) {
 	}
 	if slices.Contains(got, "q.other.example.com") {
 		t.Error("a single letter suggested all others")
+	}
+}
+
+// The levels above known hosts, and www in front of them, are worth asking
+// for early.
+func TestLevelsAndWWW(t *testing.T) {
+	hosts := []string{"login.unit7.example.com", "www.shop.example.com", "shop.example.com", "crm.example.com"}
+	got := Generate(hosts, "example.com", 100, nil)
+	for _, want := range []string{"unit7.example.com", "www.crm.example.com"} {
+		if i := slices.Index(got, want); i < 0 || i > 20 {
+			t.Errorf("%s is guess %d", want, i)
+		}
 	}
 }
