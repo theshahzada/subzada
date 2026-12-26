@@ -62,7 +62,7 @@ services.
 
 ## What it does
 
-- **45 passive sources.** 15 work without an API key. If one fails, slower
+- **49 passive sources.** 15 work without an API key. If one fails, slower
   reserve sources of the same kind take its place, and a source that keeps
   failing is paused for a while.
 - **DNS checks** over several tested resolvers, with retries on another

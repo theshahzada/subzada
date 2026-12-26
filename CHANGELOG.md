@@ -27,7 +27,7 @@ More accurate:
 
 Finds more:
 
-- two new sources with a free key, `dnsdumpster` and `whoisfreaks`, tested against prepared answers only
+- six new sources with a key, `dnsdumpster`, `driftnet`, `odin`, `onyphe`, `validin` and `whoisfreaks`, tested against prepared answers only
 - a new source without a key, `subdomainapp`. Following its terms it gets one request for each domain, at most 10 a minute, and none
   for an hour after it limits requests (see docs/sources.md)
 - guesses are ordered by success rates measured on names of real organizations, labels move between zones that resemble each

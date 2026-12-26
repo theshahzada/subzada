@@ -47,11 +47,15 @@ It logs which domains are asked for, according to its terms without IP addresses
 - `whoisfreaks`: a page of 100 names costs 2 credits, a new account has 500, and Subzada reads at most ten pages for a domain. Their free
   credits come with a license for use inside your own organization only; showing the data to customers needs another one.
 
+- `driftnet`: free access is for network admins and independent researchers and not for commercial use. One request per domain.
+- `onyphe`: up to 20 pages of 100 results from the last 30 days. Their plans are sold on request.
+- `validin`: how many names an account gets depends on its plan; Subzada says when the list was cut off.
+
 ## Looked at and left out
 
-Checked on 2026-12-26: AbuseIPDB (asks not to be scraped, and its API lists no subdomains), Digitorus (its search blocks programs), Driftnet
-(its terms forbid automated access and commercial use), ONYPHE (only plans on request), Reconeer (could not be reached), Hudson Rock (data from
-stolen credentials), and Shodan's public domain page, which other tools read without a key: its robots.txt excludes that page for programs.
+Checked on 2026-12-26: AbuseIPDB (asks not to be scraped, and its API lists no subdomains), Digitorus (its search blocks programs), Reconeer
+(could not be reached), Hudson Rock (data from stolen credentials), Criminal IP and Modat (the documentation we could open does not say enough to
+ask for subdomains), BinaryEdge (discontinued), and Shodan's public domain page, which other tools read without a key: its robots.txt excludes that page for programs.
 Use `shodan` with a key instead.
 
 ## Adding keys
@@ -85,6 +89,7 @@ key was available. Run `subzada sources test` after adding a key.
 | `dnsdb` | passive DNS | required | simulated | <https://api.dnsdb.info> |  |
 | `dnsdumpster` | passive DNS | required | simulated | <https://dnsdumpster.com/developer/> |  |
 | `dnsrepo` | passive DNS | required | simulated | <https://dnsrepo.noc.org> | `TOKEN:APIKEY` |
+| `driftnet` | internet scanner | required | simulated | <https://driftnet.io/api-docs> |  |
 | `fofa` | internet scanner | required | simulated | <https://fofa.info/api> | `EMAIL:KEY` |
 | `fullhunt` | internet scanner | required | simulated | <https://fullhunt.io> |  |
 | `github` | source code | required | simulated | <https://github.com> |  |
@@ -95,6 +100,8 @@ key was available. Run `subzada sources test` after adding a key.
 | `merklemap` | certificates | required | simulated | <https://www.merklemap.com> |  |
 | `myssl` | passive DNS, reserve | none | live | <https://myssl.com> |  |
 | `netlas` | passive DNS | required | live, without a key, which is soon refused; not with one | <https://netlas.io> |  |
+| `odin` | internet scanner | required | simulated | <https://docs.odin.io> |  |
+| `onyphe` | internet scanner | required | simulated | <https://search.onyphe.io/docs> |  |
 | `profundis` | passive DNS | required | simulated | <https://docs.profundis.io/api/subdomain-enumeration/> |  |
 | `quake` | internet scanner | required | simulated | <https://quake.360.net> |  |
 | `racent` | certificates, reserve | none | live | <https://www.racent.com> |  |
@@ -110,6 +117,7 @@ key was available. Run `subzada sources test` after adding a key.
 | `urlscan` | internet scanner | optional | live | <https://urlscan.io> |  |
 | `virustotal` | passive DNS | required | simulated | <https://www.virustotal.com> |  |
 | `wayback` | web archive | none | live | <https://web.archive.org> |  |
+| `validin` | passive DNS | required | simulated | <https://docs.validin.com> |  |
 | `whoisfreaks` | passive DNS | required | simulated | <https://whoisfreaks.com/products/subdomains-api> |  |
 | `whoisxmlapi` | passive DNS | required | simulated | <https://whoisxmlapi.com> |  |
 | `zoomeye` | internet scanner | required | simulated | <https://www.zoomeye.ai> | `zoomeye.ai:KEY` worldwide, `zoomeye.org:KEY` in China |

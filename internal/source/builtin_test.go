@@ -253,6 +253,37 @@ var fixtures = map[string]fixture{
 			fmt.Fprintf(w, `{"status":true,"current_page":%s,"total_pages":2,"subdomains":[{"subdomain":"p%s.example.com"}]}`, q.Get("page"), q.Get("page"))
 		}
 	}, []string{"p1.example.com", "p2.example.com"}},
+	"driftnet": {testKey, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if expect(w, r, r.URL.Path == "/v1/domain/fdns", r.Header.Get("Authorization") == "Bearer "+testKey, q.Get("host") == "example.com", q.Get("summarize") == "host") {
+			fmt.Fprint(w, `{"summary":{"other":0,"values":{"a.example.com":3,"ns1.example.net":9}}}`)
+		}
+	}, []string{"a.example.com"}},
+	"odin": {testKey, func(w http.ResponseWriter, r *http.Request) {
+		b := body(r)
+		if !expect(w, r, r.Method == "POST", r.URL.Path == "/v1/domain/subdomain/search", r.Header.Get("X-API-Key") == testKey, b["domain"] == "example.com") {
+			return
+		}
+		if b["start"] == nil {
+			fmt.Fprint(w, `{"data":["a.example.com"],"pagination":{"last":[17,"a"],"limit":100,"total":2}}`)
+		} else if expect(w, r, fmt.Sprint(b["start"]) == "[17 a]") {
+			fmt.Fprint(w, `{"data":["b.example.com"],"pagination":{"last":[18,"b"],"limit":100,"total":2}}`)
+		}
+	}, []string{"a.example.com", "b.example.com"}},
+	"onyphe": {testKey, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if !expect(w, r, r.URL.Path == "/api/v2/search/", r.Header.Get("Authorization") == "bearer "+testKey, q.Get("q") == "category:datascan domain:example.com") {
+			return
+		}
+		if q.Get("page") == "1" {
+			fmt.Fprint(w, `{"error":0,"max_page":2,"results":[{"hostname":["a.example.com","b.example.com"]},{"ip":"192.0.2.1"}]}`)
+		} else {
+			fmt.Fprint(w, `{"error":0,"max_page":2,"results":[{"hostname":"c.example.com"}]}`)
+		}
+	}, []string{"a.example.com", "b.example.com", "c.example.com"}},
+	"validin": {testKey, reply("/api/axon/domain/subdomains/example.com", "header", "Authorization", "Bearer "+testKey,
+		`{"status":"finished","records":{"subdomains":[{"value":"a.example.com"},{"value":"b.c.example.com"}]},"limited":false}`),
+		[]string{"a.example.com", "b.c.example.com"}},
 	"intelx": {"2.intelx.io:" + testKey, func(w http.ResponseWriter, r *http.Request) {
 		if !expect(w, r, r.URL.Query().Get("k") == testKey) {
 			return
@@ -419,6 +450,8 @@ func TestSourcesReportErrorsInSuccessfulResponses(t *testing.T) {
 		"fofa":         `{"error":true,"errmsg":"Account Invalid"}`,
 		"dnsdumpster":  `{"error":"Rate limit exceeded"}`,
 		"hunter":       `{"code":401,"message":"Token expired","data":null}`,
+		"onyphe":       `{"error":12,"text":"no credits","results":[]}`,
+		"validin":      `{"error":"not allowed"}`,
 		"quake":        `{"code":"q3005","message":"Too many requests","data":{}}`,
 		"threatbook":   `{"response_code":-1,"verbose_msg":"Invalid Access IP"}`,
 		"zoomeye":      `{"code":50000,"message":"no credits"}`,
