@@ -135,7 +135,7 @@ not used during development (seed 31), three runs each, one for 10,000 hosts. "H
 - **The one false name** is always the same: with one resolver lying, the three others happened to give the same address of a changing
   wildcard for it. Six more companies (seeds 32 to 37, two runs each) gave no false name.
 - **The new version works more.** With 10,000 hosts it took 8.3 seconds instead of 1.3 and 14 CPU seconds instead of 3, and asked
-  39,000 instead of 30,000 queries. In a real scan the limit of 300 queries per second takes far longer than that.
+  39,000 instead of 30,000 queries. A later change to `--learn` brought this down to 1.4 seconds and 2.6 CPU seconds, with the same hosts. In a real scan the limit of 300 queries per second takes far longer than that.
 - **Even the best mode finds only about 60 to 75 % of all hosts**, the given ones included. Most of the rest have names that nobody can guess.
 - The author of Subzada wrote the lab, and the other tools are not in it. It compares the two versions and nothing else. For
   guessing, the section above with real names says more.

@@ -257,25 +257,29 @@ func (p *Patterns) Describe() string {
 	return b.String()
 }
 
-// option is a token text that can fill a slot, with how plausible it is.
+// option is a text that can fill a slot, or a whole name, with how plausible it
+// is.
 type option struct {
 	text  string
 	score int
 }
 
-// options lists what may stand in slot i of shape, for a name whose token there
-// is cur.
-func (p *Patterns) options(shape string, i int, cur token) []option {
-	var out []option
-	seen := map[string]bool{cur.text(): true}
+// fillers lists what may stand in slot i of shape, whatever stands there now.
+// seen has the texts of the list. cur is any token of that slot: they all have
+// the same class.
+func (p *Patterns) fillers(shape string, i int, cur token) (out []option, seen map[string]bool) {
+	seen = map[string]bool{}
 	add := func(t string, s int) {
 		if t != "" && !seen[t] {
 			seen[t] = true
 			out = append(out, option{t, s})
 		}
 	}
-	for _, c := range p.rankedSlot(shape, i) {
-		add(c.Value, 40+5*min(c.Count, 4))
+	// In a shape with one slot, the words seen there are the known names.
+	if len(p.slots[shape]) > 1 {
+		for _, c := range p.rankedSlot(shape, i) {
+			add(c.Value, 40+5*min(c.Count, 4))
+		}
 	}
 	switch c := cur.class(); c {
 	case classEnv, classRegion, classService:
@@ -288,11 +292,6 @@ func (p *Patterns) options(shape string, i int, cur token) []option {
 			}
 			add(w, 12-k/4)
 		}
-	case classVersion:
-		n, _ := strconv.Atoi(cur.num)
-		for k := 1; k <= max(n+2, 3); k++ {
-			add("v"+strconv.Itoa(k), 20)
-		}
 	case classWord:
 		// Other words only replace each other inside compound names, where
 		// one part is fixed; alone they would be a wordlist.
@@ -302,11 +301,28 @@ func (p *Patterns) options(shape string, i int, cur token) []option {
 			}
 		}
 	}
-	if cur.num != "" { // web03 suggests web01 to web06, in the same width
-		n, _ := strconv.Atoi(cur.num)
-		for k := max(n-3, 0); k <= n+3; k++ {
-			add(cur.word+fmt.Sprintf("%0*d", len(cur.num), k), 30)
+	return out, seen
+}
+
+// numbers lists the other numbers that suit cur, except those in seen.
+func numbers(cur token, seen map[string]bool) []option {
+	if cur.num == "" {
+		return nil
+	}
+	var out []option
+	add := func(t string, s int) {
+		if !seen[t] && !slices.ContainsFunc(out, func(o option) bool { return o.text == t }) {
+			out = append(out, option{t, s})
 		}
+	}
+	n, _ := strconv.Atoi(cur.num)
+	if cur.class() == classVersion {
+		for k := 1; k <= max(n+2, 3); k++ {
+			add("v"+strconv.Itoa(k), 20)
+		}
+	}
+	for k := max(n-3, 0); k <= n+3; k++ { // web03 suggests web01 to web06, in the same width
+		add(cur.word+fmt.Sprintf("%0*d", len(cur.num), k), 30)
 	}
 	return out
 }
@@ -320,37 +336,50 @@ func (p *Patterns) Candidates(limit int, skip func(string) bool) []string {
 	known := map[string]bool{}
 	for _, l := range p.shapes {
 		for _, toks := range l {
-			known[render(toks, -1, "")] = true
+			known[render(toks)+"."+p.Root] = true
 		}
 	}
-	score := map[string]int{}
-	add := func(rel string, s int) {
-		if known[rel] {
+	var found []option
+	at := map[string]int{} // where a name is in found
+	maxFound := max(limit*8, 20_000)
+	// Large targets try the same names millions of times, so add gets a buffer
+	// and makes a string only of a new name.
+	add := func(host []byte, s int) {
+		if i, ok := at[string(host)]; ok {
+			found[i].score = max(found[i].score, s) + 1 // reached in more than one way
 			return
 		}
-		h := rel + "." + p.Root
-		if old, ok := score[h]; ok {
-			score[h] = max(old, s) + 1 // reached in more than one way
+		if len(found) >= maxFound || known[string(host)] {
 			return
 		}
+		h := string(host)
 		if !names.Valid(h) || skip != nil && skip(h) {
 			return
 		}
-		if len(score) < max(limit*8, 20_000) {
-			score[h] = s
-		}
+		at[h] = len(found)
+		found = append(found, option{h, s})
 	}
+	var buf []byte
 	for _, sc := range p.Shapes {
 		weight := 5 * min(sc.Count, 8)
+		slots := p.slots[sc.Value]
+		fill, seen := make([][]option, len(slots)), make([]map[string]bool, len(slots))
+		for i, t := range p.shapes[sc.Value][0] {
+			fill[i], seen[i] = p.fillers(sc.Value, i, t)
+		}
 		for _, toks := range p.shapes[sc.Value] {
 			for i, t := range toks {
-				for _, o := range p.options(sc.Value, i, t) {
-					add(render(toks, i, o.text), o.score+weight)
+				buf = append(buf[:0], render(toks[:i])...)
+				start, end := len(buf), t.sep+render(toks[i+1:])+"."+p.Root
+				for _, list := range [][]option{fill[i], numbers(t, seen[i])} {
+					for _, o := range list {
+						buf = append(append(buf[:start], o.text...), end...)
+						add(buf, o.score+weight)
+					}
 				}
 			}
 		}
 		// Combinations of the words seen in each position of a common shape.
-		slots := p.slots[sc.Value]
 		if sc.Count < 2 || len(slots) < 2 || len(slots) > 3 {
 			continue
 		}
@@ -367,26 +396,22 @@ func (p *Patterns) Candidates(limit int, skip func(string) bool) []string {
 			for i := range toks {
 				toks[i].word, toks[i].num = combo[i], ""
 			}
-			add(render(toks, -1, ""), 35+weight)
+			add([]byte(render(toks)+"."+p.Root), 35+weight)
 		}
 	}
-	out := make([]string, 0, len(score))
-	for h := range score {
-		out = append(out, h)
+	slices.SortFunc(found, func(a, b option) int { return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.text, b.text)) })
+	out := make([]string, 0, min(limit, len(found)))
+	for _, o := range found[:min(limit, len(found))] {
+		out = append(out, o.text)
 	}
-	slices.SortFunc(out, func(a, b string) int { return cmp.Or(cmp.Compare(score[b], score[a]), cmp.Compare(a, b)) })
-	return out[:min(limit, len(out))]
+	return out
 }
 
-// render joins toks, with slot i replaced by text when i >= 0.
-func render(toks []token, i int, text string) string {
+// render joins toks.
+func render(toks []token) string {
 	var b strings.Builder
-	for k, t := range toks {
-		if k == i {
-			b.WriteString(text)
-		} else {
-			b.WriteString(t.text())
-		}
+	for _, t := range toks {
+		b.WriteString(t.text())
 		b.WriteString(t.sep)
 	}
 	return b.String()

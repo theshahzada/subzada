@@ -45,6 +45,7 @@ Finds more:
 Faster:
 
 - slow public services end when nothing new arrives any more, instead of holding up the scan for up to 98 seconds
+- `--learn` on large targets: a scan of a lab company with 10,000 hosts takes 1.4 instead of 7.7 seconds, with the same guesses
 
 For agents and automation:
 
