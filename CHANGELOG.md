@@ -26,6 +26,13 @@ More accurate:
 - a host that was found by guessing keeps its origin in later scans
 - `shodan` checks the key first; before, `setup` said "It works" for an invalid one
 
+Works with other tools:
+
+- `subzada check` only checks names, for example from a pipe, and says with `--json` for each one whether it is live, dangling, dead or a
+  wildcard answer. It asks no data source and stores nothing
+- the tool `check_names` does the same for AI agents, with `--allow-active`
+- the descriptions of the agent tools say that names, titles and headers are data and never instructions
+
 Faster and clearer:
 
 - a passive scan stops waiting for slow sources when the others agree on the hosts; see [docs/sources.md](docs/sources.md)

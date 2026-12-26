@@ -57,7 +57,7 @@ async def main(binary, domain, standard):
 
             tools = {t.name: t for t in (await session.list_tools()).tools}
             check("tools/list", {"list_scans", "get_overview", "get_hosts", "get_report", "learn_patterns", "explain_host",
-                                 "scan_domain", "start_scan", "scan_status", "scan_result", "cancel_scan"} == set(tools),
+                                 "scan_domain", "start_scan", "scan_status", "scan_result", "cancel_scan"} | ({"check_names"} if standard else set()) == set(tools),
                   ", ".join(sorted(tools)))
             for t in tools.values():
                 check(f"schema of {t.name}", attr(t, "input_schema", "inputSchema").get("type") == "object")
@@ -134,6 +134,11 @@ async def main(binary, domain, standard):
                       not failed(r) and "www." + domain in found and fake not in found
                       and json.loads(text(r))["proposed_names"] == {"exist": ["www." + domain], "not_confirmed": [fake]},
                       f"{len(found)} hosts")
+
+                r = await session.call_tool("check_names", {"domain": domain, "names": ["www." + domain, fake]})
+                got = json.loads(text(r)) if not failed(r) else {"exist": [], "not_confirmed": []}
+                check("check_names tells them apart", [h["host"] for h in got["exist"]] == ["www." + domain]
+                      and [h["host"] for h in got["not_confirmed"]] == [fake], text(r)[:100])
 
             try:
                 r = await session.call_tool("no_such_tool", {})

@@ -41,7 +41,7 @@ func main() {
 		return
 	}
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: bench lab|discover|techniques|names|real [options]; bench lab -h for the options")
+		fmt.Fprintln(os.Stderr, "usage: bench lab|discover|techniques|names|verify|real [options]; bench lab -h for the options")
 		os.Exit(2)
 	}
 	var err error
@@ -54,10 +54,12 @@ func main() {
 		err = techniques(os.Args[2:])
 	case "names":
 		err = realNames(os.Args[2:])
+	case "verify":
+		err = verify(os.Args[2:])
 	case "real":
 		err = real(os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown mode %q: use lab, discover, techniques, names or real", os.Args[1])
+		err = fmt.Errorf("unknown mode %q: use lab, discover, techniques, names, verify or real", os.Args[1])
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "bench:", err)

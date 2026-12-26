@@ -1,7 +1,7 @@
 # Benchmark harness
 
 `scripts/bench` compares Subzada with other tools in a way that anyone can
-repeat, and writes the results as JSON and Markdown. It has five modes.
+repeat, and writes the results as JSON and Markdown. It has six modes.
 
 ```
 go build -o bench ./scripts/bench
@@ -10,6 +10,7 @@ go build -o bench ./scripts/bench
 go build -tags lab -o subzada-lab ./cmd/subzada
 ./bench techniques -subzada ./subzada-lab                      # what each technique finds
 ./bench names -list top-1m.csv -part test -bin subzada=./subzada   # guessing real names, offline
+./bench verify -tools subzada,dnsx -bin subzada=./subzada -bin dnsx=dnsx   # which of these names exist?
 ./bench real -domains vulnweb.com,testfire.net -bin subzada=./subzada \
              -bin sublist3r=/path/to/sublist3r.py              # real domains
 ```
@@ -118,6 +119,16 @@ Its weakness: it has popular names only. Hosts for tests and internal use are ra
 `api-staging`, and a guess that counts as wrong may exist. It also has every level above a name, whether that is a host or not. Those
 levels are left out of the test, so it cannot say how good guesses for them, or for `www` in front of a host, are.
 Their rates in `internal/permute` were set by hand after checked scans of two domains.
+
+## `verify`: which of these names exist?
+
+Compares programs that check a given list: `subzada check`, dnsx with and without its wildcard filter, and puredns. Without `-list` the names
+come from the invented organization of `discover`, with four kinds of wildcards and with resolvers that lose answers or lie. **That lab was built
+together with Subzada's checks, so it favours them.** The fairer test is a list of real names, judged by a DNS client with code of its own:
+
+```
+./bench verify -list names.txt -domains example.com -tools subzada,dnsx -bin subzada=./subzada -bin dnsx=dnsx
+```
 
 ## `real`: real domains, checked independently
 

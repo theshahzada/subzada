@@ -38,6 +38,7 @@ On Windows, give the full path of `subzada.exe` unless its folder is in `PATH`.
 | `learn_patterns` | names that follow the target's naming patterns but were not seen; unchecked guesses |
 | `scan_domain` | a new scan, and waits for it; only with `--allow` |
 | `start_scan`, `scan_status`, `scan_result`, `cancel_scan` | the same in the background; only with `--allow` |
+| `check_names` | which of up to 500 host names exist, by DNS alone and within seconds; only with `--allow-active` |
 
 All but `get_report` and `explain_host` also answer with structured data and describe it in a schema.
 A tool refuses arguments that it does not have, so a misspelled mode does not start another scan than the one meant.

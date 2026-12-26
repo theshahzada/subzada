@@ -76,7 +76,8 @@ services.
   transfer, NSEC walking, SRV records and recursion into busy sub-zones. Every
   find feeds the next guesses until nothing new turns up or the limit is reached.
 - **Builds on what you have.** `--known hosts.txt` takes the output of any other
-  tool, checks every name and guesses from it.
+  tool, checks every name and guesses from it. `subzada check` only checks a list, for
+  use in a pipe, and says for each name whether it is live, dead or just a wildcard.
 - **HTTP probing:** status, title, server, technology, redirects, certificate,
   icon hash, CDN and optional screenshots.
 - **Networks and hosting:** who announces each address, which cloud it belongs to, and

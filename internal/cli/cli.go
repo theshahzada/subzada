@@ -71,6 +71,8 @@ func (a *App) Main(ctx context.Context, args []string) int {
 			err = a.setup(ctx, args[1:])
 		case "doctor":
 			err = a.doctor(ctx, args[1:])
+		case "check":
+			err = a.check(ctx, args[1:])
 		case "export":
 			err = a.export(args[1:])
 		case "completion":

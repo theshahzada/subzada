@@ -5,6 +5,19 @@ ranking. Corrections are welcome, and [benchmark.md](benchmark.md) says how to r
 
 "New" is the code after 0.3.0, which is not released yet.
 
+## Only checking names: `subzada check`
+
+Measured on 2026-12-27 with `bench verify`. **Not compared with dnsx or puredns yet**, so this says how accurate it is, not whether it is better.
+
+| Names | Existing hosts kept | Wildcard names reported | Dead names reported | Seconds |
+|---|---|---|---|---|
+| 5,881 real names that four tools reported for the seven domains below, 2 runs, 300 queries a second | 336 of 336 | 0 | 0 | 47 |
+| Lab, 1,988 names, resolvers that work, lose answers or lie | 748 of 748 | 0 of 240 | 0 of 1,000 | 0.1 to 6.1 |
+| Lab, 100,000 hosts, the same three kinds | 35,048 of 35,048 | 0 | 0 | 1.2 to 52.5 |
+
+An independent DNS client judged the real names. It could not decide about some; 23 names that Subzada reported are aliases without an address or undecided. None of
+the seven domains has a wildcard among these names, so wildcards are tested in the lab only, and that was built together with these checks.
+
 ## Not waiting for sources that add nothing
 
 Measured on 2026-12-27 with `bench real` on the seven domains below: public sources and DNS lookups only, no keys, three rounds, in a changing

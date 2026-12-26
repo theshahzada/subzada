@@ -11,7 +11,7 @@ import (
 	"github.com/theshahzada/subzada/internal/source"
 )
 
-var commands = []string{"scan", "sources", "setup", "doctor", "history", "diff", "explain", "report", "ai", "mcp", "export", "config", "completion", "version", "help"}
+var commands = []string{"scan", "check", "sources", "setup", "doctor", "history", "diff", "explain", "report", "ai", "mcp", "export", "config", "completion", "version", "help"}
 
 // The scripts only pass on the words typed so far. All the knowledge is in
 // candidates, so they never go out of date.
@@ -128,6 +128,8 @@ func isBool(f *flag.Flag) bool {
 // flagNames lists the flags of a command, or of a scan.
 func flagNames(command string) []string {
 	switch command {
+	case "check":
+		return checkFlags
 	case "sources":
 		return []string{"--config", "--domain", "--sources"}
 	case "mcp":

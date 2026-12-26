@@ -140,7 +140,10 @@ type scan struct {
 	reports  map[string]*model.SourceReport
 	accepted map[string]bool // wildcard look-alikes that an earlier scan accepted
 	series   map[string]int  // wildcard look-alikes by pattern; -1 once one is real
-	warnings []string
+	// everyName says that each name was asked for by the user, so that none is
+	// judged by its likeness to others, and that nothing else is looked for.
+	everyName bool
+	warnings  []string
 
 	sourcesFailed bool         // every one that was asked
 	pending       atomic.Int64 // sourced names that DNS has not answered yet
@@ -445,7 +448,7 @@ func (s *scan) check(ctx context.Context, name string) {
 	}
 	match := verdict == resolve.Same
 	parentOnly := a.Status == model.NoAddress && len(a.CNAME) == 0 && (name == s.root || !s.wild.NoData(ctx, names.Parent(name)))
-	if a.Status.Exists() && !match {
+	if a.Status.Exists() && !match && !s.everyName {
 		s.lead(a.CNAME...)
 	}
 	s.mu.Lock()
@@ -489,7 +492,7 @@ func (s *scan) announce(h *host) {
 func (s *scan) pointless(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.series[pattern(name)] < enoughSeries {
+	if s.everyName || s.series[pattern(name)] < enoughSeries {
 		return false
 	}
 	h := s.hosts[name]

@@ -8,7 +8,7 @@ Finds the subdomains of a domain, checks them and describes what runs there.
 USAGE
   subzada -d example.com [options]        or simply: subzada example.com
   subzada -l domains.txt [options]        or: cat domains.txt | subzada [options]
-  subzada setup | doctor | sources | history | diff | explain | report | ai | mcp | export
+  subzada check | setup | doctor | sources | history | diff | explain | report | ai | mcp | export
   subzada config | completion | version
 
 EXAMPLES
@@ -20,6 +20,7 @@ EXAMPLES
   subzada -d example.com --auto               let the results decide what else is worth doing
   subzada -d example.com --new-only           only what the last scan did not have
   subzada -d example.com --watch 12h --notify keep looking, and send what changes to a webhook
+  subfinder -d example.com | subzada check    only check the names of another tool with DNS
 
 TARGETS
   -d, --domain <name,...>     domain to scan; may be repeated
@@ -111,6 +112,9 @@ GENERAL
       --no-history            neither read nor store earlier scans
 
 OTHER COMMANDS
+  subzada check [-d <domain,...>] [-l <file>] [--json] [-o <file>] [name ...]
+                                        only check names, such as another tool's from a pipe;
+                                        --json says for every name what it is, dead ones too
   subzada setup                         add API keys step by step
   subzada doctor [-d <domain>] [-r <ip,...>] [--json]
                                         test the resolvers, every source and every key at once
@@ -139,6 +143,31 @@ OTHER COMMANDS
 Scan only domains that you own or are authorized to test.
 Documentation: https://github.com/theshahzada/subzada
 ```
+
+## Only check names: `subzada check`
+
+You have a list already, from another tool, an old report or a colleague, and want to know what is real:
+
+```
+subfinder -d example.com -silent | subzada check > real.txt
+subzada check -l names.txt --json > verdicts.jsonl
+subzada check www.example.com old.example.com
+```
+
+It uses the same DNS checks as a scan: a second resolver has to agree before a name counts as dead, and wildcards are tested in every zone.
+It asks no data source, looks for no other name and stores nothing. The names may belong to many domains; `-d example.com` leaves out all others,
+and `--exclude` and the list of exclusions in your configuration apply.
+
+The output has the names that exist. With `--json`, there is one line for **every** name, with a reason:
+
+| `status` | Meaning |
+|---|---|
+| `live` | has an address of its own |
+| `dangling` | an alias whose target does not exist: worth a look, it may be possible to take it over |
+| `noaddress` | exists, but has no address |
+| `wildcard` | the zone gives this answer for every name, so it proves nothing. In a scan, several sources can outweigh that; here is only a list |
+| `dead` | does not exist |
+| `failed` | no usable answer, also not in a second try: nobody knows |
 
 ## Exit codes
 
