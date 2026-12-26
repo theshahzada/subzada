@@ -108,7 +108,7 @@ key was available. Run `subzada sources test` after adding a key.
 | `rapiddns` | passive DNS | none | live | <https://rapiddns.io> |  |
 | `robtex` | passive DNS | required | simulated | <https://www.robtex.com/api/> |  |
 | `securitytrails` | passive DNS | required | simulated | <https://securitytrails.com> |  |
-| `shodan` | internet scanner | required | simulated | <https://www.shodan.io> |  |
+| `shodan` | internet scanner | required | live | <https://www.shodan.io> |  |
 | `sitedossier` | passive DNS, reserve | none | live | <http://www.sitedossier.com> |  |
 | `subdomainapp` | passive DNS | none | live, 2026-12-26 | <https://subdomain.app> |  |
 | `subdomaincenter` | passive DNS, reserve | optional | live | <https://www.subdomain.center> |  |
