@@ -28,6 +28,13 @@ const maxBody = 256 << 20
 // errPages says that a source had more than Subzada asks for in one scan.
 var errPages = errors.New("stopped at the page limit; the source has more")
 
+// errRefused says that a source marked NoRetry limited an earlier request.
+var errRefused = errors.New("not asked again, because it limited an earlier request (HTTP 429)")
+
+// refusedPause is how long a source marked NoRetry is left alone after it
+// limited a request.
+const refusedPause = time.Hour
+
 // Query is one run of one source for one domain.
 type Query struct {
 	Domain string
@@ -39,6 +46,7 @@ type Query struct {
 	limiter  *rate.Limiter
 	retries  int
 	unsteady bool
+	refused  *atomic.Int64 // Unix time of the last HTTP 429 of a source marked NoRetry, else nil
 	// temporary lists statuses below 500 that the source knows to pass.
 	temporary []int
 	backoff   time.Duration
@@ -86,6 +94,9 @@ func (q *Query) Do(ctx context.Context, build func(key string) Request) (*http.R
 		if err := q.limiter.Wait(ctx); err != nil {
 			return nil, errors.Join(last, err)
 		}
+		if q.refused != nil && time.Since(time.Unix(q.refused.Load(), 0)) < refusedPause {
+			return nil, errRefused
+		}
 		resp, err := q.send(ctx, build(key))
 		if err == nil && resp.StatusCode == http.StatusOK {
 			return resp, nil
@@ -99,6 +110,10 @@ func (q *Query) Do(ctx context.Context, build func(key string) Request) (*http.R
 			err = &StatusError{code}
 		}
 		last = q.redact(err)
+		if code == http.StatusTooManyRequests && q.refused != nil {
+			q.refused.Store(time.Now().Unix())
+			return nil, last
+		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}

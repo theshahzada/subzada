@@ -26,6 +26,18 @@ quota are an agreement between you and that service.
 The column WORKED of `subzada sources` shows in how many of your scans a source
 answered, and how long it usually took.
 
+## subdomain.app
+
+`subdomainapp` is a free service of one operator, on by default. [Its terms](https://subdomain.app/terms) (June 2026) allow lawful security
+research, asset inventory and defensive analysis within fair use. So Subzada asks once for each domain, at most 10 times a minute, and
+leaves the service alone for an hour when it answers "too many requests". What you have to respect yourself:
+
+- do not get around its limits with proxies, VPNs or a higher rate in the configuration
+- no bulk collection: leave it out for very long lists of domains
+- do not republish its data
+
+It logs which domains are asked for, according to its terms without IP addresses. To leave it out: `--exclude-sources subdomainapp`.
+
 ## Adding keys
 
 `subzada setup` asks for them one by one. See
@@ -74,6 +86,7 @@ key was available. Run `subzada sources test` after adding a key.
 | `securitytrails` | passive DNS | required | simulated | <https://securitytrails.com> |  |
 | `shodan` | internet scanner | required | simulated | <https://www.shodan.io> |  |
 | `sitedossier` | passive DNS, reserve | none | live | <http://www.sitedossier.com> |  |
+| `subdomainapp` | passive DNS | none | live, 2026-12-26 | <https://subdomain.app> |  |
 | `subdomaincenter` | passive DNS, reserve | optional | live | <https://www.subdomain.center> |  |
 | `thc` | passive DNS | none | live | <https://ip.thc.org> |  |
 | `threatbook` | passive DNS | required | simulated | <https://x.threatbook.cn/en> |  |

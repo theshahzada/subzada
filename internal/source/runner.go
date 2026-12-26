@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/theshahzada/subzada/internal/model"
@@ -55,6 +56,7 @@ type RunnerConfig struct {
 type Runner struct {
 	cfg      RunnerConfig
 	limiters map[string]*rate.Limiter
+	refused  map[string]*atomic.Int64 // for the sources marked NoRetry
 }
 
 // Observer receives source events. Calls may come from several goroutines.
@@ -72,7 +74,7 @@ func NewRunner(cfg RunnerConfig) (*Runner, error) {
 		cfg.Backoff = time.Second
 	}
 	known := map[string]bool{}
-	r := &Runner{cfg: cfg, limiters: map[string]*rate.Limiter{}}
+	r := &Runner{cfg: cfg, limiters: map[string]*rate.Limiter{}, refused: map[string]*atomic.Int64{}}
 	for _, s := range cfg.Sources {
 		in := s.Info()
 		if known[in.Name] {
@@ -87,6 +89,9 @@ func NewRunner(cfg RunnerConfig) (*Runner, error) {
 			}
 		}
 		r.limiters[in.Name] = rate.New(n, per, 1)
+		if in.NoRetry {
+			r.refused[in.Name] = new(atomic.Int64)
+		}
 	}
 	for _, list := range [][]string{cfg.Only, cfg.Exclude} {
 		for _, n := range list {
@@ -417,7 +422,7 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 	seen := map[string]struct{}{}
 	q := &Query{
 		Domain: domain, keys: r.cfg.Keys[in.Name], client: r.cfg.Client, limiter: r.limiters[in.Name],
-		retries: r.cfg.Retries, unsteady: in.Unsteady, backoff: r.cfg.Backoff, agent: r.cfg.Agent,
+		retries: r.cfg.Retries, unsteady: in.Unsteady, backoff: r.cfg.Backoff, agent: r.cfg.Agent, refused: r.refused[in.Name],
 		emit: func(name string) {
 			mu.Lock()
 			_, dup := seen[name]

@@ -27,6 +27,8 @@ More accurate:
 
 Finds more:
 
+- a new source without a key, `subdomainapp`. Following its terms it gets one request for each domain, at most 10 a minute, and none
+  for an hour after it limits requests (see docs/sources.md)
 - guesses are ordered by success rates measured on names of real organizations, labels move between zones that resemble each
   other, and every batch learns from the one before. On 300 organizations not used during development this found 2,471 of
   5,806 hidden names instead of 2,221, with the same number of queries

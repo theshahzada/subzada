@@ -520,3 +520,29 @@ func TestPageLimitIsReported(t *testing.T) {
 		t.Errorf("%+v", rep)
 	}
 }
+
+func TestNoRetryStopsAfterALimit(t *testing.T) {
+	var n atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n.Add(1)
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	t.Cleanup(srv.Close)
+	s := New(Info{Name: "strict", Category: PDNS, NoRetry: true, Rate: 10000}, func(ctx context.Context, q *Query) error {
+		_, err := q.Do(ctx, Get(srv.URL, nil))
+		return err
+	})
+	r, err := NewRunner(RunnerConfig{Sources: []Source{s}, Retries: 3, Backoff: time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"rate limited", "not asked again"} {
+		rep := r.Run(t.Context(), "example.com", false, (&collector{}).emit, nil)
+		if len(rep) != 1 || rep[0].Status != "failed" || !strings.Contains(rep[0].Reason, want) {
+			t.Errorf("run %d: %+v, want %q", i+1, rep, want)
+		}
+	}
+	if n.Load() != 1 {
+		t.Errorf("%d requests, want 1", n.Load())
+	}
+}
