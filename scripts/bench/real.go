@@ -71,7 +71,8 @@ type RealScore struct {
 	Names      []string `json:"names"`
 	Reported   int      `json:"reported"`
 	Existing   int      `json:"existing"`   // confirmed by the independent check
-	Dead       int      `json:"dead"`       // two resolvers say, twice, that there is no address
+	Alias      int      `json:"alias"`      // an alias (CNAME) exists, but its target has no address
+	Dead       int      `json:"dead"`       // two resolvers say, twice, that there is no address and no alias
 	Wildcard   int      `json:"wildcard"`   // answers like the zone's wildcard
 	Unverified int      `json:"unverified"` // the resolvers disagreed or failed
 	Unique     int      `json:"unique"`     // existing hosts that no other tool found in this round
@@ -88,9 +89,13 @@ func real(args []string) error {
 	pause := fs.Duration("pause", 5*time.Second, "pause between runs, for the sake of the free services")
 	ownConfig := fs.Bool("own-config", false, "let the tools use your own settings and API keys instead of none")
 	out := fs.String("out", "bench-results", "directory for results")
+	again := fs.String("judge", "", "run no tools; check the names in this earlier real.json again")
 	var bins binFlag = map[string]string{}
 	fs.Var(&bins, "bin", "path of a tool, as name=path; may be repeated (sublist3r=/path/sublist3r.py works; subzada-LABEL=path adds another build)")
 	_ = fs.Parse(args)
+	if *again != "" {
+		return judgeAgain(*again, *out)
+	}
 	if *domains == "" {
 		return fmt.Errorf("-domains is required; scan only domains that you own or may test")
 	}
@@ -150,6 +155,32 @@ func real(args []string) error {
 	}
 	judge(ctx, &res, newVerifier(res.Resolvers), list)
 	return write(*out, "real", res, realMarkdown(res))
+}
+
+// judgeAgain checks the names of an earlier run once more.
+func judgeAgain(file, out string) error {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	var res RealResult
+	if err := json.Unmarshal(b, &res); err != nil {
+		return err
+	}
+	var domains []string
+	for i := range res.Rows {
+		s := &res.Rows[i]
+		s.Existing, s.Alias, s.Dead, s.Wildcard, s.Unverified, s.Unique = 0, 0, 0, 0, 0, 0
+		if !slices.Contains(domains, s.Target) {
+			domains = append(domains, s.Target)
+		}
+	}
+	res.Existing, res.Verdicts = map[string][]string{}, map[string]string{}
+	judge(context.Background(), &res, newVerifier(res.Resolvers), domains)
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return err
+	}
+	return write(out, "real", res, realMarkdown(res))
 }
 
 // bbotNames reads BBOT's list. BBOT writes that only when a scan ends by
@@ -245,6 +276,8 @@ func judge(ctx context.Context, res *RealResult, v *verifier, domains []string) 
 					if by[fmt.Sprint(s.Round, n)] == 1 {
 						s.Unique++
 					}
+				case "alias":
+					s.Alias++
 				case "dead":
 					s.Dead++
 				case "wildcard":
@@ -335,7 +368,8 @@ func newVerifier(servers []string) *verifier {
 	return &verifier{servers: servers, client: &dns.Client{Timeout: 3 * time.Second}, wild: map[string]*wild{}}
 }
 
-func (v *verifier) lookup(name, server string) (addrs []string, nx bool, ok bool) {
+// lookup asks one server. alias says that the name has a CNAME record.
+func (v *verifier) lookup(name, server string) (addrs []string, alias, ok bool) {
 	for _, qt := range []uint16{dns.TypeA, dns.TypeAAAA} {
 		var m *dns.Msg
 		var err error
@@ -349,23 +383,27 @@ func (v *verifier) lookup(name, server string) (addrs []string, nx bool, ok bool
 		if err != nil {
 			return nil, false, false
 		}
-		if m.Rcode == dns.RcodeNameError {
-			return nil, true, true
-		}
-		if m.Rcode != dns.RcodeSuccess {
-			return nil, false, false
-		}
+		// The code belongs to the end of a chain of aliases, so a name with an
+		// alias exists even when the answer is NXDOMAIN or, for a broken target, SERVFAIL.
 		for _, rr := range m.Answer {
 			switch r := rr.(type) {
+			case *dns.CNAME:
+				alias = alias || strings.EqualFold(r.Hdr.Name, dns.Fqdn(name))
 			case *dns.A:
 				addrs = append(addrs, r.A.String())
 			case *dns.AAAA:
 				addrs = append(addrs, r.AAAA.String())
 			}
 		}
+		if m.Rcode == dns.RcodeNameError {
+			return addrs, alias, true
+		}
+		if m.Rcode != dns.RcodeSuccess {
+			return nil, alias, false
+		}
 	}
 	slices.Sort(addrs)
-	return addrs, false, true
+	return addrs, alias, true
 }
 
 // probes is how many invented names per resolver show a zone's wildcard. More
@@ -450,14 +488,17 @@ func (v *verifier) one(domain, name string) string {
 }
 
 func (v *verifier) once(domain, name string) string {
-	yes, dead := 0, 0
+	yes, dead, aliased := 0, 0, 0
 	var addrs []string
 	same := true
 	for _, s := range v.servers {
-		a, nx, ok := v.lookup(name, s)
+		a, alias, ok := v.lookup(name, s)
+		if alias && len(a) == 0 {
+			aliased++
+		}
 		switch {
 		case !ok:
-		case nx || len(a) == 0:
+		case len(a) == 0:
 			dead++
 		default:
 			if yes++; yes > 1 && !slices.Equal(a, addrs) {
@@ -484,6 +525,12 @@ func (v *verifier) once(domain, name string) string {
 			return "unverified"
 		}
 		return "exists"
+	case aliased >= need:
+		// In a zone with a wildcard alias this proves nothing.
+		if _, wild, ok := v.lookup(fmt.Sprintf("zz%08x.%s", rand.Uint32(), name[strings.IndexByte(name, '.')+1:]), v.servers[0]); wild || !ok {
+			return "unverified"
+		}
+		return "alias"
 	case dead >= need:
 		return "dead"
 	}
@@ -502,7 +549,7 @@ func subset(a, of []string) bool {
 func realMarkdown(r RealResult) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Benchmark on real domains, %s\n\n", r.When.Format(time.DateTime))
-	fmt.Fprintf(&b, "%s. Limit per run: %s. Every name was checked afterwards with a separate DNS client against %s. A name exists when two resolvers give it an address that is not its zone's wildcard answer, and it is dead when two say twice that it has none.\n\n", r.Machine, r.Limit, strings.Join(r.Resolvers, ", "))
+	fmt.Fprintf(&b, "%s. Limit per run: %s. Every name was checked afterwards with a separate DNS client against %s. A name exists when two resolvers give it an address that is not its zone's wildcard answer, an alias when it has a CNAME record whose target has no address, and dead when two say twice that it has neither. Precision counts existing hosts and aliases, and leaves out unverified names.\n\n", r.Machine, r.Limit, strings.Join(r.Resolvers, ", "))
 	if r.OwnConfig {
 		b.WriteString("The tools used the settings and keys of this account.\n\n")
 	} else {
@@ -512,7 +559,7 @@ func realMarkdown(r RealResult) string {
 		fmt.Fprintf(&b, "- %s\n", v)
 	}
 	// Sums over all domains, per round.
-	type sum struct{ existing, dead, wildcard, unverified, seconds, cpu, rss float64 }
+	type sum struct{ existing, alias, dead, wildcard, unverified, seconds, cpu, rss float64 }
 	sums, trouble := map[string]map[int]*sum{}, map[string]int{}
 	var order []string
 	for _, s := range r.Rows {
@@ -526,6 +573,7 @@ func realMarkdown(r RealResult) string {
 			sums[s.Tool][s.Round] = x
 		}
 		x.existing += float64(s.Existing)
+		x.alias += float64(s.Alias)
 		x.dead += float64(s.Dead)
 		x.wildcard += float64(s.Wildcard)
 		x.unverified += float64(s.Unverified)
@@ -542,7 +590,7 @@ func realMarkdown(r RealResult) string {
 		known += len(l)
 	}
 	fmt.Fprintf(&b, "\n## All domains together\n\nMean ± standard deviation over the rounds. The tools together know %d existing hosts.\n\n", known)
-	b.WriteString("| Tool | Existing, each round | Existing | Dead | Wildcard | Unverified | Seconds | CPU s | Peak MB | Runs with errors or time limit |\n|---|---|---|---|---|---|---|---|---|---|\n")
+	b.WriteString("| Tool | Existing, each round | Existing | Aliases | Dead | Wildcard | Unverified | Precision % | Seconds | CPU s | Peak MB | Runs with errors or time limit |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, t := range order {
 		var each []string
 		col := func(digits int, f func(*sum) float64) string {
@@ -559,14 +607,18 @@ func realMarkdown(r RealResult) string {
 		if strings.HasPrefix(rss, "0") {
 			rss = "not measured"
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s | %s | %d |\n", t, strings.Join(each, " / "),
-			col(1, func(s *sum) float64 { return s.existing }), col(0, func(s *sum) float64 { return s.dead }), col(0, func(s *sum) float64 { return s.wildcard }),
-			col(0, func(s *sum) float64 { return s.unverified }), col(0, func(s *sum) float64 { return s.seconds }), col(1, func(s *sum) float64 { return s.cpu }), rss, trouble[t])
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %d |\n", t, strings.Join(each, " / "),
+			col(1, func(s *sum) float64 { return s.existing }), col(0, func(s *sum) float64 { return s.alias }), col(0, func(s *sum) float64 { return s.dead }), col(0, func(s *sum) float64 { return s.wildcard }),
+			col(0, func(s *sum) float64 { return s.unverified }),
+			col(1, func(s *sum) float64 {
+				right := s.existing + s.alias
+				return 100 * right / max(right+s.dead+s.wildcard, 1)
+			}), col(0, func(s *sum) float64 { return s.seconds }), col(1, func(s *sum) float64 { return s.cpu }), rss, trouble[t])
 	}
-	b.WriteString("\n## Every run\n\n| Round | Domain | Tool | Status | Reported | Existing | Dead | Wildcard | Unverified | Unique | Coverage | Seconds | CPU s | Peak MB |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	b.WriteString("\n## Every run\n\n| Round | Domain | Tool | Status | Reported | Existing | Aliases | Dead | Wildcard | Unverified | Unique | Coverage | Seconds | CPU s | Peak MB |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, s := range r.Rows {
-		fmt.Fprintf(&b, "| %d | %s | %s | %s | %d | %d | %d | %d | %d | %d | %.0f%% of %d | %.1f | %.1f | %s |\n", s.Round, s.Target, s.Tool, s.status(),
-			s.Reported, s.Existing, s.Dead, s.Wildcard, s.Unverified, s.Unique, 100*s.Coverage, len(r.Existing[s.Target]), s.Seconds, s.CPU, s.memory())
+		fmt.Fprintf(&b, "| %d | %s | %s | %s | %d | %d | %d | %d | %d | %d | %d | %.0f%% of %d | %.1f | %.1f | %s |\n", s.Round, s.Target, s.Tool, s.status(),
+			s.Reported, s.Existing, s.Alias, s.Dead, s.Wildcard, s.Unverified, s.Unique, 100*s.Coverage, len(r.Existing[s.Target]), s.Seconds, s.CPU, s.memory())
 	}
 	b.WriteString("\nCoverage compares with all existing hosts that any of the tools found, which is not every host there is.\n")
 	return b.String()
