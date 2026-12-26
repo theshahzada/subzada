@@ -24,11 +24,27 @@ once more later, because it could not judge the names of two domains the first t
   knew 4 or 5. Without it the new version finds as much as 0.3.0. The other improvements concern guessing, wildcards and resolvers that lie,
   which a passive scan of these domains does not show.
 - **Recall compares with what these tools found together**, not with every host there is, so it is too high for all of them. The 100 % means
-  that no other tool found a host that Subzada missed.
+  that none of these tools found a host that Subzada missed. Subdominator did, see the next section.
 - The new version is as fast as 0.3.0 here. **Subfinder and Findomain were faster**, because they print unchecked names. With their own DNS
   checks both were slower than Subzada and found fewer hosts; see the next section.
 - Findomain found less in every round. Its free sources had probably reached their limits, which shows how much such results depend on the day.
 - `nsf.gov` has 247 of the 340 hosts, so it weighs most.
+
+## Subdominator on the same seven domains
+
+Measured later on 2026-12-26, **one round only**, so without a spread. Subdominator 3.0.3 ran with 20 of its 22 sources that need no key; AbuseIPDB
+(asks not to be scraped) and Hudson Rock (stolen data) were left out. The same separate DNS check judged all names. Together the two found 342 existing hosts.
+
+| Tool | Existing hosts | Names that do not exist | Precision | Recall | Seconds |
+|---|---|---|---|---|---|
+| Subzada, new (`2ef28ac`) | 331 | **0** | **100 %** | 96.8 % | **228** |
+| Subdominator 3.0.3 | **339** | 987 | 27 % | **99.1 %** | 1,218 |
+
+- **Subdominator found more existing hosts here**: 11 that Subzada missed, 9 of them on `zonetransfer.me`. Subzada found 3 that Subdominator missed.
+- All 11 came from its `shodanx` source, which reads Shodan's public domain page. Shodan's robots.txt excludes that page for programs, so Subzada
+  does not use it. The official Shodan API should know them too, but that was not tested, because no key was available.
+- Five scans of Subdominator were repeated after a limit of three minutes had stopped them, so they ran up to half an hour after those of Subzada.
+- Precision leaves out one name that could not be judged and counts 19 aliases of each tool as correct, as below.
 
 ## Nine setups on four government sites
 

@@ -38,8 +38,10 @@ leaves the service alone for an hour when it answers "too many requests". What y
 
 It logs which domains are asked for, according to its terms without IP addresses. To leave it out: `--exclude-sources subdomainapp`.
 
-## Two sources with limits of their own
+## Sources with limits of their own
 
+- `shodan`: the official API, which takes one query credit per lookup; a large domain can need up to 20 requests. Shodan showed 11 existing hosts
+  in the [comparison with Subdominator](comparison.md#subdominator-on-the-same-seven-domains) that Subzada did not find without a key, so this key is worth having.
 - `dnsdumpster`: a free account gets at most 50 records for a domain and 50 requests a day. It belongs to HackerTarget, so expect many names
   that `hackertarget` lists too.
 - `whoisfreaks`: a page of 100 names costs 2 credits, a new account has 500, and Subzada reads at most ten pages for a domain. Their free
@@ -49,7 +51,8 @@ It logs which domains are asked for, according to its terms without IP addresses
 
 Checked on 2026-12-26: AbuseIPDB (asks not to be scraped, and its API lists no subdomains), Digitorus (its search blocks programs), Driftnet
 (its terms forbid automated access and commercial use), ONYPHE (only plans on request), Reconeer (could not be reached), Hudson Rock (data from
-stolen credentials).
+stolen credentials), and Shodan's public domain page, which other tools read without a key: its robots.txt excludes that page for programs.
+Use `shodan` with a key instead.
 
 ## Adding keys
 
