@@ -82,6 +82,22 @@ so the lab gives precision and recall. Hosts that Subzada itself marks as `unver
 neither as found nor as wrong; version 0.3.0 has no such mark. `-seed` builds another company, and results count only when they hold for seeds
 that were not used during the work on a change.
 
+### Faults of single resolvers
+
+`go test ./internal/engine -run 'Alone|LyingResolverHides' -v` uses four local resolvers, one of them faulty, and prints what a scan makes of it.
+On 2026-12-28, the same tests with the code of 0.4.0 and with the code after it:
+
+| The faulty resolver | 0.4.0 | After it |
+|---|---|---|
+| invents an address for old names; 200 such names, 10 runs | 83 of 2,000 reported as hosts | 0 of 2,000 |
+| denies every host; 40 to guess, 20 known | 40.0 found on average, 40 at least | 40.0, 40 |
+| denies every host; 40 to guess, 3 known | 37.6, 33 | 40.0, 40 |
+| denies one host in four; 40 to guess, 20 known | 37.5, 34 | 40.0, 40 |
+| denies one host in four; 40 to guess, 3 known | 38.8, 36 | 40.0, 40 |
+
+10 runs of the old and 15 of the new code. The new code sent 7 to 28 % more queries in these small zones of 2,000 guesses, and 1.4 % more in the lab above, with the same time and memory.
+The faults were built for these tests. How often public resolvers behave like this was not measured.
+
 The other tools are not in this lab. Their discovery starts from public sources, which know nothing about an invented
 domain, and only some of them take a list of names. A score for them here would say nothing.
 

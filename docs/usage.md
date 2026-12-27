@@ -121,6 +121,8 @@ OTHER COMMANDS
   subzada sources                       list the sources and their state
   subzada sources test [-d <domain>] [-s <name,...>]
                                         ask each source once and show what works
+  subzada sources stats [-d <domain>] [-s <name,...>] [--json]
+                                        what each source was worth in your own scans
   subzada history [-d <domain>]         list stored scans
   subzada diff -d <domain> [--from <id>] [--to <id>] [--json]
   subzada explain <host>                show why a host is in the results

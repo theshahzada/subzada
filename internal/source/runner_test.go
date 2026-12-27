@@ -604,3 +604,21 @@ func TestRunUntilTheSourcesAgree(t *testing.T) {
 		}
 	}
 }
+
+// A source that is cut off must not look complete.
+func TestOversizedResponseIsReported(t *testing.T) {
+	defer func(old int64) { maxBody = old }(maxBody)
+	maxBody = 1000
+	rep, got := web(t, nil, 0, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("a.example.com\n" + strings.Repeat("x\n", 1000) + "z.example.com\n"))
+	})
+	if rep.Status != "partial" || !strings.Contains(rep.Reason, "larger than") || len(got) != 1 {
+		t.Errorf("%+v %v", rep, got)
+	}
+	rep, got = web(t, nil, 0, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(strings.Repeat("x", 987) + "a.example.com")) // exactly the limit
+	})
+	if rep.Status != "ok" {
+		t.Errorf("%+v %v", rep, got)
+	}
+}

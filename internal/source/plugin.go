@@ -173,18 +173,15 @@ func (p *Plugin) fetch(ctx context.Context, q *Query, re *regexp.Regexp) error {
 		walk(v, strings.Split(p.Path, "."), emit)
 		return nil
 	}
-	body, err := q.Text(ctx, build)
-	if err != nil {
-		return err
-	}
+	body, err := q.Text(ctx, build) // also the part before an error
 	if re == nil {
 		q.EmitText(body)
-		return nil
+		return err
 	}
 	for _, m := range re.FindAllStringSubmatch(body, -1) {
 		emit(m[1])
 	}
-	return nil
+	return err
 }
 
 // walk follows path through decoded JSON. "*" matches every array element or

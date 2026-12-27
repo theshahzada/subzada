@@ -15,6 +15,10 @@ import (
 // vhostWorkers is how many names one server is asked for at the same time.
 const vhostWorkers = 4
 
+// siteWorkers is the same for names that DNS leads to that server anyway, so
+// that ordinary probing would ask for them too.
+const siteWorkers = 16
+
 // page is what tells two web sites on the same server apart.
 type page struct {
 	status   int
@@ -32,8 +36,33 @@ type page struct {
 // Servers answer for any name, so the answers for two invented names are the
 // measure. A server whose answers to those differ cannot be judged and is skipped.
 func (p *Prober) VHosts(ctx context.Context, scheme, ip string, port int, root, alias string, names []string) []model.VHost {
+	out, _ := p.vhosts(ctx, scheme, ip, port, root, alias, names, vhostWorkers)
+	return out
+}
+
+// Sites returns those of the names below zone for which the server at ip has a
+// web site of its own, on any of the configured ports.
+func (p *Prober) Sites(ctx context.Context, ip, zone string, names []string) []string {
+	var out []string
+	for _, port := range p.cfg.Ports {
+		for _, scheme := range schemes(port) {
+			found, answered := p.vhosts(ctx, scheme, ip, port, zone, zone, names, siteWorkers)
+			for _, v := range found {
+				if !slices.Contains(out, v.Name) {
+					out = append(out, v.Name)
+				}
+			}
+			if answered {
+				break
+			}
+		}
+	}
+	return out
+}
+
+func (p *Prober) vhosts(ctx context.Context, scheme, ip string, port int, root, alias string, names []string, workers int) (out []model.VHost, answered bool) {
 	if len(p.reachable([]string{ip})) == 0 || p.cfg.Proxy != nil {
-		return nil // a proxy chooses the server itself
+		return nil, false // a proxy chooses the server itself
 	}
 	// Connections are kept by host name. With shared ones, the answer of
 	// another server that was asked for the same name could come back.
@@ -52,10 +81,9 @@ func (p *Prober) VHosts(ctx context.Context, scheme, ip string, port int, root, 
 	first, ok1 := ask(invented() + "." + root)
 	second, ok2 := ask(invented() + "." + root)
 	if !ok1 || !ok2 || !first.like(second) {
-		return nil
+		return nil, ok1 || ok2
 	}
 	usual, hasUsual := ask(alias)
-	var out []model.VHost
 	check := func(n string) (*model.VHost, bool) {
 		g, ok := ask(n)
 		if !ok || !g.site() || g.like(first) || hasUsual && g.like(usual) {
@@ -74,7 +102,7 @@ func (p *Prober) VHosts(ctx context.Context, scheme, ip string, port int, root, 
 	var wg sync.WaitGroup
 	silent := 0
 	next := make(chan string)
-	for range vhostWorkers {
+	for range workers {
 		wg.Go(func() {
 			for n := range next {
 				v, ok := check(n)
@@ -93,7 +121,7 @@ func (p *Prober) VHosts(ctx context.Context, scheme, ip string, port int, root, 
 	}
 	for _, n := range names {
 		mu.Lock()
-		stop := silent >= 2*vhostWorkers
+		stop := silent >= 2*workers
 		mu.Unlock()
 		if stop || ctx.Err() != nil {
 			break // it has stopped answering, so further requests are no use
@@ -103,7 +131,7 @@ func (p *Prober) VHosts(ctx context.Context, scheme, ip string, port int, root, 
 	close(next)
 	wg.Wait()
 	slices.SortFunc(out, func(a, b model.VHost) int { return strings.Compare(a.Name, b.Name) })
-	return out
+	return out, true
 }
 
 func invented() string {

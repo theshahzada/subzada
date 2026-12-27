@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -225,14 +226,18 @@ func (nullObserver) SourceStarted(string)            {}
 func (nullObserver) SourceDone(r model.SourceReport) {}
 
 func (a *App) sources(ctx context.Context, args []string) error {
-	test := len(args) > 0 && args[0] == "test"
-	if test {
+	test, stats := len(args) > 0 && args[0] == "test", len(args) > 0 && args[0] == "stats"
+	if test || stats {
 		args = args[1:]
 	}
 	fs := newFlags("sources")
 	cfgFlag := fs.String("config", "", "")
-	domain := fs.String("d", "example.com", "")
-	fs.StringVar(domain, "domain", *domain, "")
+	domain := fs.String("d", "", "")
+	fs.StringVar(domain, "domain", "", "")
+	asJSON := false
+	if stats {
+		fs.BoolVar(&asJSON, "json", false, "")
+	}
 	var only list
 	fs.Var(&only, "s", "")
 	fs.Var(&only, "sources", "")
@@ -258,7 +263,10 @@ func (a *App) sources(ctx context.Context, args []string) error {
 	st := style{tty && colorAllowed()}
 
 	if test {
-		return a.testSources(ctx, *domain, only, srcs, keys, file.Rates, st)
+		return a.testSources(ctx, cmp.Or(*domain, "example.com"), only, srcs, keys, file.Rates, st)
+	}
+	if stats {
+		return a.sourceStats(*domain, only, srcs, asJSON, st)
 	}
 	if len(only) > 0 {
 		srcs = slices.DeleteFunc(srcs, func(s source.Source) bool { return !slices.Contains(only, s.Info().Name) })

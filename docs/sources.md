@@ -62,6 +62,14 @@ Checked on 2026-12-26: AbuseIPDB (asks not to be scraped, and its API lists no s
 ask for subdomains), BinaryEdge (discontinued), and Shodan's public domain page, which other tools read without a key: its robots.txt excludes that page for programs.
 Use `shodan` with a key instead.
 
+## What each source is worth
+
+`subzada sources stats` reads your stored scans and asks nobody. For each source it shows the existing hosts it named in the newest
+complete scan of every domain, how many of them no other source had, how often it failed, how long it usually takes, and which other source
+knows mostly the same hosts. `-d` limits it to one domain, `--json` gives it to other programs. Names from earlier scans and from guessing are not counted as sources.
+
+A source with nothing of its own is not useless: it can be the only one that answers when others fail.
+
 ## Adding keys
 
 `subzada setup` asks for them one by one. See

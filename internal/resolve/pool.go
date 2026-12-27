@@ -181,7 +181,7 @@ func (p *Pool) check(ctx context.Context, s *server) ServerCheck {
 		for range 2 {
 			c.Asked++
 			begin := time.Now()
-			if m, err = s.exchange(ctx, name, dns.TypeA, false, min(p.cfg.Timeout, time.Second)); err == nil {
+			if m, err = s.exchange(ctx, name, dns.TypeA, false, false, min(p.cfg.Timeout, time.Second)); err == nil {
 				times = append(times, time.Since(begin))
 				return m, nil
 			}
@@ -229,25 +229,40 @@ func (p *Pool) ExchangeSigned(ctx context.Context, name string, qtype uint16, av
 
 func (p *Pool) ask(ctx context.Context, name string, qtype uint16, signed bool, avoid []*server) (*dns.Msg, *server, error) {
 	tried := avoid
+	var cut *dns.Msg // an answer that did not fit, as a last resort
+	var cutFrom *server
+	unchecked := false
 	for range p.cfg.Retries + 1 {
 		if err := p.limiter.Wait(ctx); err != nil {
 			return nil, nil, err
 		}
 		s := p.pick(tried)
 		p.queries.Add(1)
-		m, err := s.exchange(ctx, name, qtype, signed, p.cfg.Timeout)
+		m, err := s.exchange(ctx, name, qtype, signed, unchecked, p.cfg.Timeout)
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
 		p.feedback(err != nil)
 		if err != nil {
 			p.timeouts.Add(1)
+		} else if m.Truncated && m.Rcode == dns.RcodeSuccess {
+			// What is missing cannot be told from what does not exist.
+			if len(m.Answer) > 0 {
+				cut, cutFrom = m, s
+			}
 		} else if m.Rcode == dns.RcodeSuccess || m.Rcode == dns.RcodeNameError {
 			return m, s, nil
 		} else if m.Rcode == dns.RcodeRefused {
 			s.failed(time.Now())
+		} else if m.Rcode == dns.RcodeServerFailure {
+			// Resolvers also say this when the signatures of a zone are broken.
+			// Its hosts exist nevertheless, so ask without that check.
+			unchecked = true
 		}
 		tried = append(tried[:len(tried):len(tried)], s)
+	}
+	if cut != nil {
+		return cut, cutFrom, nil
 	}
 	return nil, nil, ErrNoAnswer
 }
@@ -355,6 +370,7 @@ type server struct {
 	answered time.Time // last usable answer
 
 	won, lost  int // votes about whether a name exists
+	hidden     int // hosts that it denied in audits
 	distrusted bool
 }
 
@@ -427,15 +443,18 @@ func (s *server) cost() float64 {
 	return s.latency * float64(1+s.inflight/50) * float64(int(1)<<min(s.streak, restAfter))
 }
 
-func (s *server) exchange(ctx context.Context, name string, qtype uint16, signed bool, timeout time.Duration) (*dns.Msg, error) {
+// exchange sends one question. If the answer does not fit in a datagram and
+// cannot be had over TCP either, the result is still marked as truncated.
+func (s *server) exchange(ctx context.Context, name string, qtype uint16, signed, unchecked bool, timeout time.Duration) (*dns.Msg, error) {
 	s.mu.Lock()
 	s.inflight++
 	s.mu.Unlock()
 	begin := time.Now()
-	m, err := s.conns[rand.IntN(socketsPerServer)].exchange(ctx, name, qtype, signed, timeout)
+	m, err := s.conns[rand.IntN(socketsPerServer)].exchange(ctx, name, qtype, signed, unchecked, timeout)
 	if err == nil && m.Truncated {
 		c := dns.Client{Net: "tcp", Timeout: timeout}
 		req := new(dns.Msg).SetQuestion(dns.Fqdn(name), qtype)
+		req.CheckingDisabled = unchecked
 		if signed {
 			req.SetEdns0(1232, true)
 		}
@@ -525,9 +544,10 @@ func (c *conn) read() {
 	}
 }
 
-func (c *conn) exchange(ctx context.Context, name string, qtype uint16, signed bool, timeout time.Duration) (*dns.Msg, error) {
+func (c *conn) exchange(ctx context.Context, name string, qtype uint16, signed, unchecked bool, timeout time.Duration) (*dns.Msg, error) {
 	req := new(dns.Msg).SetQuestion(dns.Fqdn(name), qtype)
 	req.SetEdns0(1232, signed)
+	req.CheckingDisabled = unchecked
 	w := &waiter{name: req.Question[0].Name, qtype: qtype, reply: make(chan *dns.Msg, 1)}
 	c.mu.Lock()
 	if len(c.pending) >= 60000 {

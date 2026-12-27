@@ -47,7 +47,12 @@ timeouts rise and recovers afterwards.
 
 **Resolvers are not trusted.** Each is tested at the start, and one that invents
 answers is dropped. One that stops answering rests, first briefly, then longer. A
-guessed name counts only after a second resolver confirmed it.
+name counts only after a second resolver confirmed it. Around guessing, all are asked about
+hosts of the domain that are known to exist: most guesses are wrong anyway, so a resolver that hides
+real ones would not stand out otherwise.
+
+**When in doubt, ask elsewhere.** A truncated answer or a server failure says nothing about a name, so another
+resolver is asked. After a server failure the check of DNSSEC signatures is left out: a host exists even if its zone is signed wrongly.
 
 **Wildcards belong to zones.** Every parent zone is tested when it first
 matters, because `*.dev.example.com` can exist without `*.example.com`.

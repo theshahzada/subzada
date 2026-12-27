@@ -115,11 +115,14 @@ func real(args []string) error {
 	}
 	selected := all
 	if *only != "" {
-		want := strings.Split(*only, ",")
-		selected = slices.DeleteFunc(all, func(t tool) bool { return !slices.Contains(want, t.name) })
-	}
-	if len(selected) == 0 {
-		return fmt.Errorf("no such tool: %s", *only)
+		selected = nil
+		for name := range strings.SplitSeq(*only, ",") {
+			i := slices.IndexFunc(all, func(t tool) bool { return t.name == name })
+			if i < 0 {
+				return fmt.Errorf("no such tool: %q; another build of Subzada is -bin subzada-LABEL=path", name)
+			}
+			selected = append(selected, all[i])
+		}
 	}
 	res := RealResult{When: time.Now().UTC(), Machine: fmt.Sprintf("%s/%s, %d threads", runtime.GOOS, runtime.GOARCH, runtime.NumCPU()),
 		Resolvers: strings.Split(*resolvers, ","), Limit: limit.String(), OwnConfig: *ownConfig, Existing: map[string][]string{}, Verdicts: map[string]string{}}

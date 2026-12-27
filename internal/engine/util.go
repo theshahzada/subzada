@@ -50,8 +50,8 @@ func (q *queue) pop() (s string, ok bool) {
 }
 
 // forEach calls fn for every item from a limited number of goroutines.
-func forEach(ctx context.Context, items []string, workers int, fn func(string)) {
-	ch := make(chan string)
+func forEach[T any](ctx context.Context, items []T, workers int, fn func(T)) {
+	ch := make(chan T)
 	var wg sync.WaitGroup
 	for range min(workers, len(items)) {
 		wg.Go(func() {

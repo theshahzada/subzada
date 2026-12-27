@@ -4,6 +4,33 @@ This project follows [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+More accurate:
+
+- a name that a source gave counts as `confirmed` only when a second resolver knows it too. Before, one resolver that invents
+  addresses for some names could bring back hosts that are long gone. This costs almost no extra query, because the question for the
+  IPv6 address now goes to another resolver
+- before and after guessing, every resolver is asked about hosts of the domain that are known to exist. One that denies several of
+  them is no longer used, and the guesses that it had denied are asked again
+- an answer that did not fit, and could not be had over TCP either, is asked of another resolver instead of taken for complete
+- a host of a zone with broken DNSSEC signatures is found; before, it counted as unanswered
+- a host with an address of its own next to the wildcard's address is no longer taken for the wildcard
+
+Finds more:
+
+- with `--probe`: a name that answers like the zone's wildcard is reported as `likely` when the web server has a site of its own for it,
+  and another answer for invented names
+
+New:
+
+- `subzada sources stats` shows what each source was worth in your own stored scans: its hosts, those that no other source named,
+  failures, time, and the source that knows mostly the same
+
+Fixed:
+
+- a response of more than 256 MiB was cut without a word; now the source is reported as `partial`
+- the names received before an error are kept for `rapiddns`, `sitedossier` and text plugins
+- the number of names that only one source had fell to 0 in the second scan of a domain, because the history counted as another source
+
 ## [0.4.0] - 2026-12-27
 
 Find every subdomain, keep only the real ones. The highlights:

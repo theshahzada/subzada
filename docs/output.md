@@ -53,7 +53,7 @@ A host has `host`, `status`, `sources`, `a`, `aaaa`, `cname`, `records`,
 | `confidence` | Meaning |
 |---|---|
 | `confirmed` | DNS says that the host exists, and the answer is not the wildcard's |
-| `likely` | the answer looks like the wildcard's but certificates or several sources name the host, resolvers disagreed and most say that it exists, or too few resolvers answered to rule out a wildcard with changing addresses |
+| `likely` | the answer looks like the wildcard's but certificates or several sources name the host, or the web server has a site of its own for it, resolvers disagreed and most say that it exists, or too few resolvers answered to rule out a wildcard with changing addresses |
 | `unverified` | not checked with DNS (passive mode), or nobody could find out whether the zone has a wildcard |
 
 The rules are fixed, and `confidence_reason` says which one applied. `first_sources` appears when only the

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/miekg/dns"
 
@@ -18,7 +20,20 @@ type Answer struct {
 	AAAA   []string
 	CNAME  []string // the alias chain, in order
 
-	from *server
+	from     *server
+	seconded bool
+}
+
+// Seconded reports whether a second resolver said, while it was asked for the
+// IPv6 address, that the name exists.
+func (a Answer) Seconded() bool { return a.seconded }
+
+// Resolver returns the address of the resolver that gave the answer.
+func (a Answer) Resolver() string {
+	if a.from == nil {
+		return ""
+	}
+	return a.from.addr
 }
 
 // Addrs returns all addresses, IPv4 first.
@@ -46,8 +61,11 @@ func (p *Pool) lookup(ctx context.Context, host string, full bool, avoid ...*ser
 		return a
 	}
 	if len(a.A) == 0 || full {
-		if m6, _, err := p.Exchange(ctx, host, dns.TypeAAAA, avoid...); err == nil {
+		// Another resolver gives a second opinion about the name for free: one
+		// that does not exist has no record of any type.
+		if m6, s6, err := p.Exchange(ctx, host, dns.TypeAAAA, append(slices.Clone(avoid), s)...); err == nil {
 			a.read(host, m6)
+			a.seconded = s6 != s && m6.Rcode == dns.RcodeSuccess
 		} else if len(a.A) == 0 {
 			a.Status = model.Failed
 			return a
@@ -120,20 +138,81 @@ func (p *Pool) voted(loser *server, winners ...*server) {
 	}
 	loser.mu.Lock()
 	loser.lost++
-	drop := !loser.distrusted && loser.lost >= maxLost && loser.lost > lostRatio*loser.won
+	drop := loser.lost >= maxLost && loser.lost > lostRatio*loser.won
 	loser.mu.Unlock()
-	if !drop {
-		return
+	if drop {
+		p.drop(loser)
 	}
+}
+
+func (p *Pool) drop(s *server) {
 	p.trust.Lock()
 	defer p.trust.Unlock()
-	if len(p.servers)-len(p.distrusted) <= 2 {
+	if len(p.servers)-len(p.distrusted) <= 2 || slices.Contains(p.distrusted, s.addr) {
 		return // two are needed to notice the next liar
 	}
-	loser.mu.Lock()
-	loser.distrusted = true
-	loser.mu.Unlock()
-	p.distrusted = append(p.distrusted, loser.addr)
+	s.mu.Lock()
+	s.distrusted = true
+	s.mu.Unlock()
+	p.distrusted = append(p.distrusted, s.addr)
+}
+
+// maxDenied is how many hosts a resolver may deny in all audits. A single one
+// can be too new for its cache.
+const maxDenied = 1
+
+// Audit asks every resolver about hosts that are known to exist, and stops
+// using those that deny several which others confirm. Guesses need this: most
+// of them do not exist, so that a wrong denial would go unnoticed.
+func (p *Pool) Audit(ctx context.Context, hosts []string) {
+	if len(p.servers) < 3 || len(hosts) == 0 {
+		return
+	}
+	denied := make([][]bool, len(p.servers))
+	confirmed := make([]atomic.Int64, len(hosts))
+	var wg sync.WaitGroup
+	for i, s := range p.servers {
+		denied[i] = make([]bool, len(hosts))
+		s.mu.Lock()
+		skip := s.distrusted || s.streak >= restAfter
+		s.mu.Unlock()
+		if skip {
+			continue
+		}
+		wg.Go(func() {
+			for j, h := range hosts {
+				if p.limiter.Wait(ctx) != nil {
+					return
+				}
+				p.queries.Add(1)
+				m, err := s.exchange(ctx, h, dns.TypeA, false, false, p.cfg.Timeout)
+				if err != nil {
+					p.timeouts.Add(1)
+					continue
+				}
+				denied[i][j] = m.Rcode == dns.RcodeNameError
+				if m.Rcode == dns.RcodeSuccess {
+					confirmed[j].Add(1)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	for i, s := range p.servers {
+		n := 0
+		for j := range hosts {
+			if denied[i][j] && confirmed[j].Load() >= 2 {
+				n++
+			}
+		}
+		s.mu.Lock()
+		s.hidden += n
+		n = s.hidden
+		s.mu.Unlock()
+		if n > maxDenied {
+			p.drop(s)
+		}
+	}
 }
 
 // Distrusted returns the resolvers that were dropped because others kept

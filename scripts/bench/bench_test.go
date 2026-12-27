@@ -143,3 +143,11 @@ func TestBBOTNamesAfterTheTimeLimit(t *testing.T) {
 		t.Errorf("with the final list: %v", got)
 	}
 }
+
+// A misspelled tool must not be left out of a comparison without a word.
+func TestUnknownToolIsAnError(t *testing.T) {
+	err := real([]string{"-domains", "example.com", "-tools", "nosuchtool,subzada", "-out", t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), "nosuchtool") {
+		t.Errorf("got %v", err)
+	}
+}

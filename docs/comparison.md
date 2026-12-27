@@ -236,6 +236,33 @@ services.
 
 Nobody knows the full list of this domain, so this shows no precision.
 
+The code after 0.4.0 also compares web sites. Three scans each on 2026-12-28, in turn:
+
+| Version | Hosts with a web service | Seconds |
+|---|---|---|
+| 0.4.0 | 87 / 87 / 87 | 47 / 63 / 48 |
+| after it | 88 / 83 / 87 | 75 / 88 / 66 |
+
+- One more host, `ssl-v3.badssl.com`, in all three scans. `curl` confirms it: the server sends it to a port of its own, and invented names elsewhere.
+- **It costs time**: the comparison took 19 seconds in the last scan, and 40 in the one before, when it asked for fewer names at once.
+- The five hosts missing in the second scan and the one in the third are names that count only when several sources know them, and some sources
+  did not answer then: `thc`, Common Crawl and the Wayback Machine in the second scan, crt.sh in the third.
+
+## After 0.4.0: three practice domains
+
+Measured on 2026-12-28 with `bench real` on Windows 11, two rounds, without keys, on `vulnweb.com`, `testfire.net` and `zonetransfer.me`.
+The tools together found 25 existing hosts, so this is a check that nothing got worse and no ranking.
+
+| Tool | Existing hosts, round 1 / 2 | Names that do not exist | Seconds |
+|---|---|---|---|
+| Subzada, after 0.4.0 | 25 / 25 | 0 | 88 ± 9 |
+| Subzada 0.4.0 | 25 / 25 | 0 | 72 ± 0 |
+| Subfinder 2.17.0 | 16 / 16 | 548 | 116 ± 10 |
+| Assetfinder | 8 / 8 | 0 | 85 ± 75 |
+
+The two versions of Subzada sent about as many DNS queries, and what they waited for were Common Crawl, crt.sh and the Wayback Machine. Two rounds are too few
+to say more about the time.
+
 ## Where others are better
 
 - **Assetfinder** answers in a second or two, with the least CPU time and memory, when a rough list is enough.

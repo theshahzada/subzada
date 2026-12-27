@@ -196,7 +196,8 @@ func (w *Wildcards) compare(ctx context.Context, z *zone, parent string, a Answe
 		return Own, true
 	}
 	for {
-		if z.matches(host, a) {
+		all, most := z.matches(host, a)
+		if all {
 			return Same, true
 		}
 		if alias && len(z.aliases) == 0 || !alias && !z.addresses {
@@ -206,6 +207,9 @@ func (w *Wildcards) compare(ctx context.Context, z *zone, parent string, a Answe
 			return Own, true
 		}
 		if z.probes >= maxProbes || ctx.Err() != nil {
+			if most {
+				return Same, true
+			}
 			break
 		}
 		w.probe(ctx, z, parent)
@@ -276,14 +280,17 @@ func (w *Wildcards) isSticky(ctx context.Context, z *zone, parent string) bool {
 	return z.sticky > 0
 }
 
-func (z *zone) matches(host string, a Answer) bool {
+// matches reports whether everything, or at least half, of what the answer
+// holds was seen for invented names too.
+func (z *zone) matches(host string, a Answer) (all, most bool) {
 	if len(a.CNAME) > 0 {
 		// The label can also be part of the target by chance: lab.x.com and
 		// a wildcard alias to cdn-lab.net.
-		return z.aliases[aliasShape(host, a.CNAME[0])] || z.aliases[a.CNAME[0]]
+		same := z.aliases[aliasShape(host, a.CNAME[0])] || z.aliases[a.CNAME[0]]
+		return same, same
 	}
 	if !z.addresses {
-		return false
+		return false, false
 	}
 	addrs := a.Addrs()
 	hit := 0
@@ -292,7 +299,7 @@ func (z *zone) matches(host string, a Answer) bool {
 			hit++
 		}
 	}
-	return len(addrs) > 0 && hit*2 >= len(addrs)
+	return len(addrs) > 0 && hit == len(addrs), len(addrs) > 0 && hit*2 >= len(addrs)
 }
 
 // network returns the /24 of an IPv4 or the /48 of an IPv6 address.
