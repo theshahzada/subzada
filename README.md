@@ -1,5 +1,13 @@
 <p align="center">
-  <img src="docs/images/subzada.svg" alt="Subzada: every domain has its heirs" width="800">
+  <img src="docs/images/subzada.svg" alt="Subzada: every domain has its heirs" width="100%">
+</p>
+
+<h1 align="center">Find every subdomain. Keep only the real ones.</h1>
+
+<p align="center">
+  Subzada is a reconnaissance tool for red teams, bug hunters and defenders.<br>
+  It searches 49 public sources, checks every name with DNS and shows you the proof.<br>
+  <b>One program for Linux, macOS and Windows. Works without an API key.</b>
 </p>
 
 <p align="center">
@@ -11,48 +19,38 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/theshahzada"><img src="https://img.shields.io/badge/author-Shahriar%20Khan-ff2a3d?style=flat&amp;labelColor=111318" alt="Author: Shahriar Khan"></a>
-  <a href="https://www.theshahzada.com/"><img src="https://img.shields.io/badge/website-theshahzada.com-ff2a3d?style=flat&amp;labelColor=111318" alt="Website: theshahzada.com"></a>
-  <a href="https://www.linkedin.com/in/theshahzada/"><img src="https://img.shields.io/badge/linkedin-theshahzada-ff2a3d?style=flat&amp;labelColor=111318" alt="LinkedIn: theshahzada"></a>
-  <a href="https://blog.theshahzada.com/2026/12/introducing-subzada-subdomain-enumeration-tool.html"><img src="https://img.shields.io/badge/blog-blog.theshahzada.com-ff2a3d?style=flat&amp;labelColor=111318" alt="Blog: blog.theshahzada.com"></a>
-  <a href="https://youtu.be/P94woXkmXSs"><img src="https://img.shields.io/badge/video-YouTube-ff2a3d?style=flat&amp;labelColor=111318" alt="Video on YouTube"></a>
-</p>
-
-<h1 align="center">Subzada</h1>
-
-<p align="center">
-  <b>Find every subdomain. Keep only the real ones. See the proof.</b><br>
-  One fast program for Linux, macOS and Windows. No API key, account or runtime needed.
+  <a href="#install"><img src="https://img.shields.io/badge/01-INSTALL-111318?style=for-the-badge&amp;labelColor=ff2a3d" alt="Install"></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/02-QUICK%20START-111318?style=for-the-badge&amp;labelColor=ff2a3d" alt="Quick start"></a>
+  <a href="#field-tested"><img src="https://img.shields.io/badge/03-RESULTS-111318?style=for-the-badge&amp;labelColor=ff2a3d" alt="Results"></a>
+  <a href="#arsenal"><img src="https://img.shields.io/badge/04-ARSENAL-111318?style=for-the-badge&amp;labelColor=ff2a3d" alt="Arsenal"></a>
+  <a href="docs/README.md"><img src="https://img.shields.io/badge/05-DOCS-111318?style=for-the-badge&amp;labelColor=ff2a3d" alt="Docs"></a>
 </p>
 
 <p align="center">
-  <a href="#install"><b>Install</b></a> ·
-  <a href="#quick-start"><b>Quick start</b></a> ·
-  <a href="#features"><b>Features</b></a> ·
-  <a href="#measured-not-promised"><b>Results</b></a> ·
-  <a href="#for-ai-agents"><b>AI agents</b></a> ·
-  <a href="docs/README.md"><b>Documentation</b></a>
+  <img src="docs/images/signal.svg" alt="744 dots, one for each name that public sources gave for vulnweb.com. Only 8 light up red: the hosts that exist" width="100%">
 </p>
+
+**In our tests, most names in public sources were dead.** For this practice site they named 744 hosts, and 736 of them do not
+exist. A plain list leaves you to find that out. Subzada checks every name, throws out the noise and tells you where to look first.
+
+```
+subzada -d example.com
+```
+
+> [!IMPORTANT]
+> Scan only domains that you own or are authorized to test.
+
+<p align="center"><img src="docs/images/line.svg" alt="" width="100%"></p>
+
+## See it work
 
 <p align="center">
-  <img src="docs/images/terminal.svg" alt="A scan of vulnweb.com: public sources name 744 hosts, Subzada shows that 8 of them exist" width="860">
+  <img src="docs/images/terminal.svg" alt="The same scan in the terminal: sources answer, DNS is checked, and 8 live hosts remain with their web services" width="100%">
 </p>
 
-<p align="center"><i>A real scan of a public practice site, shortened. Public sources named 744 hosts. <b>Eight exist.</b> Subzada tells you which.</i></p>
+<p align="center"><i>The same scan, shortened. Nothing here is made up.</i></p>
 
-## Why Subzada?
-
-Most of what public sources know about a domain is out of date. A long list looks impressive, and then you spend the
-afternoon finding out that nearly all of it is dead. Subzada does that work for you:
-
-| | |
-|---|---|
-| 🎯 **Only real hosts** | Every name is checked with DNS over several resolvers. Dead names and wildcard answers are taken out. |
-| 🔍 **Proof for each one** | `subzada explain` shows who named a host, what DNS said, how it changed and why it matters. |
-| 🧭 **Knows what is missing** | It estimates how many public hosts the sources have not shown yet, so you can tell a thorough scan from a thin one. |
-| 🚦 **Tells you where to start** | Forgotten aliases, admin panels and test systems come first, each with the reason. |
-| 🔁 **Remembers** | Each scan is compared with the last one. `--watch` keeps looking and tells you what is new. |
-| 🤝 **Careful by default** | Moderate speed, and nothing is guessed or probed until you ask for it. |
+<p align="center"><img src="docs/images/line.svg" alt="" width="100%"></p>
 
 ## Install
 
@@ -82,11 +80,7 @@ Screenshots need Chrome, Chromium or Edge. Nothing else has to be installed.
 
 ## Quick start
 
-```
-subzada -d example.com
-```
-
-That is all. No setup, no key. When you want more:
+`subzada -d example.com` is all you need to begin. When you want more:
 
 | I want to… | Command |
 |---|---|
@@ -100,16 +94,15 @@ That is all. No setup, no key. When you want more:
 | check a list from another tool | `subzada check -l names.txt` |
 | know why a host is listed | `subzada explain www.example.com` |
 
-> [!IMPORTANT]
-> Scan only domains that you own or are authorized to test.
-
 **Find even more with keys.** 34 of the 49 sources need an API key, and many offer a free one. `subzada setup` asks for them one
 by one and hides what you type. Results look thin? `subzada doctor` tests the resolvers, every source and every key, and says what to fix.
 
-## Measured, not promised
+<p align="center"><img src="docs/images/line.svg" alt="" width="100%"></p>
+
+## Field tested
 
 <p align="center">
-  <img src="docs/images/results.svg" alt="Real hosts found, of 340: Subzada 340, Subfinder 301, Findomain 185. Names that do not exist: Subzada 0, Subfinder 1,987, Findomain 1,616" width="860">
+  <img src="docs/images/results.svg" alt="Real hosts found, of 340: Subzada 340, Subfinder 301, Findomain 185. Names that do not exist: Subzada 0, Subfinder 1,987, Findomain 1,616" width="100%">
 </p>
 
 We ran these tests ourselves, on seven small domains, so treat them as an indication. In fairness:
@@ -122,13 +115,15 @@ We ran these tests ourselves, on seven small domains, so treat them as an indica
 
 [All results, losses included](docs/comparison.md) · [Repeat them yourself](docs/benchmark.md)
 
-## Features
+<p align="center"><img src="docs/images/line.svg" alt="" width="100%"></p>
+
+## Arsenal
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-### 🌐 Discover
+### 🎯 01 · Discover
 - **49 passive sources**, 15 without a key, with reserves when one fails
 - Brute force, permutations and recursion
 - Zone transfers, NSEC walking, SRV records
@@ -139,8 +134,9 @@ We ran these tests ourselves, on seven small domains, so treat them as an indica
 </td>
 <td width="50%" valign="top">
 
-### ✅ Verify
+### 🧪 02 · Verify
 - Several resolvers, tested first, with retries on another one
+- An estimate of how many public hosts are still missing
 - Resolvers that lie are outvoted, then dropped
 - Wildcards recognized in every zone, also with changing addresses
 - Each host is **confirmed**, **likely** or **unverified**, with the reason
@@ -151,7 +147,7 @@ We ran these tests ourselves, on seven small domains, so treat them as an indica
 <tr>
 <td valign="top">
 
-### 🛰️ Understand
+### 🛰️ 03 · Map
 - Web services: title, technology, certificate, screenshots
 - Networks, cloud providers and CDNs
 - Cloud storage that is open or gone
@@ -161,9 +157,10 @@ We ran these tests ourselves, on seven small domains, so treat them as an indica
 </td>
 <td valign="top">
 
-### 📋 Act
+### 🚩 04 · Prioritize
 - Priorities with reasons, such as "alias to a missing host"
-- History, comparison and webhooks
+- History: every scan is compared with the last one
+- `--watch` keeps looking and reports changes
 - Text, JSON, JSON Lines, CSV, Markdown and HTML
 - Ready-made profiles for bug bounties, pentests and red teams
 - Hosts you exclude are never touched
@@ -175,7 +172,7 @@ We ran these tests ourselves, on seven small domains, so treat them as an indica
 ### One report you can open anywhere
 
 <p align="center">
-  <img src="docs/images/report.png" alt="The HTML report of vulnweb.com with totals, a searchable host table, priorities and technologies" width="860">
+  <img src="docs/images/report.png" alt="The HTML report of vulnweb.com with totals, a searchable host table, priorities and technologies" width="100%">
 </p>
 
 `-o report.html` writes a single file with search, filters and sorting. It works offline.
@@ -198,21 +195,15 @@ demo.testfire.net
                + expired certificate
 ```
 
-This is real output for a public practice site.
+Who named it, what DNS said, and why it matters. This is real output for a public practice site.
+
+<p align="center"><img src="docs/images/line.svg" alt="" width="100%"></p>
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A[Your domain] --> B[49 public sources]
-    A -. if you ask .-> C[Guessing and zone checks]
-    B --> D{DNS check<br/>several resolvers}
-    C --> D
-    D -->|dead or wildcard| E[Left out]
-    D -->|real| F[Web, network and cloud]
-    F -. new names .-> D
-    F --> G[Priorities, history, report]
-```
+<p align="center">
+  <img src="docs/images/flow.svg" alt="Names from 49 public sources, and guesses if you ask, go to a DNS check. Dead names and wildcards are dropped. Real hosts are described, new names go back in, and you get a report" width="100%">
+</p>
 
 Every find can lead to the next one, until nothing new turns up or the limit is reached. [Architecture](docs/architecture.md) explains
 the parts and the reasons behind them.
@@ -263,6 +254,8 @@ exclude stay untouched.
 
 [AI inside Subzada](docs/ai.md) is optional and off by default. A model on your own machine, or a service of your choice, can suggest names,
 which DNS then checks. `subzada ai eval` measures whether your model really helps.
+
+<p align="center"><img src="docs/images/line.svg" alt="" width="100%"></p>
 
 ## Questions
 
@@ -322,6 +315,14 @@ name. [Read the whole tale](docs/story.md).
 - 🔒 Found a security problem? Please report it as [SECURITY.md](SECURITY.md) describes.
 
 ## Author and license
+
+<p align="center">
+  <a href="https://github.com/theshahzada"><img src="https://img.shields.io/badge/author-Shahriar%20Khan-ff2a3d?style=flat&amp;labelColor=111318" alt="Author: Shahriar Khan"></a>
+  <a href="https://www.theshahzada.com/"><img src="https://img.shields.io/badge/website-theshahzada.com-ff2a3d?style=flat&amp;labelColor=111318" alt="Website: theshahzada.com"></a>
+  <a href="https://www.linkedin.com/in/theshahzada/"><img src="https://img.shields.io/badge/linkedin-theshahzada-ff2a3d?style=flat&amp;labelColor=111318" alt="LinkedIn: theshahzada"></a>
+  <a href="https://blog.theshahzada.com/2026/12/introducing-subzada-subdomain-enumeration-tool.html"><img src="https://img.shields.io/badge/blog-blog.theshahzada.com-ff2a3d?style=flat&amp;labelColor=111318" alt="Blog: blog.theshahzada.com"></a>
+  <a href="https://youtu.be/P94woXkmXSs"><img src="https://img.shields.io/badge/video-YouTube-ff2a3d?style=flat&amp;labelColor=111318" alt="Video on YouTube"></a>
+</p>
 
 Created by **Shahriar Khan** ([@theshahzada](https://github.com/theshahzada)) and released under the [MIT License](LICENSE).
 The code was written for this project. [Other tools were studied](docs/research.md) for ideas, and no code was copied from them.

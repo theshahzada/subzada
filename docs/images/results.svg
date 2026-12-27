@@ -1,22 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="286" viewBox="0 0 900 286" role="img" aria-label="Real hosts found, of 340: Subzada 340, Subfinder 301, Findomain 185. Names that do not exist: Subzada 0, Subfinder 1,987, Findomain 1,616.">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="316" viewBox="0 0 900 316" role="img" aria-label="Real hosts found, of 340: Subzada 340, Subfinder 301, Findomain 185. Names that do not exist: Subzada 0, Subfinder 1,987, Findomain 1,616.">
 <title>Seven domains, average of three rounds</title>
-<rect x="1" y="1" width="898" height="284" rx="12" fill="#0b0c10" stroke="#3a0b12" stroke-width="2"/>
+<style>@keyframes g{from{transform:scaleX(0)}to{transform:scaleX(1)}}.b{transform-box:fill-box;transform-origin:left;animation:g .9s cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important } .move { display: none } }</style>
+<defs><pattern id="g" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#ff2a3d" stroke-opacity=".06"/></pattern>
+<radialGradient id="r" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#ff1f3d" stop-opacity=".13"/><stop offset="1" stop-color="#ff1f3d" stop-opacity="0"/></radialGradient></defs>
+<rect width="900" height="316" rx="12" fill="#0b0c10"/><rect width="900" height="316" rx="12" fill="url(#g)"/><rect width="900" height="316" rx="12" fill="url(#r)"/>
+<rect x="1" y="1" width="898" height="314" rx="11" fill="none" stroke="#3a0b12" stroke-width="2"/>
+<g fill="none" stroke="#ff2a3d" stroke-width="2" stroke-opacity=".8"><path d="M14 30V14H30"/><path d="M870 14H886V30"/><path d="M14 286V302H30"/><path d="M870 302H886V286"/></g>
+<g font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', Menlo, monospace" font-size="12" letter-spacing="2" fill="#ff5a69"><text x="40" y="33">// FIELD TEST</text><text x="860" y="33" text-anchor="end">7 DOMAINS, 3 ROUNDS</text></g>
 <g font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-<text x="156" y="107" text-anchor="end" fill="#ffffff" font-size="14" font-weight="600">Subzada</text>
-<text x="156" y="155" text-anchor="end" fill="#c3c7d1" font-size="14" font-weight="400">Subfinder 2.17.0</text>
-<text x="156" y="203" text-anchor="end" fill="#c3c7d1" font-size="14" font-weight="400">Findomain 11.0.0</text>
-<text x="170" y="44" fill="#ffffff" font-size="17" font-weight="600">Real hosts found</text><text x="170" y="66" fill="#8b90a0" font-size="13">more is better; 340 known in total</text>
-<path d="M170 92h266.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-266.0z" fill="#ff2a3d"/>
-<text x="449.0" y="107" fill="#e6e8ee" font-size="15" font-weight="600">340</text>
-<path d="M170 140h235.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-235.0z" fill="#6b7183"/>
-<text x="418.0" y="155" fill="#e6e8ee" font-size="15" font-weight="400">301</text>
-<path d="M170 188h142.9a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-142.9z" fill="#6b7183"/>
-<text x="325.9" y="203" fill="#e6e8ee" font-size="15" font-weight="400">185</text>
-<text x="560" y="44" fill="#ffffff" font-size="17" font-weight="600">Names that do not exist</text><text x="560" y="66" fill="#8b90a0" font-size="13">fewer is better</text>
-<path d="M560 92v20" stroke="#ff2a3d" stroke-width="2"/>
-<text x="569.0" y="107" fill="#e6e8ee" font-size="15" font-weight="600">0</text>
-<path d="M560 140h246.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-246.0z" fill="#6b7183"/>
-<text x="819.0" y="155" fill="#e6e8ee" font-size="15" font-weight="400">1,987</text>
-<path d="M560 188h199.3a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-199.3z" fill="#6b7183"/>
-<text x="772.3" y="203" fill="#e6e8ee" font-size="15" font-weight="400">1,616</text>
-<text x="28" y="262" fill="#8b90a0" font-size="12">Seven domains, average of three rounds, no API keys, checked by a separate DNS client. Our own test, 26 December 2026.</text></g></svg>
+<text x="160" y="143" text-anchor="end" fill="#fff" font-size="14" font-weight="600">Subzada</text>
+<text x="160" y="189" text-anchor="end" fill="#c3c7d1" font-size="14" font-weight="400">Subfinder 2.17.0</text>
+<text x="160" y="235" text-anchor="end" fill="#c3c7d1" font-size="14" font-weight="400">Findomain 11.0.0</text>
+<text x="176" y="76" fill="#fff" font-size="18" font-weight="700">Real hosts found</text><text x="176" y="98" fill="#9298a8" font-size="13">more is better; 340 known in total</text>
+<path class="b" style="animation-delay:0.0s" d="M176 128h260.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-260.0z" fill="#ff2a3d"/>
+<text x="449.0" y="144" fill="#fff" font-size="16" font-weight="700">340</text>
+<path class="b" style="animation-delay:0.15s" d="M176 174h229.7a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-229.7z" fill="#6b7183"/>
+<text x="418.7" y="190" fill="#fff" font-size="16" font-weight="400">301</text>
+<path class="b" style="animation-delay:0.3s" d="M176 220h139.6a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-139.6z" fill="#6b7183"/>
+<text x="328.6" y="236" fill="#fff" font-size="16" font-weight="400">185</text>
+<text x="560" y="76" fill="#fff" font-size="18" font-weight="700">Names that do not exist</text><text x="560" y="98" fill="#9298a8" font-size="13">fewer is better</text>
+<path d="M560 128v20" stroke="#ff2a3d" stroke-width="2"/>
+<text x="569.0" y="144" fill="#fff" font-size="16" font-weight="700">0</text>
+<path class="b" style="animation-delay:0.15s" d="M560 174h236.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-236.0z" fill="#6b7183"/>
+<text x="809.0" y="190" fill="#fff" font-size="16" font-weight="400">1,987</text>
+<path class="b" style="animation-delay:0.3s" d="M560 220h191.2a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-191.2z" fill="#6b7183"/>
+<text x="764.2" y="236" fill="#fff" font-size="16" font-weight="400">1,616</text>
+<text x="40" y="288" fill="#9298a8" font-size="13">Seven domains, average of three rounds, no API keys, checked by a separate DNS client. Our own test, 26 December 2026.</text></g>
+</svg>
