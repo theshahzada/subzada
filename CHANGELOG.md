@@ -4,7 +4,7 @@ This project follows [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
-## [0.4.0] - 2027-01-05
+## [0.4.0] - 2026-12-27
 
 Find every subdomain, keep only the real ones. The highlights:
 
