@@ -112,6 +112,7 @@ type host struct {
 	unproven bool // a guess that waits for the next canary
 
 	unsure   bool // whether the zone has a wildcard is unknown
+	weak     bool // too few resolvers to tell it from a changing wildcard for certain
 	disputed bool // resolvers disagreed, and the majority decided
 }
 
@@ -454,7 +455,7 @@ func (s *scan) check(ctx context.Context, name string) {
 	s.mu.Lock()
 	h := s.hosts[name]
 	h.Status, h.A, h.AAAA, h.CNAME = a.Status, a.A, a.AAAA, a.CNAME
-	h.unsure, h.disputed = verdict == resolve.Unknown, disputed
+	h.unsure, h.weak, h.disputed = verdict == resolve.Unknown, verdict == resolve.Weak, disputed
 	if match {
 		h.Status, h.WildcardMatch = model.Wildcard, true
 	}
@@ -508,7 +509,7 @@ func (s *scan) judge(ctx context.Context, name string, a resolve.Answer, thoroug
 		return resolve.Own
 	}
 	v := s.wild.Judge(ctx, name, a)
-	if v == resolve.Same && s.wild.OwnRecord(ctx, name, names.Parent(name), a, thorough) {
+	if (v == resolve.Same || v == resolve.Weak && thorough) && s.wild.OwnRecord(ctx, name, names.Parent(name), a, thorough) {
 		return resolve.Own
 	}
 	return v
@@ -1390,6 +1391,8 @@ func (h *host) confidence() (level, basis string) {
 		return model.Likely, "answers like the zone's wildcard, but a certificate or several sources name it"
 	case h.unsure:
 		return model.Unverified, "DNS answers, but whether the zone has a wildcard could not be found out"
+	case h.weak:
+		return model.Likely, "the zone has a wildcard with changing addresses, and only two other resolvers confirmed this one"
 	case h.disputed:
 		return model.Likely, "resolvers disagreed, and most of them say that it exists"
 	case h.Status == model.Dangling:

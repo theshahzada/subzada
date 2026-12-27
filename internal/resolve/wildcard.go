@@ -113,6 +113,7 @@ const (
 	Own     Verdict = iota // the host has a record of its own
 	Same                   // the wildcard answers the same, or might
 	Unknown                // whether there is a wildcard could not be found out
+	Weak                   // a record of its own, by so few opinions that chance can explain it
 )
 
 // Match reports whether answer a for host is what its zone's wildcard gives.
@@ -168,10 +169,14 @@ func (w *Wildcards) Judge(ctx context.Context, host string, a Answer) Verdict {
 	}
 	// Without the lock: this asks once or more per host, and hosts of one zone
 	// should not wait for each other.
-	if w.steady(ctx, host, a) && !w.isSticky(ctx, z, parent) {
-		return Own
+	n := w.agreeing(ctx, host, a)
+	if n < minOpinions || w.isSticky(ctx, z, parent) {
+		return Same
 	}
-	return Same
+	if n < opinions {
+		return Weak
+	}
+	return Own
 }
 
 // compare judges an answer by what is known about the zone, after learning more
@@ -213,6 +218,12 @@ func (w *Wildcards) compare(ctx context.Context, z *zone, parent string, a Answe
 
 // steady reports whether other resolvers give the same answer for host.
 func (w *Wildcards) steady(ctx context.Context, host string, a Answer) bool {
+	return w.agreeing(ctx, host, a) >= minOpinions
+}
+
+// agreeing counts the other resolvers that give the same answer for host, up
+// to opinions. It is 0 if one of them gives another answer.
+func (w *Wildcards) agreeing(ctx context.Context, host string, a Answer) int {
 	qtype := dns.TypeA
 	if len(a.A) == 0 && len(a.AAAA) > 0 {
 		qtype = dns.TypeAAAA
@@ -234,11 +245,11 @@ func (w *Wildcards) steady(ctx context.Context, host string, a Answer) bool {
 		}
 		if len(a.CNAME) > 0 && (len(b.CNAME) == 0 || a.CNAME[0] != b.CNAME[0]) ||
 			len(a.CNAME) == 0 && (len(b.CNAME) > 0 || qtype == dns.TypeA && !slices.Equal(a.A, b.A) || qtype == dns.TypeAAAA && !slices.Equal(a.AAAA, b.AAAA)) {
-			return false
+			return 0
 		}
 		same++
 	}
-	return same >= minOpinions
+	return same
 }
 
 // isSticky reports whether the wildcard gives each name a fixed answer, as load
@@ -248,10 +259,15 @@ func (w *Wildcards) isSticky(ctx context.Context, z *zone, parent string) bool {
 	defer z.mu.Unlock()
 	if z.sticky == 0 {
 		z.sticky = 1
-		for range 3 { // one name can repeat its answer by chance
+		// One name can repeat its answer by chance, so three are tried. A denial
+		// or silence comes from a bad resolver and says nothing: ask another name.
+		for tries, answered := 0, 0; answered < 3 && tries < maxFailures && ctx.Err() == nil; tries++ {
 			host := randomLabel() + "." + parent
 			a := w.pool.Lookup(ctx, host, false)
-			if (len(a.Addrs()) > 0 || len(a.CNAME) > 0) && !w.steady(ctx, host, a) {
+			if len(a.Addrs()) == 0 && len(a.CNAME) == 0 {
+				continue
+			}
+			if answered++; !w.steady(ctx, host, a) {
 				z.sticky = -1
 				break
 			}

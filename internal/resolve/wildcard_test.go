@@ -153,3 +153,51 @@ func TestDenialIsNoOtherAddress(t *testing.T) {
 		}
 	}
 }
+
+// With a liar among four resolvers only two others can confirm an address, and
+// two can agree by chance. Such a host must not count as certain. With one more
+// honest resolver it does.
+func TestFewOpinionsAreNoCertainty(t *testing.T) {
+	const zone = "example.com. SOA ns1.example.com. admin.example.com. 1 60 60 60 60\n"
+	for _, tt := range []struct {
+		resolvers int
+		want      Verdict
+	}{{4, Weak}, {5, Own}} {
+		var servers []*testdns.Server
+		for i := range tt.resolvers {
+			servers = append(servers, testdns.Start(t, zone, func(s *testdns.Server) {
+				s.SetHook(func(w dns.ResponseWriter, r *dns.Msg) bool {
+					q := r.Question[0]
+					if i == 0 || !strings.HasSuffix(q.Name, ".lb.example.com.") {
+						_ = w.WriteMsg(new(dns.Msg).SetRcode(r, dns.RcodeNameError))
+						return true
+					}
+					m := new(dns.Msg).SetReply(r)
+					if q.Qtype == dns.TypeA {
+						ip := "198.51.100.7"
+						if q.Name != "real.lb.example.com." {
+							ip = fmt.Sprintf("198.51.100.%d", 10+rand.IntN(240)) // never that of the real host
+						}
+						rr, _ := dns.NewRR(q.Name + " 60 A " + ip)
+						m.Answer = []dns.RR{rr}
+					}
+					_ = w.WriteMsg(m)
+					return true
+				})
+			}))
+		}
+		const host = "real.lb.example.com"
+		a := Answer{Status: model.Live, A: []string{"198.51.100.7"}}
+		var got Verdict
+		for range 3 { // a lost packet can cost an opinion, but never the host
+			p := pool(t, Config{}, servers...)
+			a.from = p.servers[1]
+			if got = NewWildcards(p).Judge(t.Context(), host, a); got == tt.want || got == Same {
+				break
+			}
+		}
+		if got != tt.want {
+			t.Errorf("%d resolvers, one of them lying: verdict %d, want %d", tt.resolvers, got, tt.want)
+		}
+	}
+}

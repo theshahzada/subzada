@@ -38,8 +38,9 @@ the sum of five runs. No tool reported a dead name.
 
 - **The lab was built together with Subzada's checks, so it favours them.** Its wildcards are difficult on purpose: some give changing addresses.
 - puredns expects trusted resolvers for its last step. Here the lying one was among them, which is hard on it.
-- **Subzada is not perfect here.** With four resolvers, one of them lying, it reported one wildcard name in two trial runs with another company. In the five
-  runs with four resolvers that were made like those above, it reported none.
+- **Subzada was not perfect here.** With only four resolvers, one of them lying, it reported a wildcard name in 2 of 40 other companies, because two
+  resolvers can give the same of 64 addresses by chance. With eight resolvers, its default number, it reported none in 40. Since then such a host is
+  marked `likely` instead of `confirmed`. The chance itself remains: it cannot be told from a real host with so few resolvers.
 - Seconds and queries: with working resolvers all but puredns (3.6 seconds) took 0.1 to 0.2 seconds. Subzada sent 4,900 queries, puredns 4,800 and dnsx 6,000 to 12,600.
 - With 100,000 hosts, Subzada alone kept 35,048 of 35,048 and reported nothing wrong, in 1.2 to 52.5 seconds.
 

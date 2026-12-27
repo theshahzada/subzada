@@ -23,6 +23,8 @@ More accurate:
 - when resolvers begin to invent answers in the middle of a scan, the guesses affected are taken back
 - a zone whose test for a wildcard gets no answer is no longer treated as one without a wildcard
 - `confidence` and its reason for every host in JSON, CSV, HTML, `explain` and for agents
+- in a zone whose wildcard gives changing addresses, a host that only two other resolvers could confirm is `likely`, no longer
+  `confirmed`. And a resolver that denies everything can no longer make Subzada take all real hosts of such a zone for wildcard answers
 - a host that was found by guessing keeps its origin in later scans
 - `shodan` checks the key first; before, `setup` said "It works" for an invalid one
 

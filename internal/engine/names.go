@@ -36,7 +36,7 @@ func (e *Engine) CheckNames(ctx context.Context, groups map[string][]string, don
 	report := func(n string) {
 		h := owner[n].hosts[n]
 		h.Confidence, h.Basis = h.confidence()
-		if !h.unsure && !h.disputed {
+		if !h.unsure && !h.disputed && !h.weak {
 			h.Basis = cmp.Or(map[model.Status]string{
 				model.Live:      "it has an address, and it is no wildcard answer",
 				model.NoAddress: "it exists, but has no address",
