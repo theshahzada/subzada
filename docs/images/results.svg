@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="286" viewBox="0 0 900 286" role="img" aria-label="Real hosts found, of 340: Subzada 340, Subfinder 301, Findomain 185. Names that do not exist: Subzada 0, Subfinder 1,987, Findomain 1,616.">
+<title>Seven domains, average of three rounds</title>
+<rect x="1" y="1" width="898" height="284" rx="12" fill="#0b0c10" stroke="#3a0b12" stroke-width="2"/>
+<g font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<text x="156" y="107" text-anchor="end" fill="#ffffff" font-size="14" font-weight="600">Subzada</text>
+<text x="156" y="155" text-anchor="end" fill="#c3c7d1" font-size="14" font-weight="400">Subfinder 2.17.0</text>
+<text x="156" y="203" text-anchor="end" fill="#c3c7d1" font-size="14" font-weight="400">Findomain 11.0.0</text>
+<text x="170" y="44" fill="#ffffff" font-size="17" font-weight="600">Real hosts found</text><text x="170" y="66" fill="#8b90a0" font-size="13">more is better; 340 known in total</text>
+<path d="M170 92h266.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-266.0z" fill="#ff2a3d"/>
+<text x="449.0" y="107" fill="#e6e8ee" font-size="15" font-weight="600">340</text>
+<path d="M170 140h235.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-235.0z" fill="#6b7183"/>
+<text x="418.0" y="155" fill="#e6e8ee" font-size="15" font-weight="400">301</text>
+<path d="M170 188h142.9a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-142.9z" fill="#6b7183"/>
+<text x="325.9" y="203" fill="#e6e8ee" font-size="15" font-weight="400">185</text>
+<text x="560" y="44" fill="#ffffff" font-size="17" font-weight="600">Names that do not exist</text><text x="560" y="66" fill="#8b90a0" font-size="13">fewer is better</text>
+<path d="M560 92v20" stroke="#ff2a3d" stroke-width="2"/>
+<text x="569.0" y="107" fill="#e6e8ee" font-size="15" font-weight="600">0</text>
+<path d="M560 140h246.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-246.0z" fill="#6b7183"/>
+<text x="819.0" y="155" fill="#e6e8ee" font-size="15" font-weight="400">1,987</text>
+<path d="M560 188h199.3a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-199.3z" fill="#6b7183"/>
+<text x="772.3" y="203" fill="#e6e8ee" font-size="15" font-weight="400">1,616</text>
+<text x="28" y="262" fill="#8b90a0" font-size="12">Seven domains, average of three rounds, no API keys, checked by a separate DNS client. Our own test, 26 December 2026.</text></g></svg>

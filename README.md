@@ -18,160 +18,169 @@
   <a href="https://youtu.be/P94woXkmXSs"><img src="https://img.shields.io/badge/video-YouTube-ff2a3d?style=flat&amp;labelColor=111318" alt="Video on YouTube"></a>
 </p>
 
-# Subzada
+<h1 align="center">Subzada</h1>
 
-**Every domain has its heirs.** Subzada finds the subdomains of a domain, proves
-which ones are real, and shows what runs on them. It is one program with no
-runtime dependencies for Linux, macOS and Windows.
+<p align="center">
+  <b>Find every subdomain. Keep only the real ones. See the proof.</b><br>
+  One fast program for Linux, macOS and Windows. No API key, account or runtime needed.
+</p>
 
-```
-subzada -d example.com
-```
+<p align="center">
+  <a href="#install"><b>Install</b></a> ·
+  <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="#features"><b>Features</b></a> ·
+  <a href="#measured-not-promised"><b>Results</b></a> ·
+  <a href="#for-ai-agents"><b>AI agents</b></a> ·
+  <a href="docs/README.md"><b>Documentation</b></a>
+</p>
 
-[Get started](docs/getting-started.md) ·
-[Workflows](docs/workflows.md) ·
-[Documentation](docs/README.md) ·
-[Sources and keys](docs/sources.md) ·
-[Comparison](docs/comparison.md) ·
-[The story](docs/story.md)
+<p align="center">
+  <img src="docs/images/terminal.svg" alt="A scan of vulnweb.com: public sources name 744 hosts, Subzada shows that 8 of them exist" width="860">
+</p>
 
-## The story
+<p align="center"><i>A real scan of a public practice site, shortened. Public sources named 744 hosts. <b>Eight exist.</b> Subzada tells you which.</i></p>
 
-*Shahzada* is Persian for prince: born of the shah. **Subzada** is born of the
-domain.
+## Why Subzada?
 
-Every root domain is a throne, and its subdomains are the heirs. `www` is known
-to everyone. `api` and `mail` have their duties. But somewhere there is also a
-`staging-old` that nobody has visited in years, with its door still open. The
-family tree on the wall shows five names, while the kingdom has fifty.
+Most of what public sources know about a domain is out of date. A long list looks impressive, and then you spend the
+afternoon finding out that nearly all of it is dead. Subzada does that work for you:
 
-Subzada is the genealogist. It reads the public records, questions up to 42 witnesses,
-turns away the impostors, and puts a family tree on the table with evidence
-for every name, and an honest estimate of how many are still missing.
-
-[Read the whole tale](docs/story.md), and what each part of it means in the tool.
-
-## How it works
-
-It asks public data sources, checks every name with DNS, filters wildcard
-answers, compares the result with your last scan and says what is new. With
-more options it also guesses names, looks into the name servers and probes web
-services.
-
-> Scan only domains that you own or are authorized to test.
-
-## What it does
-
-- **49 passive sources.** 15 work without an API key. If one fails, slower
-  reserve sources of the same kind take its place, and a source that keeps
-  failing is paused for a while.
-- **DNS checks** over several tested resolvers, with retries on another
-  resolver and a speed that adapts to each one. A name is given up only when a second resolver
-  agrees, and a resolver that keeps being outvoted is no longer used.
-- **Wildcard filtering per zone**, not only at the top. A name that looks like a
-  wildcard answer is kept only when independent evidence says it is real. Wildcards that
-  give changing addresses are recognized too.
-- **A confidence for every host:** confirmed, likely or unverified, with the reason.
-- **Active discovery** when you ask for it: brute force, permutations, zone
-  transfer, NSEC walking, SRV records and recursion into busy sub-zones. Every
-  find feeds the next guesses until nothing new turns up or the limit is reached.
-- **Builds on what you have.** `--known hosts.txt` takes the output of any other
-  tool, checks every name and guesses from it. `subzada check` only checks a list, for
-  use in a pipe, and says for each name whether it is live, dead or just a wildcard.
-- **HTTP probing:** status, title, server, technology, redirects, certificate,
-  icon hash, CDN and optional screenshots.
-- **Networks and hosting:** who announces each address, which cloud it belongs to, and
-  what reverse DNS adds.
-- **Pages and scripts:** host names in the target's pages and, with `--scripts`, in its JavaScript.
-- **Cloud storage:** buckets that the target uses at Amazon, Google, Azure and DigitalOcean, and with
-  `--cloud` whether they are open to everyone or missing.
-- **Related domains** that share a certificate with the target, listed but not scanned.
-- **Virtual hosts:** sites that a server still delivers although their DNS entry is gone.
-- **`--auto`** picks the stages that fit what it finds, and gives a reason for each.
-- **Learns naming patterns:** `--learn` sees that `api-dev` and `web-prod` exist and tries
-  `api-prod` and `web-dev`. No AI model needed.
-- **[Optional AI](docs/ai.md):** a model on your own machine or a service of your choice can add
-  guesses, which DNS checks, and an assessment to `subzada report`. Off by default. `subzada ai eval`
-  measures what your model really adds.
-- **Conclusions across hosts:** public copies of the production site, hosts outside the usual
-  network, certificates about to end, one application on many hosts.
-- **Ready for AI agents:** [`subzada mcp`](docs/agents.md) lets an agent read your scans, propose
-  names that DNS checks, and scan only the domains you allow. Guessing and web checks need a
-  second permission, and hosts you exclude stay untouched.
-- **History:** every scan is compared with the last one. A host that a source
-  simply missed this time is not reported as removed and later as new.
-- **An estimate of what is missing.** From how much the sources overlap,
-  Subzada estimates how many public hosts there are at least, so you can tell a
-  thorough scan from a thin one.
-- **Evidence for every host.** `subzada explain www.example.com` shows who named
-  it, what DNS said, how it changed and why it has its priority.
-- **Priorities with reasons**, for example "alias to a missing host", "alias to a
-  hosting service that says nobody uses this address" or
-  "administration name", so you know where to look first.
-- **Reports** as text, JSON, JSON Lines, CSV, Markdown, or one HTML file with
-  search, filters and sorting that works offline.
-- **Your own sources** as a small YAML file, no code needed.
+| | |
+|---|---|
+| 🎯 **Only real hosts** | Every name is checked with DNS over several resolvers. Dead names and wildcard answers are taken out. |
+| 🔍 **Proof for each one** | `subzada explain` shows who named a host, what DNS said, how it changed and why it matters. |
+| 🧭 **Knows what is missing** | It estimates how many public hosts the sources have not shown yet, so you can tell a thorough scan from a thin one. |
+| 🚦 **Tells you where to start** | Forgotten aliases, admin panels and test systems come first, each with the reason. |
+| 🔁 **Remembers** | Each scan is compared with the last one. `--watch` keeps looking and tells you what is new. |
+| 🤝 **Careful by default** | Moderate speed, and nothing is guessed or probed until you ask for it. |
 
 ## Install
 
-With Go 1.26 or newer:
+With [Go](https://go.dev/dl/) 1.26 or newer:
 
 ```
 go install github.com/theshahzada/subzada/cmd/subzada@latest
 ```
 
-Or from a copy of this repository: `go build -o subzada ./cmd/subzada` (on
-Windows `-o subzada.exe`). Released versions come as archives for each system on
-the [releases page](https://github.com/theshahzada/subzada/releases), with a
-`SHA256SUMS` file to check them against.
+**Without Go:** download the archive for your system from the
+[releases page](https://github.com/theshahzada/subzada/releases/latest), check it against `SHA256SUMS` and unpack it.
+
+<details>
+<summary><b>Build it from source</b></summary>
+
+```
+git clone https://github.com/theshahzada/subzada
+cd subzada
+go build -o subzada ./cmd/subzada
+```
+
+On Windows, use `-o subzada.exe`.
+
+</details>
 
 Screenshots need Chrome, Chromium or Edge. Nothing else has to be installed.
 
-## First steps
+## Quick start
 
 ```
-subzada -d example.com                        # passive sources, checked with DNS
-subzada -d example.com --passive              # sends nothing to the target at all
-subzada -d example.com --active --probe       # guess names, then probe web services
-subzada -d example.com --auto                 # let the findings decide what to do
-subzada -d example.com --all -o report.html   # everything, with a report
-subzada -l domains.txt -o results.json        # many domains
-subzada -d example.com --known old.txt        # also check and use names you have
-subzada -d example.com --watch 12h --notify   # keep looking, report changes
+subzada -d example.com
 ```
 
-More sources need an API key, and many offer a free one. This asks for the keys
-one by one, hides what you type and can try each one:
+That is all. No setup, no key. When you want more:
 
-```
-subzada setup
-subzada sources test
-```
+| I want to… | Command |
+|---|---|
+| send nothing to the target at all | `subzada -d example.com --passive` |
+| see which web services run | `subzada -d example.com --probe` |
+| guess names nobody has published | `subzada -d example.com --active` |
+| let Subzada decide what is worth doing | `subzada -d example.com --auto` |
+| do everything and get a report | `subzada -d example.com --all -o report.html` |
+| hear about new hosts, through [your webhook](docs/configuration.md) | `subzada -d example.com --watch 12h --notify` |
+| scan many domains | `subzada -l domains.txt -o results.json` |
+| check a list from another tool | `subzada check -l names.txt` |
+| know why a host is listed | `subzada explain www.example.com` |
 
-Before the first scan, or when results look thin, `subzada doctor` tests the
-resolvers, every source and every key in one go, and says what to fix.
+> [!IMPORTANT]
+> Scan only domains that you own or are authorized to test.
 
-Results go to standard output, one host per line, and progress goes to standard
-error, so pipes work: `subzada -d example.com --silent | sort`.
+**Find even more with keys.** 34 of the 49 sources need an API key, and many offer a free one. `subzada setup` asks for them one
+by one and hides what you type. Results look thin? `subzada doctor` tests the resolvers, every source and every key, and says what to fix.
 
-## What each mode contacts
+## Measured, not promised
 
-| Mode | Third-party sources | Public resolvers | The target |
-|---|---|---|---|
-| `--passive` | yes | no | nothing |
-| default | yes | yes | its name servers, through the resolvers |
-| `--active` | yes | many guesses | its name servers, also directly |
-| `--probe` | yes | yes | its web servers |
-| `--network` | yes, also Team Cymru and Shodan InternetDB | yes | nothing more |
-| `--vhosts` | yes | yes | its web servers, with up to 100 names each |
-| `--scripts` | yes | yes | its web servers, up to 10 files for each host |
-| `--cloud` | yes, also the storage providers | yes | like `--probe` |
-| `--auto` | yes, also Team Cymru, and storage providers if used | many guesses | like `--active --probe --scripts`, and `--vhosts` if useful |
+<p align="center">
+  <img src="docs/images/results.svg" alt="Real hosts found, of 340: Subzada 340, Subfinder 301, Findomain 185. Names that do not exist: Subzada 0, Subfinder 1,987, Findomain 1,616" width="860">
+</p>
 
-Defaults are moderate: 300 DNS queries and 40 HTTP requests per second.
-`--profile gentle` uses 30 and 3.
+We ran these tests ourselves, on seven small domains, so treat them as an indication. In fairness:
 
-## See the evidence
+- The 340 are the hosts that **these tools found together**. There may be more that none of them saw.
+- Subfinder and Findomain print names **without checking them** unless you ask, and were faster in this test. In another test, on four of these
+  domains and with their own DNS checks on, both reported no dead names, but were slower than Subzada and found fewer hosts.
+- **Subzada does not always win.** In a single round on the same domains, Subdominator found 339 hosts and Subzada 331, although Subdominator
+  took five times as long and also listed 987 names that do not exist.
+
+[All results, losses included](docs/comparison.md) · [Repeat them yourself](docs/benchmark.md)
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🌐 Discover
+- **49 passive sources**, 15 without a key, with reserves when one fails
+- Brute force, permutations and recursion
+- Zone transfers, NSEC walking, SRV records
+- Host names in web pages, JavaScript and certificates
+- Learns naming patterns: sees `api-dev` and `web-prod`, tries `api-prod`
+- [Your own sources](docs/plugins.md) as a small YAML file
+
+</td>
+<td width="50%" valign="top">
+
+### ✅ Verify
+- Several resolvers, tested first, with retries on another one
+- Resolvers that lie are outvoted, then dropped
+- Wildcards recognized in every zone, also with changing addresses
+- Each host is **confirmed**, **likely** or **unverified**, with the reason
+- `subzada check` for lists from any other tool
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🛰️ Understand
+- Web services: title, technology, certificate, screenshots
+- Networks, cloud providers and CDNs
+- Cloud storage that is open or gone
+- Virtual hosts that DNS no longer knows
+- Related domains that share a certificate
+
+</td>
+<td valign="top">
+
+### 📋 Act
+- Priorities with reasons, such as "alias to a missing host"
+- History, comparison and webhooks
+- Text, JSON, JSON Lines, CSV, Markdown and HTML
+- Ready-made profiles for bug bounties, pentests and red teams
+- Hosts you exclude are never touched
+
+</td>
+</tr>
+</table>
+
+### One report you can open anywhere
+
+<p align="center">
+  <img src="docs/images/report.png" alt="The HTML report of vulnweb.com with totals, a searchable host table, priorities and technologies" width="860">
+</p>
+
+`-o report.html` writes a single file with search, filters and sorting. It works offline.
+
+### Evidence for every host
 
 ```
 $ subzada explain demo.testfire.net
@@ -191,19 +200,130 @@ demo.testfire.net
 
 This is real output for a public practice site.
 
+## How it works
+
+```mermaid
+flowchart LR
+    A[Your domain] --> B[49 public sources]
+    A -. if you ask .-> C[Guessing and zone checks]
+    B --> D{DNS check<br/>several resolvers}
+    C --> D
+    D -->|dead or wildcard| E[Left out]
+    D -->|real| F[Web, network and cloud]
+    F -. new names .-> D
+    F --> G[Priorities, history, report]
+```
+
+Every find can lead to the next one, until nothing new turns up or the limit is reached. [Architecture](docs/architecture.md) explains
+the parts and the reasons behind them.
+
+<details>
+<summary><b>What each mode contacts</b></summary>
+
+| Mode | Third-party sources | Public resolvers | The target |
+|---|---|---|---|
+| `--passive` | yes | no | nothing |
+| default | yes | yes | its name servers, through the resolvers |
+| `--active` | yes | many guesses | its name servers, also directly |
+| `--probe` | yes | yes | its web servers |
+| `--network` | yes, also Team Cymru and Shodan InternetDB | yes | nothing more |
+| `--vhosts` | yes | yes | its web servers, with up to 100 names each |
+| `--scripts` | yes | yes | its web servers, up to 10 files for each host |
+| `--cloud` | yes, also the storage providers | yes | like `--probe` |
+| `--auto` | yes, also Team Cymru, and storage providers if used | many guesses | like `--active --probe --scripts`, and `--vhosts` if useful |
+
+Defaults are moderate: 300 DNS queries and 40 HTTP requests per second.
+`--profile gentle` uses 30 and 3.
+
+</details>
+
+## Works with your tools
+
+Results go to standard output, one host per line, and progress goes to standard error. So pipes just work:
+
+```
+subzada -d example.com --silent | sort                  # into any other tool
+cat names.txt | subzada check                           # keep only the names that exist
+subzada -d example.com --known names.txt                # check another tool's finds and build on them
+```
+
+## For AI agents
+
+[`subzada mcp`](docs/agents.md) lets an AI agent read your scans, run new ones and check its own ideas with DNS, through the
+Model Context Protocol. In Claude Code:
+
+```
+claude mcp add subzada -- subzada mcp --allow example.com
+```
+
+Then ask: *"Scan example.com with subzada and tell me what to look at first."*
+
+**You stay in control.** An agent can scan only the domains you allow. Guessing and web checks need a second permission, and hosts you
+exclude stay untouched.
+
+[AI inside Subzada](docs/ai.md) is optional and off by default. A model on your own machine, or a service of your choice, can suggest names,
+which DNS then checks. `subzada ai eval` measures whether your model really helps.
+
+## Questions
+
+<details>
+<summary><b>Is it free?</b></summary>
+
+Yes. It is open source under the MIT License, for private and commercial use. Some data sources sell keys of their own, but you need none to start.
+
+</details>
+
+<details>
+<summary><b>Does the target notice a scan?</b></summary>
+
+With `--passive`, nothing is sent to the target. A normal scan asks its name servers through public resolvers. Only options such as `--probe` and
+`--active` contact its servers directly. The table under [How it works](#how-it-works) lists it for each mode.
+
+</details>
+
+<details>
+<summary><b>Why does another tool show more names?</b></summary>
+
+Probably because it does not check them. Pipe its list into `subzada check` to see how many exist. If it knows real hosts that Subzada missed,
+please [open an issue](https://github.com/theshahzada/subzada/issues): that is how the next source gets added.
+
+</details>
+
+<details>
+<summary><b>Does Subzada collect data about me?</b></summary>
+
+No. There is no telemetry. The sources you use see the domain you ask about, and your keys stay in your configuration file.
+
+</details>
+
+<details>
+<summary><b>Where does the name come from?</b></summary>
+
+*Shahzada* is Persian for prince: born of the shah. **Subzada** is born of the domain. Every root domain is a throne, and its subdomains are
+the heirs. `www` is known to everyone. But somewhere there is also a `staging-old` that nobody has visited in years, with its door still open.
+Subzada is the genealogist: it questions the witnesses, turns away the impostors and puts a family tree on the table, with evidence for every
+name. [Read the whole tale](docs/story.md).
+
+</details>
+
 ## Documentation
 
-New here? Read [Getting started](docs/getting-started.md). Everything else,
-from all options to writing your own source, is in the
-[documentation index](docs/README.md).
+| Start | Use | Extend | Check |
+|---|---|---|---|
+| [Getting started](docs/getting-started.md) | [All options](docs/usage.md) | [Source plugins](docs/plugins.md) | [Comparison](docs/comparison.md) |
+| [Workflows](docs/workflows.md) | [Configuration](docs/configuration.md) | [AI agents](docs/agents.md) | [Benchmark](docs/benchmark.md) |
+| [Sources and keys](docs/sources.md) | [Output formats](docs/output.md) | [Architecture](docs/architecture.md) | [What was tested](docs/testing.md) |
 
-## Author
+## Take part
 
-Created by **Shahriar Khan** ([@theshahzada](https://github.com/theshahzada)).
+- ⭐ **Star the repository** if Subzada saves you time. It helps others find it.
+- 🐛 Found a bug, or a host that Subzada missed? [Open an issue](https://github.com/theshahzada/subzada/issues).
+- 🔧 Want to add a source or a feature? See [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](docs/roadmap.md).
+- 🔒 Found a security problem? Please report it as [SECURITY.md](SECURITY.md) describes.
 
-## Contributing and license
+## Author and license
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
-Subzada is released under the [MIT License](LICENSE). The code was written for
-this project. The tools discussed in the research document were studied for
-ideas, and no code was copied from them.
+Created by **Shahriar Khan** ([@theshahzada](https://github.com/theshahzada)) and released under the [MIT License](LICENSE).
+The code was written for this project. [Other tools were studied](docs/research.md) for ideas, and no code was copied from them.
+
+<p align="center"><b>Every domain has its heirs.</b></p>
