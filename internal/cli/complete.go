@@ -11,7 +11,7 @@ import (
 	"github.com/theshahzada/subzada/internal/source"
 )
 
-var commands = []string{"scan", "sources", "setup", "history", "diff", "explain", "report", "ai", "mcp", "export", "config", "completion", "version", "help"}
+var commands = []string{"scan", "check", "sources", "setup", "doctor", "history", "diff", "explain", "report", "ai", "mcp", "export", "config", "completion", "version", "help"}
 
 // The scripts only pass on the words typed so far. All the knowledge is in
 // candidates, so they never go out of date.
@@ -128,10 +128,12 @@ func isBool(f *flag.Flag) bool {
 // flagNames lists the flags of a command, or of a scan.
 func flagNames(command string) []string {
 	switch command {
+	case "check":
+		return checkFlags
 	case "sources":
 		return []string{"--config", "--domain", "--sources"}
 	case "mcp":
-		return []string{"--allow"}
+		return []string{"--allow", "--allow-active", "--exclude"}
 	case "history":
 		return []string{"--domain"}
 	case "diff":
@@ -140,6 +142,8 @@ func flagNames(command string) []string {
 		return []string{"--domain", "--format", "--output", "--scan"}
 	case "config", "setup":
 		return []string{"--config"}
+	case "doctor":
+		return []string{"--config", "--domain", "--json", "--no-sources", "--resolvers", "--sources", "--timeout"}
 	}
 	var s scanArgs
 	o := config.Default()
@@ -165,27 +169,27 @@ func nearest(word string, l []string) string {
 }
 
 // distance is the number of single-character edits between a and b, where
-// swapping two neighbours counts as one.
+// swapping two neighbours counts as one. Only the last three rows of the table
+// matter: for a[:i], the cost of reaching every prefix of b.
 func distance(a, b string) int {
-	d := make([][]int, len(a)+1)
-	for i := range d {
-		d[i] = make([]int, len(b)+1)
-		d[i][0] = i
+	var before []int // the row for a[:i-1]
+	last := make([]int, len(b)+1)
+	for j := range last {
+		last[j] = j
 	}
-	for j := range d[0] {
-		d[0][j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		for j := 1; j <= len(b); j++ {
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
+	for i := range len(a) {
+		row := []int{i + 1}
+		for j := range len(b) {
+			best := 1 + min(last[j], last[j+1], row[j])
+			if a[i] == b[j] {
+				best = min(best, last[j])
 			}
-			d[i][j] = min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1]+cost)
-			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
-				d[i][j] = min(d[i][j], d[i-2][j-2]+1)
+			if i > 0 && j > 0 && a[i] == b[j-1] && a[i-1] == b[j] {
+				best = min(best, before[j-1]+1)
 			}
+			row = append(row, best)
 		}
+		before, last = last, row
 	}
-	return d[len(a)][len(b)]
+	return last[len(b)]
 }

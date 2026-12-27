@@ -24,6 +24,13 @@ const (
 	Failed    Status = "failed"    // no usable answer: may or may not exist
 )
 
+// Levels of confidence.
+const (
+	Confirmed  = "confirmed"
+	Likely     = "likely"
+	Unverified = "unverified"
+)
+
 // Exists reports whether DNS confirmed that the name exists.
 func (s Status) Exists() bool { return s == Live || s == NoAddress || s == Dangling }
 
@@ -45,15 +52,22 @@ type Host struct {
 	Records []Record `json:"records,omitempty"`
 	// WildcardMatch marks a live host whose answer equals its zone's
 	// wildcard answer but which independent evidence says is real.
-	WildcardMatch bool      `json:"wildcard_match,omitempty"`
-	HTTP          []HTTP    `json:"http,omitempty"`
-	Networks      []Network `json:"networks,omitempty"`
-	Hosting       string    `json:"hosting,omitempty"` // cloud or hosting service
-	Score         int       `json:"score"`
-	Priority      string    `json:"priority,omitempty"`
-	Reasons       []string  `json:"reasons,omitempty"`
-	New           bool      `json:"new,omitempty"`
-	FirstSeen     time.Time `json:"first_seen"`
+	WildcardMatch bool `json:"wildcard_match,omitempty"`
+	// Confidence says how sure it is that the host exists: confirmed, likely
+	// or unverified. Basis is the reason in one sentence.
+	Confidence string `json:"confidence,omitempty"`
+	Basis      string `json:"confidence_reason,omitempty"`
+	// FirstSources are the sources of the scan that first found the host, when
+	// none of them named it this time.
+	FirstSources []string  `json:"first_sources,omitempty"`
+	HTTP         []HTTP    `json:"http,omitempty"`
+	Networks     []Network `json:"networks,omitempty"`
+	Hosting      string    `json:"hosting,omitempty"` // cloud or hosting service
+	Score        int       `json:"score"`
+	Priority     string    `json:"priority,omitempty"`
+	Reasons      []string  `json:"reasons,omitempty"`
+	New          bool      `json:"new,omitempty"`
+	FirstSeen    time.Time `json:"first_seen"`
 }
 
 // Reportable reports whether h belongs in the output. A name without an
@@ -196,6 +210,14 @@ type Stats struct {
 	DurationMS  int64 `json:"duration_ms"`
 }
 
+// NextStep is a technique that a scan did not use.
+type NextStep struct {
+	Flags      string `json:"flags"` // options to add, such as "--recursive --brute"
+	Reason     string `json:"reason"`
+	Candidates int    `json:"candidates,omitempty"`        // names or zones it would try, where known
+	Queries    int    `json:"estimated_queries,omitempty"` // DNS queries it would cost, roughly
+}
+
 // Coverage estimates how much of what the data sources know was found.
 type Coverage struct {
 	Observed  int `json:"observed"`       // existing hosts that a data source named
@@ -203,6 +225,12 @@ type Coverage struct {
 	Sources   int `json:"sources"`        // data sources that named one
 	Once      int `json:"by_one_source"`  // hosts named by a single source
 	Twice     int `json:"by_two_sources"` // hosts named by two
+}
+
+// Complete reports whether the estimate leaves at most one host, or one in
+// twenty, to be found.
+func (c *Coverage) Complete() bool {
+	return c.Estimated-c.Observed <= max(1, c.Observed/20)
 }
 
 // Change is a difference between two scans of the same domain.
@@ -233,11 +261,16 @@ type Result struct {
 	Baseline    *time.Time     `json:"baseline,omitempty"` // scan the changes refer to
 	Changes     []Change       `json:"changes,omitempty"`
 	Warnings    []string       `json:"warnings,omitempty"`
-	VHosts      []VHost        `json:"vhosts,omitempty"`
-	Storage     []Storage      `json:"storage,omitempty"`
-	Related     []Related      `json:"related,omitempty"`
-	Insights    []Insight      `json:"insights,omitempty"`
-	Strategy    []string       `json:"strategy,omitempty"` // decisions of the automatic mode
+	// NextSteps are techniques that this scan did not use, the most promising
+	// first, so that a person or an agent can decide what to run next.
+	NextSteps []NextStep `json:"next_steps,omitempty"`
+	// SourcesFailed means that every source failed, so most hosts are missing.
+	SourcesFailed bool      `json:"sources_failed,omitempty"`
+	VHosts        []VHost   `json:"vhosts,omitempty"`
+	Storage       []Storage `json:"storage,omitempty"`
+	Related       []Related `json:"related,omitempty"`
+	Insights      []Insight `json:"insights,omitempty"`
+	Strategy      []string  `json:"strategy,omitempty"` // decisions of the automatic mode
 }
 
 // HasMode reports whether the scan ran with mode m.

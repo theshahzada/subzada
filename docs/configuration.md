@@ -54,6 +54,15 @@ These names are valid under `defaults:` and in profiles.
 | `parallel_domains`, `max_time` | `2`, none | domains at once, limit for each |
 | `history`, `history_keep` | `true`, `30` | store scans, and how many per domain |
 
+## Hosts that no scan may touch
+
+```yaml
+exclude: [payments.example.com, "*.partner.example.com"]
+```
+
+This list stands at the top level of the file and applies to every scan, together with `--exclude` and `--exclude-file`, and
+also to scans that an AI agent starts. No option takes a host off the list again.
+
 ## Profiles
 
 | Profile | Changes |
@@ -62,6 +71,15 @@ These names are valid under `defaults:` and in profiles.
 | `passive` | `resolve: false` |
 | `gentle` | 30 DNS queries/s, 3 HTTP requests/s, one domain at a time |
 | `deep` | every stage and source, learned patterns, depth 3, 20,000 permutations, ports 443, 80, 8443, 8080 |
+| `bugbounty` | permutations and learned patterns, web checks, 50 DNS queries/s, 5 HTTP requests/s, one domain at a time |
+| `pentest` | brute force, permutations, learned patterns, recursion, zone checks, web checks, virtual hosts, routing data |
+| `redteam` | every passive source, checked through public resolvers at 20 queries/s; Subzada itself sends nothing to the target, only the resolvers ask its name servers |
+
+A profile only switches existing options on or off and sets limits and rates. When a scan uses one, it says what
+the profile sets and whether the scan guesses names, asks name servers for zone transfers or sends HTTP requests.
+Of your own profiles it shows only the names of settings that can hold secrets, such as `proxy` and `headers`.
+Flags on the command line win over the profile. No profile changes what may be scanned, and AI agents cannot
+choose one: `subzada mcp` offers only its own modes.
 
 Your own profiles go under `profiles:` and may replace a built-in one.
 

@@ -8,7 +8,7 @@ Finds the subdomains of a domain, checks them and describes what runs there.
 USAGE
   subzada -d example.com [options]        or simply: subzada example.com
   subzada -l domains.txt [options]        or: cat domains.txt | subzada [options]
-  subzada setup | sources | history | diff | explain | report | ai | mcp | export
+  subzada check | setup | doctor | sources | history | diff | explain | report | ai | mcp | export
   subzada config | completion | version
 
 EXAMPLES
@@ -20,6 +20,7 @@ EXAMPLES
   subzada -d example.com --auto               let the results decide what else is worth doing
   subzada -d example.com --new-only           only what the last scan did not have
   subzada -d example.com --watch 12h --notify keep looking, and send what changes to a webhook
+  subfinder -d example.com | subzada check    only check the names of another tool with DNS
 
 TARGETS
   -d, --domain <name,...>     domain to scan; may be repeated
@@ -42,11 +43,13 @@ MODES
       --zone-checks           try zone transfer, NSEC walking and SRV records
       --records               collect NS, MX, TXT, SOA and CAA records of every host
       --network               find the network and host of each address, and use reverse DNS
+                              and the names that Shodan InternetDB saw on it
       --vhosts                ask web servers for names that DNS does not know
       --scripts               read the JavaScript files of the target for more hosts
       --cloud                 ask whether cloud storage that the target uses is open or gone
       --screenshots <dir>     save screenshots (needs Chrome, Chromium or Edge)
-      --profile <name>        passive, standard, gentle, deep or your own
+      --profile <name>        passive, standard, gentle, deep, bugbounty, pentest, redteam
+                              or your own; says what it sets, and the flags you give win
 
 SOURCES
   -s, --sources <name,...>          use only these sources
@@ -65,11 +68,12 @@ DNS
       --wildcard <mode>       smart, strict or off (default smart)
 
 GUESSING
-  -w, --wordlist <file>       labels for brute force (default: about 1100 built in)
+  -w, --wordlist <file>       labels for brute force (default: about 1900 built in)
       --depth <n>             rounds of recursion (default 2)
       --recursive-zones <n>   sub-zones searched in each round (default 5)
       --permutations <n>      limit for generated names (default 5000)
-      --learn                 also guess from the naming patterns that were learned
+      --learn                 also guess from the naming patterns that were learned;
+                              turns on --permute unless --brute is given
       --learn-guesses <n>     limit for those guesses (default 2000)
 
 AI (optional; see docs/ai.md)
@@ -108,14 +112,21 @@ GENERAL
       --no-history            neither read nor store earlier scans
 
 OTHER COMMANDS
+  subzada check [-d <domain,...>] [-l <file>] [--json] [-o <file>] [name ...]
+                                        only check names, such as another tool's from a pipe;
+                                        --json says for every name what it is, dead ones too
   subzada setup                         add API keys step by step
+  subzada doctor [-d <domain>] [-r <ip,...>] [--json]
+                                        test the resolvers, every source and every key at once
   subzada sources                       list the sources and their state
   subzada sources test [-d <domain>] [-s <name,...>]
                                         ask each source once and show what works
   subzada history [-d <domain>]         list stored scans
   subzada diff -d <domain> [--from <id>] [--to <id>] [--json]
   subzada explain <host>                show why a host is in the results
-  subzada mcp [--allow <domain,...>]    serve results to AI agents; scan allowed domains
+  subzada mcp [--allow <domain,...>] [--exclude <host,...>] [--allow-active]
+                                        serve results to AI agents; scan allowed domains,
+                                        with guessing and web checks if --allow-active
   subzada report -d <domain> [--ai] [-o <file>]
                                         attack surface report of the last scan,
                                         with an assessment by the model if --ai
@@ -133,13 +144,39 @@ Scan only domains that you own or are authorized to test.
 Documentation: https://github.com/theshahzada/subzada
 ```
 
+## Only check names: `subzada check`
+
+You have a list already, from another tool, an old report or a colleague, and want to know what is real:
+
+```
+subfinder -d example.com -silent | subzada check > real.txt
+subzada check -l names.txt --json > verdicts.jsonl
+subzada check www.example.com old.example.com
+```
+
+It uses the same DNS checks as a scan: a second resolver has to agree before a name counts as dead, and wildcards are tested in every zone.
+It asks no data source, looks for no other name and stores nothing. The names may belong to many domains; `-d example.com` leaves out all others,
+and `--exclude` and the list of exclusions in your configuration apply.
+
+The output has the names that exist. With `--json`, there is one line for **every** name, with a reason:
+
+| `status` | Meaning |
+|---|---|
+| `live` | has an address of its own |
+| `dangling` | an alias whose target does not exist: worth a look, it may be possible to take it over |
+| `noaddress` | exists, but has no address |
+| `wildcard` | the zone gives this answer for every name, so it proves nothing. In a scan, several sources can outweigh that; here is only a list |
+| `dead` | does not exist |
+| `failed` | no usable answer, also not in a second try: nobody knows |
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | finished |
-| 1 | an error, or `sources test` found a source with problems |
+| 1 | an error, or `sources test` or `doctor` found a problem |
 | 2 | wrong options |
+| 3 | the scan is finished and written, but every source had failed, so most hosts are probably missing |
 | 130 | interrupted; what was found until then is still written |
 
 ## Tab completion
@@ -173,7 +210,10 @@ These are fixed rules, so the same findings lead to the same decisions.
 `--network` asks [Team Cymru's IP to ASN service](https://www.team-cymru.com/ip-asn-mapping)
 over DNS who announces each public address, and looks up the names that up to 512
 addresses point back to. Names inside the scope are checked like all others.
-Your resolvers and Team Cymru therefore see the addresses. Private ones are never asked about.
+It also asks [Shodan InternetDB](https://internetdb.shodan.io/) which host names it saw on up to 250 of the addresses.
+That service needs no key and is free for use that is not commercial; Shodan allows it at a company, but not inside a
+product that is sold.
+Your resolvers, Team Cymru and Shodan therefore see the addresses. Private ones are never asked about.
 
 `hosting` names the cloud or hosting service. It comes from the alias, or else
 from the network, and is empty when neither is known.
@@ -246,6 +286,11 @@ and compares.
   exist.
 - `strict` drops every such name.
 - `off` keeps them all.
+
+A name also counts as real when it has a type of record that invented names of the zone lack, or lacks one that they
+have, because a name with an entry of its own takes nothing from the wildcard. In zones with DNSSEC the signature shows
+which entry answered. With `--probe`, `smart` also asks up to 200 of the remaining names' web servers for their certificate and keeps those
+with a certificate for exactly this name. A certificate for `*.example.com` proves nothing, and neither does a missing one.
 
 ## Scope
 

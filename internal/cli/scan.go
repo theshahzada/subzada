@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -211,6 +212,9 @@ func (a *App) scan(ctx context.Context, args []string) error {
 	if err != nil {
 		return usageError{err}
 	}
+	if a.plainModes {
+		opts.OnlyStages()
+	}
 	var in scanArgs
 	fs := scanFlags(&in, &opts)
 	if err := parseTargets(fs, args, &in.domains); err != nil {
@@ -247,6 +251,7 @@ func (a *App) scan(ctx context.Context, args []string) error {
 		}
 		in.exclude = append(in.exclude, l...)
 	}
+	in.exclude = append(in.exclude, file.Exclude...)
 	if _, err := names.NewScope(domains[0], in.exclude); err != nil {
 		return usageError{err}
 	}
@@ -274,6 +279,9 @@ func (a *App) scan(ctx context.Context, args []string) error {
 			fmt.Fprintln(a.Stderr, u.st.cyan(strings.TrimPrefix(banner, "\n"))+"  "+tagline+"\n")
 		}
 		fmt.Fprintf(a.Stderr, "%s  %s\n\n", u.st.bold("Subzada "+a.Version), u.st.dim("scan only what you own or are authorized to test"))
+		if in.profile != "" {
+			fmt.Fprint(a.Stderr, describeProfile(file, in.profile, opts))
+		}
 	}
 	u.start()
 	defer u.end()
@@ -313,6 +321,9 @@ func (a *App) scan(ctx context.Context, args []string) error {
 			return ctx.Err()
 		}
 		if in.watch == 0 {
+			if slices.ContainsFunc(results, func(r *model.Result) bool { return r.SourcesFailed }) {
+				return errNoSources
+			}
 			return nil
 		}
 		u.info(fmt.Sprintf("next scan at %s", time.Now().Add(in.watch).Format("15:04:05")))
@@ -323,6 +334,11 @@ func (a *App) scan(ctx context.Context, args []string) error {
 		}
 	}
 }
+
+// errNoSources ends a scan in which every source failed for at least one
+// domain. Its results are written; the exit code tells scripts that most
+// hosts are probably missing.
+var errNoSources = errors.New("every source failed")
 
 // apply turns the mode flags into options.
 func (s *scanArgs) apply(o *config.Options, fs *flag.FlagSet) error {
@@ -337,15 +353,22 @@ func (s *scanArgs) apply(o *config.Options, fs *flag.FlagSet) error {
 	if s.active || s.all {
 		o.Brute, o.Permute, o.ZoneChecks = true, true, true
 	}
+	stages := map[string]*bool{"brute": &o.Brute, "permute": &o.Permute, "zone-checks": &o.ZoneChecks,
+		"recursive": &o.Recursive, "probe": &o.Probe, "all-sources": &o.AllSources, "network": &o.Network, "vhosts": &o.VHosts, "learn": &o.Learn,
+		"scripts": &o.Scripts, "cloud": &o.Cloud}
+	o.Off = map[string]bool{}
+	for name := range stages {
+		if set[name] && !fs.Lookup(name).Value.(flag.Getter).Get().(bool) {
+			o.Off[name] = true
+		}
+	}
 	if s.all {
 		o.Recursive, o.Probe, o.AllSources, o.Network, o.VHosts, o.Learn = true, true, true, true, true, true
 		o.Scripts, o.Cloud = true, true
 		// --all --brute=false should mean what it says.
-		for name, p := range map[string]*bool{"brute": &o.Brute, "permute": &o.Permute, "zone-checks": &o.ZoneChecks,
-			"recursive": &o.Recursive, "probe": &o.Probe, "all-sources": &o.AllSources, "network": &o.Network, "vhosts": &o.VHosts, "learn": &o.Learn,
-			"scripts": &o.Scripts, "cloud": &o.Cloud} {
-			if set[name] {
-				*p = fs.Lookup(name).Value.(flag.Getter).Get().(bool)
+		for name, p := range stages {
+			if o.Off[name] {
+				*p = false
 			}
 		}
 	}
@@ -385,6 +408,22 @@ func (s *scanArgs) apply(o *config.Options, fs *flag.FlagSet) error {
 		return usagef("--watch must be at least 1m")
 	}
 	return nil
+}
+
+// describeProfile says what a profile sets and what the scan will therefore
+// send or guess. Options given on the command line are already in o.
+func describeProfile(file *config.File, profile string, o config.Options) string {
+	settings, err := file.ProfileSettings(profile)
+	if err != nil || len(settings) == 0 {
+		settings = []string{"nothing"}
+	}
+	what := o.Contacts()
+	sentence := what[0]
+	if len(what) > 1 {
+		sentence = strings.Join(what[:len(what)-1], ", ") + " and " + what[len(what)-1]
+	}
+	return fmt.Sprintf("Profile %s sets %s.\nThis scan %s. Options on the command line win over the profile.\n\n",
+		profile, strings.Join(settings, ", "), sentence)
 }
 
 func (s *scanArgs) outputFormat() (string, error) {
@@ -554,6 +593,7 @@ func (a *App) build(ctx context.Context, home string, in *scanArgs, o *config.Op
 	e := &engine.Engine{
 		Known:   in.known,
 		Version: a.Version, Options: *o, Runner: runner, Exclude: in.exclude, CT: ct, Observer: u, AXFRPort: a.AXFRPort,
+		IPNames: source.InternetDB(client, cmp.Or(a.Endpoints["internetdb"], "https://internetdb.shodan.io"), agent),
 	}
 	if o.History {
 		e.Store = store.Open(filepath.Join(home, "history"), o.HistoryKeep)
@@ -587,33 +627,33 @@ func (a *App) build(ctx context.Context, home string, in *scanArgs, o *config.Op
 			}
 		}
 	}
-	if o.Probe || o.Auto {
-		scopes := map[string]*names.Scope{}
-		var mu sync.Mutex
-		inScope := func(h string) bool {
-			mu.Lock()
-			defer mu.Unlock()
-			for _, d := range u.targets {
-				s := scopes[d]
-				if s == nil {
-					s, _ = names.NewScope(d, in.exclude)
-					scopes[d] = s
-				}
-				if s.Contains(h) {
-					return true
-				}
+	scopes := map[string]*names.Scope{}
+	var mu sync.Mutex
+	inScope := func(h string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, d := range u.targets {
+			s := scopes[d]
+			if s == nil {
+				s, _ = names.NewScope(d, in.exclude)
+				scopes[d] = s
 			}
-			return false
+			if s.Contains(h) {
+				return true
+			}
 		}
+		return false
+	}
+	if o.Probe || o.Auto {
 		e.Prober = probe.New(probe.Config{
 			Ports: o.Ports, Timeout: o.ProbeTimeout, Retries: 1, RPS: o.ProbeRate, Redirects: o.Redirects,
-			Agent: agent, Headers: o.Headers, Favicon: o.Favicon, Scripts: o.Scripts || o.Auto, Private: o.ProbePrivate, Proxy: proxy, InScope: inScope,
+			Agent: agent, Headers: o.Headers, Favicon: o.Favicon, Scripts: o.Scripts || o.Auto && !o.Off["scripts"], Private: o.ProbePrivate, Proxy: proxy, InScope: inScope,
 			Resolve: func(ctx context.Context, h string) []string { return e.Pool.Lookup(ctx, h, false).Addrs() },
 		})
 		closers = append(closers, e.Prober.Close)
 	}
 	if o.Screenshots != "" {
-		if e.Browser, err = probe.FindBrowser(o.Browser, o.Screenshots, agent, o.ProbePrivate, proxy); err != nil {
+		if e.Browser, err = probe.FindBrowser(o.Browser, o.Screenshots, agent, o.ProbePrivate, proxy, inScope); err != nil {
 			return fail(err)
 		}
 	}

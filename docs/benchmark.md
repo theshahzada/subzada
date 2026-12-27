@@ -1,11 +1,16 @@
 # Benchmark harness
 
 `scripts/bench` compares Subzada with other tools in a way that anyone can
-repeat, and writes the results as JSON and Markdown. It has two modes.
+repeat, and writes the results as JSON and Markdown. It has six modes.
 
 ```
 go build -o bench ./scripts/bench
 ./bench lab  -subzada ./subzada -httpx httpx                 # ground truth, offline
+./bench discover -bin old=./subzada-old -bin new=./subzada    # ground truth, two builds
+go build -tags lab -o subzada-lab ./cmd/subzada
+./bench techniques -subzada ./subzada-lab                      # what each technique finds
+./bench names -list top-1m.csv -part test -bin subzada=./subzada   # guessing real names, offline
+./bench verify -tools subzada,dnsx -bin subzada=./subzada -bin dnsx=dnsx   # which of these names exist?
 ./bench real -domains vulnweb.com,testfire.net -bin subzada=./subzada \
              -bin sublist3r=/path/to/sublist3r.py              # real domains
 ```
@@ -64,22 +69,97 @@ with slow or hostile servers, TLS, redirects and rate limits, and httpx's far
 broader fingerprinting. A loopback server answers in microseconds, so the
 times measure the tools themselves, not the network.
 
+## `discover`: finding hosts, with ground truth
+
+An invented company with 2,000 hosts on four local DNS servers. Subzada is told part of the hosts, mixed with
+names that do not exist, as public sources would give them. It has to throw out the wrong ones and, in
+the tasks `active` and `active+learn`, find the hidden ones. Four sub-zones have
+wildcards: one address, 64 addresses of one network, addresses of 250 networks, and an alias.
+
+The servers behave in one of three ways: `clean`; `lossy`, where 2 % of the queries get no answer and 2 % an error; and `one liar`,
+where one of the four says that nothing below the domain exists. Only names that the company has count as found,
+so the lab gives precision and recall. Hosts that Subzada itself marks as `unverified` count
+neither as found nor as wrong; version 0.3.0 has no such mark. `-seed` builds another company, and results count only when they hold for seeds
+that were not used during the work on a change.
+
+The other tools are not in this lab. Their discovery starts from public sources, which know nothing about an invented
+domain, and only some of them take a list of names. A score for them here would say nothing.
+
+The author of Subzada also wrote the lab. It shows whether a change helps and whether errors slip in, not how much
+Subzada would find at a real company. Its names follow patterns that suit guessing.
+
+## `techniques`: what each technique finds
+
+A second, smaller lab: 97 hosts in 13 groups, and each group can be reached by one technique only, such as a transfer of a
+sub-zone, an SPF record or a naming pattern. It has traps too, and in one configuration the only resolver begins to invent answers in the
+middle of the scan. It was written separately from the changes in `discover`, without knowing them, and found a mistake in them:
+5,980 invented hosts in that configuration, now 0.
+
+It needs a build with `-tags lab`, because its name servers do not listen on the usual port. Without that tag, transfers are the one
+thing it cannot measure. Every group was designed around something that Subzada can do, so 100 % here means that
+each technique works, and not that Subzada finds everything.
+
+## `names`: guessing real host names
+
+The other labs use invented names, and whoever invents them knows the rules that will find them. This one uses
+real names without contacting anybody: a public list of popular host names, such as the
+[Cisco Umbrella list](https://s3-us-west-1.amazonaws.com/umbrella-static/index.html), which you download yourself. For each
+organization Subzada is told about half of the names, and a DNS server on this machine answers for all of them. What counts is how many
+of the others it guesses, and with how many queries.
+
+Half of the organizations are the part `dev`, for work on the rules, and the other half `test`. Results count only
+when they come from `test`. `-cases DIR` writes the names out, so that other tools can be tried on the same task.
+
+The success rates in `internal/permute` come from `dev`
+(`SUBZADA_NAMES=top-1m.csv go test -run TestCalibrate -v ./internal/permute`). The words of the
+built-in list were written for Subzada, and `dev` only decided in which order they are tried. No part of the list is in Subzada:
+it has no stated licence.
+
+Its weakness: it has popular names only. Hosts for tests and internal use are rare in it, so it says little about guesses such as
+`api-staging`, and a guess that counts as wrong may exist. It also has every level above a name, whether that is a host or not. Those
+levels are left out of the test, so it cannot say how good guesses for them, or for `www` in front of a host, are.
+Their rates in `internal/permute` were set by hand after checked scans of two domains.
+
+## `verify`: which of these names exist?
+
+Compares programs that check a given list: `subzada check`, dnsx with and without its wildcard filter, and puredns. Without `-list` the names
+come from the invented organization of `discover`, with four kinds of wildcards and with resolvers that lose answers or lie. **That lab was built
+together with Subzada's checks, so it favours them.** The fairer test is a list of real names, judged by a DNS client with code of its own:
+
+```
+./bench verify -list names.txt -domains example.com -tools subzada,dnsx -bin subzada=./subzada -bin dnsx=dnsx
+```
+
+`-servers` sets the number of resolvers in the lab. puredns asks resolvers on port 53 only, so its lab run needs `-port53`. Without
+administrator rights that works on Linux in a network of its own:
+
+```
+unshare -rn sh -c 'ip link set lo up; ./bench verify -port53 -servers 8 -tools subzada,puredns -bin puredns=puredns -bin massdns=massdns'
+```
+
+puredns 2.1.1 hung in these tests when its rate limit was set to 0, so the lab leaves its own limits in place.
+
 ## `real`: real domains, checked independently
 
-Each tool runs once per domain in its passive mode, with a time limit:
-`subzada -d D` (sources, then its own DNS check), `subfinder -d D` and
-`subfinder -d D -nW`, `assetfinder --subs-only D`, `amass enum -d D` followed by
-`amass subs -names -d D` (Amass 5 keeps its results in a database), and
-`sublist3r -d D`. Every name a tool prints is collected, whatever the format.
+Each tool runs several times per domain (`-rounds`, 3 unless set) in its passive mode, with a time limit and
+in a changing order, with an empty configuration unless `-own-config` is given:
+`subzada -d D` (sources, then its own DNS check), the same with `--source-timeout 10s` as `subzada-fast`, `subfinder -d D` and
+`subfinder -d D -nW`, `findomain -t D -q` with and without `-r`, `assetfinder --subs-only D`, `amass enum -d D` followed by
+`amass subs -names -d D` (Amass 5 keeps its results in a database),
+`bbot -t D -p subdomain-enum -rf passive`, and `sublist3r -d D`. Every name a tool prints is collected, whatever the format.
 
 All names are then checked with a separate DNS client against several
 resolvers (`-resolvers`, by default 1.1.1.1, 8.8.8.8 and 9.9.9.9). A name
 **exists** when two resolvers return an address that is not the wildcard answer
 of its zone; it is **dead** when they return none, **wildcard** when the address
-is the wildcard's, and **unclear** otherwise. For each tool and domain the table
+is the wildcard's, **alias** when the name has a CNAME record whose target has no address, and **unclear** otherwise. For each tool and domain the table
 gives reported, existing, dead, wildcard, unclear, **unique** (existing hosts
 that no other tool found), **coverage** (existing hosts as a share of all
 existing hosts that any tool found), time, CPU time and peak memory. Peak memory
 comes from the operating system and is missing on Windows.
 
-Results are in [comparison.md](comparison.md#with-the-benchmark-harness).
+A missing answer is not a proof: a name that only failed to answer counts as unclear and not as an error of the tool.
+`-judge real.json` runs no tool and checks the names of an earlier run again.
+`-bin subzada-LABEL=path` adds another build of Subzada, and `-pause` sets the wait between runs, for the sake of the free services.
+
+Results are in [comparison.md](comparison.md).

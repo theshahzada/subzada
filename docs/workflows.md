@@ -43,7 +43,8 @@ scope before going there.
 Results go to standard output, one host per line, so Subzada fits in a pipe in both directions:
 
 ```
-other-tool example.com | subzada -d example.com --known - --silent
+other-tool example.com | subzada check                                 # which of these names exist?
+other-tool example.com | subzada -d example.com --known - --silent     # the same, and what other sources know
 subzada -d example.com --probe --silent -f urls | next-tool
 ```
 

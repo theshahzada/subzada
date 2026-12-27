@@ -14,10 +14,12 @@ import (
 	"net/http/httptrace"
 	"net/netip"
 	"net/url"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -51,10 +53,12 @@ type Config struct {
 
 // Prober sends HTTP requests. It is safe for concurrent use.
 type Prober struct {
-	cfg     Config
-	limiter *rate.Limiter
-	client  *http.Client
-	cloud   *http.Client // for storage providers
+	starved, lost atomic.Int64
+	dial          func(ctx context.Context, network, addr string) (net.Conn, error)
+	cfg           Config
+	limiter       *rate.Limiter
+	client        *http.Client
+	cloud         *http.Client // for storage providers
 }
 
 type pinKey struct{}
@@ -79,6 +83,7 @@ func New(cfg Config) *Prober {
 	// filtered. The limit is below the one for the whole request, so that the
 	// two cases can be told apart.
 	dialer := &net.Dialer{Timeout: min(cfg.Timeout/2, 5*time.Second)}
+	p.dial = dialer.DialContext
 	t := &http.Transport{
 		// Certificates are inspected and reported instead of enforced: hosts
 		// with broken certificates are precisely the interesting ones, and no
@@ -98,7 +103,7 @@ func New(cfg Config) *Prober {
 				return nil, &net.OpError{Op: "dial", Net: network, Err: errPrivate}
 			}
 			if cfg.Proxy != nil || net.ParseIP(host) != nil {
-				return dialer.DialContext(ctx, network, addr)
+				return p.dial(ctx, network, addr)
 			}
 			var addrs []string
 			if pn, ok := ctx.Value(pinKey{}).(pin); ok && pn.host == host {
@@ -112,7 +117,7 @@ func New(cfg Config) *Prober {
 			// Two addresses are enough to survive one bad one.
 			for _, a := range addrs[:min(2, len(addrs))] {
 				var c net.Conn
-				if c, err = dialer.DialContext(ctx, network, net.JoinHostPort(a, port)); err == nil {
+				if c, err = p.dial(ctx, network, net.JoinHostPort(a, port)); err == nil {
 					return c, nil
 				}
 			}
@@ -226,6 +231,47 @@ func (p *Prober) Host(ctx context.Context, host string, addrs, cname []string) [
 	return out
 }
 
+// CertNames returns the names in the certificate that one of addrs shows for
+// host. It sends no request. With a proxy it does nothing.
+func (p *Prober) CertNames(ctx context.Context, host string, addrs []string) []string {
+	if p.cfg.Proxy != nil {
+		return nil
+	}
+	for _, a := range p.reachable(addrs) {
+		if p.limiter.Wait(ctx) != nil {
+			return nil
+		}
+		c, err := p.dial(ctx, "tcp", net.JoinHostPort(a, p.certPort()))
+		if err != nil {
+			continue
+		}
+		t := tls.Client(c, &tls.Config{ServerName: host, InsecureSkipVerify: true, MinVersion: tls.VersionTLS10}) //nolint:gosec // read, not trusted
+		hs, cancel := context.WithTimeout(ctx, p.cfg.Timeout)
+		err = t.HandshakeContext(hs)
+		cancel()
+		_ = c.Close()
+		if err != nil {
+			return nil
+		}
+		var out []string
+		if certs := t.ConnectionState().PeerCertificates; len(certs) > 0 {
+			for _, n := range certs[0].DNSNames {
+				out = append(out, strings.ToLower(n))
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// certPort is 443, or the first port if that is not to be probed.
+func (p *Prober) certPort() string {
+	if slices.Contains(p.cfg.Ports, 443) {
+		return "443"
+	}
+	return strconv.Itoa(p.cfg.Ports[0])
+}
+
 func schemes(port int) []string {
 	switch port {
 	case 80, 8080, 8000, 8888, 3000:
@@ -247,6 +293,29 @@ func unreachable(err error) bool {
 	var op *net.OpError
 	return errors.As(err, &op) && op.Op == "dial"
 }
+
+// Windows keeps the port of a closed connection for up to two minutes.
+var (
+	portPause    = 5 * time.Second
+	portPatience = 150 * time.Second
+)
+
+// noPorts reports whether this computer, and not the other side, prevented a
+// connection: it has no free port, buffer or file handle.
+func noPorts(err error) bool {
+	for _, e := range []error{syscall.EADDRNOTAVAIL, syscall.EADDRINUSE, syscall.ENOBUFS, syscall.EMFILE, syscall.ENFILE} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	var n syscall.Errno
+	// WSAEMFILE, WSAEADDRINUSE and WSAENOBUFS
+	return runtime.GOOS == "windows" && errors.As(err, &n) && (n == 10024 || n == 10048 || n == 10055)
+}
+
+// Starved returns how many connections had to wait because this computer had no
+// free port, and how many requests were given up for this reason.
+func (p *Prober) Starved() (waits, lost int64) { return p.starved.Load(), p.lost.Load() }
 
 func temporary(err error) bool {
 	var ne net.Error
@@ -297,6 +366,20 @@ func (p *Prober) follow(from, to *url.URL) bool {
 func (p *Prober) get(ctx context.Context, u string, r *model.HTTP) (*http.Response, []byte, error) {
 	for attempt := 0; ; attempt++ {
 		resp, body, err := p.once(ctx, u, r)
+		for waited := time.Duration(0); err != nil && noPorts(err) && ctx.Err() == nil; waited += portPause {
+			// The system frees the ports of closed connections after a while.
+			// Taking this for a closed port would lose real services.
+			p.starved.Add(1)
+			if waited >= portPatience {
+				p.lost.Add(1)
+				break
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(portPause):
+			}
+			resp, body, err = p.once(ctx, u, r)
+		}
 		if err == nil || attempt >= p.cfg.Retries || ctx.Err() != nil || !temporary(err) {
 			return resp, body, err
 		}

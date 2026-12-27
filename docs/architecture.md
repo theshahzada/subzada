@@ -55,6 +55,12 @@ matters, because `*.dev.example.com` can exist without `*.example.com`.
 **An incomplete answer is not a "no".** A host that could be neither confirmed nor
 ruled out is kept as `unconfirmed`, so the next scan does not call it new.
 
+**Guesses carry a chance, measured on real names.** Every rule in `internal/permute` has the share of
+its guesses that were right for some 2,700 real organizations, and the best guesses go first. The strongest sign is that
+zones resemble each other: if `eu` and `us` have two labels in common, what one has the other often has too.
+After every batch with a find, the list is made again. [benchmark.md](benchmark.md#names-guessing-real-host-names)
+says how the numbers were measured.
+
 **Scope is checked at every connection.** Redirects are followed only inside the
 scope, and private addresses are skipped unless you ask for them.
 

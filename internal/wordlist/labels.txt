@@ -1,87 +1,133 @@
-# Subzada built-in labels, written for this project and ordered roughly by how
-# often each name is seen in practice. Several labels may share a line.
+# Subzada built-in labels, written for this project. Several labels may share a line.
+# The words are its own. In which group they are follows from how many of some 43,000
+# organizations had such a name, see docs/benchmark.md.
 
-# Everyday names
-www mail ftp webmail smtp pop imap ns1 ns2 ns3 ns4 dns dns1 dns2 mx mx1 mx2 mail1 mail2 mail3
-api dev staging test blog shop store admin portal app apps m mobile vpn remote secure support help docs
-cdn static assets media img images files download downloads upload uploads video videos stream live
-beta demo stage uat qa sandbox preview preprod pre prod production int integration internal intranet extranet
-status monitor monitoring stats metrics analytics login auth sso id identity accounts account my user users
-web web1 web2 web3 www1 www2 www3 old new legacy backup archive mirror host server server1 server2 srv
-cloud git gitlab github svn jira confluence wiki jenkins ci build builds deploy registry repo repos nexus artifactory
-db database mysql sql postgres pgsql mongo mongodb redis elastic elasticsearch kibana grafana prometheus
-crm erp hr finance billing payment payments pay checkout cart order orders invoice invoices sales marketing
-news forum community events careers jobs partner partners customer customers client clients vendor supplier
+# The most usual names
+www mail ftp webmail smtp pop imap ns1 ns2 ns3 ns4 dns dns1 dns2 mx mx1 mx2 mail1 mail2 mail3 api dev staging
+test blog shop store admin portal app apps m mobile vpn remote secure support help docs cdn static assets media
+img images files download downloads upload uploads video videos stream live beta demo stage uat qa sandbox
 
-# Mail and directory services
-autodiscover autoconfig exchange owa outlook activesync mta mta-sts relay relay1 relay2 mailgw mailgate mailhost mailserver
-mailer newsletter lists list email emails postfix zimbra roundcube imap4 pop3 smtp1 smtp2 smtps smtp-relay spam antispam
-webmail2 mx3 mx4 mx01 mx02 ldap ldaps ad ads dc dc1 dc2 dc01 dc02 kerberos radius adfs sts federation okta oauth oauth2 openid
-saml iam idp cas passport signin signup register registration password reset mfa otp
+# Very common
+prod stats analytics login auth id accounts account my web mirror cloud git wiki news forum community events
+email ad ads edge ws services sdk go track profile sentry data log config cdn1 cdn2 content js image update us
+eu uk de fr es it in cn tr ru en a b c d e i p r s t v cs tracker sync library lib forums
 
-# Network and access
-gw gateway gw1 gw2 router firewall fw fw1 proxy proxy1 proxy2 lb lb1 lb2 loadbalancer nat edge edge1 edge2 waf
-vpn1 vpn2 vpn3 openvpn sslvpn anyconnect globalprotect pulse citrix access rdp rds rdweb rdgateway ts terminal ssh sftp bastion
-jump jumpbox jumphost console ipmi ilo idrac kvm switch wifi wireless guest hotspot voip sip pbx phone telephony lync skype
-meet meeting meetings conference webex zoom ntp time syslog snmp dhcp tftp nas san storage storage1 fileserver share smb nfs
-dns3 dns4 ns ns0 ns5 ns6 ns01 ns02 ns-1 ns-2 whois ip ipv4 ipv6
+# Common
+preview production status metrics sso identity user www2 new archive server gitlab repo pay checkout jobs
+partner customer client idp gw gateway proxy lb ntp time storage share ns ip prd api2 v1 v2 socket service svc
+developer public dashboard cp cms sites home link click tracking search maps geo weather chat push catalog
+platform gitea code ml ai health s3 blob cache cdn3 resources res fonts img1 img2 photos tv player play games
+game updates ca creative info nl se fi pl cz pt br ar co jp au sg hk tw th sa global s1 s2 x w core connect open
+vip f g h l u ee zh da sv pic resource asset dl stun embed widget widgets consent auto ssp rtb trk pixel tag
+tags gtm sgtm collect event telemetry smetrics sc im pages apis file math med repository bbs
 
-# Environments
-development develop dev1 dev2 dev3 dev01 dev-api devapi api-dev dev-www testing test1 test2 test3 test01 tst tests
-qa1 qa2 qas uat1 uat2 stg stg1 stage1 stage2 staging1 staging2 staging-api api-staging api-test api-uat api-qa
-prd prod1 prod2 production1 live1 pre-prod preproduction acc acceptance sit perf performance load loadtest stress
-dr recovery failover canary alpha nightly rc release hotfix trial training train lab labs research poc pilot experimental
-local localhost temp tmp dummy example sample
+# Often seen
+preprod int internal monitor users www1 www3 old legacy host srv github confluence ci registry repos db crm hr
+finance payments marketing careers clients exchange relay lists dc sts cas passport register fw nat access ts
+console wifi wireless dhcp ns5 ns6 whois ipv4 ipv6 stg acc alpha rc training lab research local api1 api3 v3 wss
+websocket rpc backend apigw openapi explorer mobileapi android webapp panel adm manage control wp site promo lp
+links map location geoip translate bot notifications feed feeds rss calendar booking documentation feedback
+forms catalogue products delivery wallet member members profiles ops infra k8s cluster node bugs hub bi report
+logs ping apm cfg license origin static1 static2 css img3 pics photo gallery thumbs avatars music streaming vod
+packages corp team security sec pki crl ocsp privacy brand studio business b2b usa be ch at no dk cl kr nz vn ph
+ae za ua na emea apac asia europe us-east-1 us-west-2 eu-west-1 la sf vm s4 y z one main central direct free pro
+plus next iot device devices mqtt tiles j k n o a1 a2 c1 c2 g1 i1 i2 i3 m1 m2 p1 t1 t2 v4 v6 1 2 3 4 6 7 8 gr ro
+hu sk bg rs ie il ma ir ge az ja ko el he hi ap af me us1 us2 eu1 us-west-1 ams iad img4 img5 thumb icons script
+scripts cdn4 download2 get club authentication buy market marketplace mall book travel adserver adx dsp bid
+clicks counter beacon sst ga collector insight insights stat rum engage ab notify r2 redirect redirector em api4
+api-prod graph xml rt realtime agent conf launcher speedtest wap h5 amp web-api start ntp1 edu physics history
+sports journals archives digital ece cse bio chem phys gov talk blogs mc ota mdm
 
-# APIs and applications
-api1 api2 api3 api-v1 api-v2 apiv1 apiv2 v1 v2 v3 rest graphql grpc soap ws wss websocket socket sockets rpc
-webhook webhooks callback hooks service services svc microservices backend back-end frontend front bff
-gateway-api apigateway apigw api-gateway developer developers devportal sdk swagger openapi redoc playground explorer
-public private partnerapi mobileapi m-api android ios iphone app1 app2 app3 webapp webapps application applications
-dashboard dashboards panel cpanel whm plesk webmin admin1 admin2 administrator administration adm backoffice back-office
-manage manager management control controlpanel cp cms wp wordpress drupal joomla magento shopify sharepoint
-site sites site1 site2 home homepage landing promo promotions campaign campaigns lp go link links url short click track tracking
-search solr sphinx algolia recommend maps map geo location geoip weather translate chat bot chatbot livechat
-notification notifications push alerts alert sms message messages messaging inbox feed feeds rss
-calendar booking bookings reservation tickets ticket ticketing helpdesk servicedesk service-desk zendesk desk faq kb knowledge
-knowledgebase documentation doc manual guide learn learning lms moodle academy education elearning e-learning courses
-survey surveys feedback forms form poll vote quiz contest rewards loyalty referral affiliate affiliates gift giftcards
-catalog catalogue product products inventory warehouse wms logistics shipping delivery fulfillment tracking1 returns pos
-bank banking wallet card cards credit loan loans insurance claims invest investor investors trading trade fx risk fraud
-billing1 subscription subscriptions subscribe membership member members profile profiles social
+# Sometimes seen
+integration extranet monitoring web1 web2 web3 backup server2 svn jenkins build deploy nexus database sql
+elastic erp billing payment cart order sales partners customers autodiscover outlook mta mailer newsletter list
+emails mx01 oauth oauth2 iam signin signup reset gw2 router firewall loadbalancer waf pulse rds ssh guest voip
+sip meet nas dns3 dns4 ns01 ns02 development develop dev1 testing test1 staging2 perf load dr release trial
+train labs localhost api-v2 apiv2 rest graphql grpc webhooks callback frontend front bff apigateway api-gateway
+developers swagger private iphone app2 application applications cpanel administrator manager management
+wordpress shopify landing promotions url recommend chatbot notification message messages messaging bookings
+ticket helpdesk faq kb doc guide learn learning lms education elearning survey surveys quiz affiliate product
+inventory pos bank card cards trade subscriptions social devops kubernetes kube master docker container
+bitbucket review sonar redmine trac asana projects pm vault mq reports reporting models logging probe
+observability chef settings licensing bucket static3 assets2 avatar media1 media2 audio hls gaming pkg apt
+corporate company office hq teams staff people payroll benefits soc cert trust press pr branding about contact
+enterprise retail wholesale america world eu-central-1 east ny vps box www4 www5 wwww w3 ww1 ww2 default base
+premium lite gold drive cam sensors gis tile q a3 b1 b2 d1 d2 e1 i4 p2 r1 s5 w1 5 9 10 11 12 01 pe si eg ng ke
+lk iq kz by lt lv nb zh-cn zh-tw english china japan france germany singapore nyc us3 us4 us5 eu2 ap1 ap2 sg1
+au1 in1 na1 na2 us-east-2 eu-west-2 eu-north-1 ap-southeast-1 ap-southeast-2 ap-northeast-1 ap-south-1
+ca-central-1 use1 fra lon lax ord atl image1 image2 images1 images2 pictures logo logos banner static-cdn
+static-assets cdn0 cdn5 cdn-static cdn-images imgcdn upgrade video2 dash rtc watch movie movies channel
+media-cdn mm groups join session token verify captcha policy idm auth1 auth2 authorization login2 myaccount sell
+seller merchant offer offers promotion stock reserve hotels cars menu eshop webshop webstore bidder clk
+tagmanager tm metric collection ssc measure statistics logger reviews optimize msg page redir mkt api5 api-gw
+api-us api-eu api-cdn gql webservices ws2 assistant agents query suggest clock cloud2 configs features setup
+activate activation errors debug echo speed time1 mobile-api app-api appapi ww3 biz work workspace workers slave
+pg ns7 ns8 ns9 ns10 resolver doh dot rdns ntp2 ra captive certs student alumni apply school campus science
+engineering law arts art sport city care opendata board boards discuss ask contacts document documents i18n
+arena lobby match demos accounting smart gps firmware
 
-# Build, operations and data
-devops ops infra infrastructure sre platform platforms paas k8s kubernetes kube k3s rancher openshift okd cluster cluster1
-node node1 node2 worker worker1 master master1 docker harbor container containers registry1 quay helm argocd argo flux spinnaker
-bamboo teamcity travis drone gitea bitbucket gerrit phabricator code codereview review sonar sonarqube sentry bugzilla bugs
-redmine mantis trac youtrack asana trello project projects pm agile sprint roadmap
-vault consul nomad etcd zookeeper kafka rabbitmq mq activemq queue celery airflow jupyter notebook notebooks hub jupyterhub
-spark hadoop hive hbase cassandra couchdb couchbase influx influxdb clickhouse snowflake redshift bigquery warehouse1 datalake
-data data1 dataset bi tableau powerbi looker metabase superset report reports reporting etl ml ai mlflow model models llm gpu
-log logs logging logstash graylog splunk loki siem nagios zabbix icinga cacti munin datadog newrelic uptime health healthcheck
-ping probe netdata alertmanager pagerduty statuspage tracing jaeger zipkin apm observability
-ansible puppet chef salt terraform cfg config configuration settings env secrets keys key license licensing licence
-s3 bucket buckets blob minio object objects origin origin-www cache cache1 varnish cdn1 cdn2 cdn3 static1 static2 static3
-assets1 assets2 content resources res css js fonts img1 img2 img3 image pics photo photos gallery thumbs avatar avatars
-media1 media2 audio music radio tv podcast webcast streaming vod rtmp hls player play games game gaming
-update updates patch packages package pkg apt yum pypi npm maven
+# Rarely public, but worth asking for
+pre intranet server1 jira builds artifactory mysql postgres pgsql mongo mongodb redis elasticsearch kibana
+grafana prometheus orders invoice invoices vendor supplier autoconfig owa activesync mta-sts relay1 relay2
+mailgw mailgate mailhost mailserver postfix zimbra roundcube imap4 pop3 smtp1 smtp2 smtps smtp-relay spam
+antispam webmail2 mx3 mx4 mx02 ldap ldaps dc1 dc2 dc01 dc02 kerberos radius adfs federation okta openid saml
+registration password mfa otp gw1 fw1 proxy1 proxy2 lb1 lb2 edge1 edge2 vpn1 vpn2 vpn3 openvpn sslvpn anyconnect
+globalprotect citrix rdp rdweb rdgateway terminal sftp bastion jump jumpbox jumphost ipmi ilo idrac kvm switch
+hotspot pbx phone telephony lync skype meeting meetings conference webex zoom syslog snmp tftp san storage1
+fileserver smb nfs ns0 ns-1 ns-2 dev2 dev3 dev01 dev-api devapi api-dev dev-www test2 test3 test01 tst tests qa1
+qa2 qas uat1 uat2 stg1 stage1 stage2 staging1 staging-api api-staging api-test api-uat api-qa prod1 prod2
+production1 live1 pre-prod preproduction acceptance sit performance loadtest stress recovery failover canary
+nightly hotfix poc pilot experimental temp tmp dummy example sample api-v1 apiv1 soap sockets webhook hooks
+microservices back-end gateway-api devportal redoc playground partnerapi m-api ios app1 app3 webapps dashboards
+whm plesk webmin admin1 admin2 administration backoffice back-office controlpanel drupal joomla magento
+sharepoint site1 site2 homepage campaign campaigns short solr sphinx algolia livechat alerts alert sms inbox
+reservation tickets ticketing servicedesk service-desk zendesk desk knowledge knowledgebase manual moodle
+academy e-learning courses form poll vote contest rewards loyalty referral affiliates gift giftcards warehouse
+wms logistics shipping fulfillment tracking1 returns banking credit loan loans insurance claims invest investor
+investors trading fx risk fraud billing1 subscription subscribe membership infrastructure sre platforms paas k3s
+rancher openshift okd cluster1 node1 node2 worker worker1 master1 harbor containers registry1 quay helm argocd
+argo flux spinnaker bamboo teamcity travis drone gerrit phabricator codereview sonarqube bugzilla mantis
+youtrack trello project agile sprint roadmap consul nomad etcd zookeeper kafka rabbitmq activemq queue celery
+airflow jupyter notebook notebooks jupyterhub spark hadoop hive hbase cassandra couchdb couchbase influx
+influxdb clickhouse snowflake redshift bigquery warehouse1 datalake data1 dataset tableau powerbi looker
+metabase superset etl mlflow model llm gpu logstash graylog splunk loki siem nagios zabbix icinga cacti munin
+datadog newrelic uptime healthcheck netdata alertmanager pagerduty statuspage tracing jaeger zipkin ansible
+puppet salt terraform configuration env secrets keys key licence buckets minio object objects origin-www cache1
+varnish assets1 radio podcast webcast rtmp patch package yum pypi npm maven group employee employees hrms
+recruit recruitment recruiting talent career legal compliance audit infosec gdpr abuse design agency b2c sme
+dealer dealers reseller resellers distributor franchise procurement purchasing tender tenders contracts sign
+esign signature crm1 salesforce hubspot marketo pardot mautic sap oracle peoplesoft workday netsuite dynamics
+odoo erp1 bpm workflow mx-mx my-my latam international intl us-east us-west eu-west eu-central ap-south
+ap-southeast west north south london paris berlin tokyo sydney dubai host1 host2 host3 vm1 vm2 vps1 vps2
+dedicated srv1 srv2 srv3 app01 app02 web01 web02 web03 db1 db2 db01 db02 sql1 sql2 mssql api01 api02 node3
+server3 server4 server01 server02 ftp1 ftp2 ftps www6 www-dev www-test www-staging www-old web4 web5 two three
+root link1 nextcloud owncloud box1 dropbox seafile webdav dav print printer scan scanner fax camera cctv dvr nvr
+sensor scada plc hmi erp2 mes plm cad maps1 wms1 arcgis geoserver
 
-# Companies and people
-corp corporate company office hq group team teams staff employee employees people hrms payroll benefits recruit recruitment
-recruiting talent career legal compliance audit security sec infosec soc cert pki ca crl ocsp trust privacy gdpr abuse
-press pr brand branding design creative studio agency about contact info business b2b b2c enterprise sme retail wholesale
-dealer dealers reseller resellers distributor franchise procurement purchasing tender tenders contracts sign esign signature
-crm1 salesforce hubspot marketo pardot mautic sap oracle peoplesoft workday netsuite dynamics odoo erp1 bpm workflow
-
-# Regions and languages
-us usa eu uk de fr es it nl be ch at se no dk fi pl cz pt br mx-mx ar cl co in cn jp kr au nz sg hk tw th vn id my-my ph ae sa za tr ru ua
-en na emea apac latam asia europe america global world international intl us-east us-west us-east-1 us-west-2 eu-west eu-west-1
-eu-central eu-central-1 ap-south ap-southeast east west north south ny la sf london paris berlin tokyo sydney dubai
-
-# Numbered and generic hosts
-host1 host2 host3 vm vm1 vm2 vps vps1 vps2 dedicated box srv1 srv2 srv3 s1 s2 s4 a b c d e x y z i p w
-app01 app02 web01 web02 web03 db1 db2 db01 db02 sql1 sql2 mssql api01 api02 node3 server3 server4 server01 server02
-ftp1 ftp2 ftps www4 www5 www6 www-dev www-test www-staging www-old wwww w3 ww1 ww2 web4 web5
-one two three main root default base core central direct connect link1 open free pro premium plus lite vip gold
-next nextcloud owncloud drive box1 dropbox seafile webdav dav print printer scan scanner fax camera cam cctv dvr nvr iot
-device devices sensor sensors mqtt scada plc hmi erp2 mes plm cad gis maps1 tiles tile wms1 arcgis geoserver
+# Rare
+u1 v5 w2 x1 02 03 pk bd en-gb en-au fr-ca pt-br espanol worldwide americas mena africa india korea brazil canada
+mexico italy russia turkey poland australia taiwan hongkong vietnam newyork eu3 ap3 jp1 ca1 uk1 de1 sa-east-1
+usw2 euw1 euc1 useast uswest westeurope eastus westus nyc3 sfo dfw sjc sea mia sin hkg nrt syd bom img0 picture
+thumbnail thumbnails icon banners font style styles cdn-assets cdnimg edge3 content1 dl1 dl2 download1 video1
+live2 livestream webrtc turn podcasts film channels broadcast media-api multimedia invite family friends follow
+signon logon sessions tokens verification validate validation safety policies terms identity2 id2 auth0 auth-api
+login-api selfservice merchants markets outlet deals promos coupon coupons voucher gifts giftcard reward points
+price prices pricing quote quotes item items stocks ship subscriber donate fund reservations hotel flights food
+restaurant store1 store2 paypal ads1 adserv bidding track1 track2 trackers count hit hits pixels beacons
+measurement stats2 statistic analytics2 data-collector log1 ratings recommendation recommendations
+personalization engagement experiments abtest push1 push2 chat2 fcm ref referrals aff e2 mktg newsroom mailing
+newsletters api-m api-docs webservice ajax json ws1 socket1 signal signalr hubs gpt copilot inference search1
+search2 search-api autocomplete lookup find finder locations places address cal tasks task files2 filestore
+cloud1 cloud3 setting feature flags remoteconfig clients2 licenses lic crash crashes crashlytics error bug
+issues sentry1 diagnostics pong mobile2 app4 app5 apps2 appstore pwa webview touch w4 index portal2 suite
+companies platform-api queues job scheduler dwh data2 pipeline gogs netbox tempo esx vmware vps3 mariadb
+phpmyadmin pma mysql2 dns01 dns02 dns5 mail01 mx10 smtp3 smtpout outbound inbound bounce bounces mda imaps
+webmail1 lyncdiscover enterpriseregistration enterpriseenrollment msoid autodiscover-s time2 remote2 connect2 f5
+fw2 tunnel certificates acme students faculty admission registrar course class canvas blackboard schools college
+university dept chemistry biology medicine medical psychology econ athletics housing parking journal eprints
+thesis graduate sis state police hospital clinic patients patient tax permits maps2 parks transport environment
+discussion discussions answers helpcenter call docs2 manuals guides tutorials workshop event-api magazine story
+stories blog2 wiki2 dictionary translations locale lang language languages play2 casino bet sportsbook slots
+esports steam minecraft discord user-content usercontent team2 designs program programs portfolio showcase demo1
+demo2 jobs2 suppliers sourcing docusign accounts2 treasury esg sustainability foundation green printers car
+vehicle fleet fw-update provisioning provision jamf emm

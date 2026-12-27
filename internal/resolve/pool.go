@@ -46,6 +46,9 @@ type Pool struct {
 
 	queries, timeouts atomic.Int64
 
+	trust      sync.Mutex
+	distrusted []string // servers that kept losing votes
+
 	adapt struct {
 		sync.Mutex
 		sent, lost int
@@ -124,54 +127,24 @@ func (p *Pool) Servers() []string {
 // and the reasons. If every server fails, it keeps them all and returns an
 // error.
 func (p *Pool) Verify(ctx context.Context) (dropped map[string]string, err error) {
-	reasons := make([]string, len(p.servers))
-	var wg sync.WaitGroup
-	for i, s := range p.servers {
-		wg.Go(func() {
-			ask := func(name string) (m *dns.Msg, err error) {
-				for range 2 {
-					if m, err = s.exchange(ctx, name, dns.TypeA, min(p.cfg.Timeout, time.Second)); err == nil {
-						return m, nil
-					}
-				}
-				return nil, err
-			}
-			m, err := ask("example.com")
-			switch {
-			case err != nil:
-				reasons[i] = "unreachable"
-				return
-			case m.Rcode != dns.RcodeSuccess || len(m.Answer) == 0:
-				reasons[i] = "cannot resolve example.com"
-				return
-			}
-			// ".invalid" is reserved (RFC 6761), and a random name under .com
-			// catches resolvers that redirect typos to an advertising page.
-			for _, n := range []string{randomLabel() + ".invalid", randomLabel() + randomLabel() + ".com"} {
-				if m, err := ask(n); err == nil && m.Rcode == dns.RcodeSuccess && len(m.Answer) > 0 {
-					reasons[i] = "invents answers for names that do not exist"
-				}
-			}
-		})
-	}
-	wg.Wait()
+	checks := p.Diagnose(ctx)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	dropped = map[string]string{}
 	var good []*server
 	for i, s := range p.servers {
-		if reasons[i] == "" {
+		if checks[i].Problem == "" {
 			good = append(good, s)
 		} else {
-			dropped[s.addr] = reasons[i]
+			dropped[s.addr] = checks[i].Problem
 		}
 	}
 	if len(good) == 0 {
 		return dropped, errors.New("no resolver passed the check")
 	}
 	for i, s := range p.servers {
-		if reasons[i] != "" {
+		if checks[i].Problem != "" {
 			s.close()
 		}
 	}
@@ -179,10 +152,82 @@ func (p *Pool) Verify(ctx context.Context) (dropped map[string]string, err error
 	return dropped, nil
 }
 
+// ServerCheck is what Diagnose found out about one resolver.
+type ServerCheck struct {
+	Server  string        `json:"server"`
+	Problem string        `json:"problem,omitempty"` // empty when it may be used
+	Typical time.Duration `json:"-"`                 // middle answer time of the queries that were answered
+	Lost    int           `json:"lost"`              // queries without an answer, of Asked
+	Asked   int           `json:"asked"`
+}
+
+// Diagnose tests every server without changing the pool: whether it answers,
+// whether it invents answers for names that do not exist, and how long its
+// answers take. The result is in the order of Servers.
+func (p *Pool) Diagnose(ctx context.Context) []ServerCheck {
+	out := make([]ServerCheck, len(p.servers))
+	var wg sync.WaitGroup
+	for i, s := range p.servers {
+		wg.Go(func() { out[i] = p.check(ctx, s) })
+	}
+	wg.Wait()
+	return out
+}
+
+func (p *Pool) check(ctx context.Context, s *server) ServerCheck {
+	c := ServerCheck{Server: s.addr}
+	var times []time.Duration
+	ask := func(name string) (m *dns.Msg, err error) {
+		for range 2 {
+			c.Asked++
+			begin := time.Now()
+			if m, err = s.exchange(ctx, name, dns.TypeA, false, min(p.cfg.Timeout, time.Second)); err == nil {
+				times = append(times, time.Since(begin))
+				return m, nil
+			}
+			c.Lost++
+		}
+		return nil, err
+	}
+	finish := func(problem string) ServerCheck {
+		c.Problem = problem
+		if len(times) > 0 {
+			slices.Sort(times)
+			c.Typical = times[len(times)/2]
+		}
+		return c
+	}
+	m, err := ask("example.com")
+	switch {
+	case err != nil:
+		return finish("unreachable")
+	case m.Rcode != dns.RcodeSuccess || len(m.Answer) == 0:
+		return finish("cannot resolve example.com")
+	}
+	// ".invalid" is reserved (RFC 6761), and a random name under .com
+	// catches resolvers that redirect typos to an advertising page.
+	problem := ""
+	for _, n := range []string{randomLabel() + ".invalid", randomLabel() + randomLabel() + ".com"} {
+		if m, err := ask(n); err == nil && m.Rcode == dns.RcodeSuccess && len(m.Answer) > 0 {
+			problem = "invents answers for names that do not exist"
+		}
+	}
+	return finish(problem)
+}
+
 // Exchange asks for one record type. It retries on other servers after
 // timeouts, SERVFAIL and REFUSED. avoid lists servers that must not be used
 // first, for getting a second opinion.
 func (p *Pool) Exchange(ctx context.Context, name string, qtype uint16, avoid ...*server) (*dns.Msg, *server, error) {
+	return p.ask(ctx, name, qtype, false, avoid)
+}
+
+// ExchangeSigned is Exchange with the signatures of the answer, if there are any.
+func (p *Pool) ExchangeSigned(ctx context.Context, name string, qtype uint16, avoid ...*server) (*dns.Msg, *server, error) {
+	return p.ask(ctx, name, qtype, true, avoid)
+}
+
+func (p *Pool) ask(ctx context.Context, name string, qtype uint16, signed bool, avoid []*server) (*dns.Msg, *server, error) {
 	tried := avoid
 	for range p.cfg.Retries + 1 {
 		if err := p.limiter.Wait(ctx); err != nil {
@@ -190,7 +235,7 @@ func (p *Pool) Exchange(ctx context.Context, name string, qtype uint16, avoid ..
 		}
 		s := p.pick(tried)
 		p.queries.Add(1)
-		m, err := s.exchange(ctx, name, qtype, p.cfg.Timeout)
+		m, err := s.exchange(ctx, name, qtype, signed, p.cfg.Timeout)
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
@@ -255,6 +300,9 @@ func (p *Pool) lastResort(avoid []*server) *server {
 		avoided := slices.Contains(avoid, s)
 		s.mu.Lock()
 		t := s.answered
+		if s.distrusted {
+			avoided, t = true, time.Time{}
+		}
 		s.mu.Unlock()
 		if best == nil || bestAvoided && !avoided || avoided == bestAvoided && t.After(bestTime) {
 			best, bestTime, bestAvoided = s, t, avoided
@@ -305,6 +353,9 @@ type server struct {
 	rest     time.Duration
 	restEnd  time.Time
 	answered time.Time // last usable answer
+
+	won, lost  int // votes about whether a name exists
+	distrusted bool
 }
 
 // Public resolvers limit clients by dropping their queries, often for a while
@@ -320,6 +371,9 @@ const (
 func (s *server) available(now time.Time) (ok, trial bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.distrusted {
+		return false, false
+	}
 	if s.streak < restAfter {
 		return true, false
 	}
@@ -373,15 +427,18 @@ func (s *server) cost() float64 {
 	return s.latency * float64(1+s.inflight/50) * float64(int(1)<<min(s.streak, restAfter))
 }
 
-func (s *server) exchange(ctx context.Context, name string, qtype uint16, timeout time.Duration) (*dns.Msg, error) {
+func (s *server) exchange(ctx context.Context, name string, qtype uint16, signed bool, timeout time.Duration) (*dns.Msg, error) {
 	s.mu.Lock()
 	s.inflight++
 	s.mu.Unlock()
 	begin := time.Now()
-	m, err := s.conns[rand.IntN(socketsPerServer)].exchange(ctx, name, qtype, timeout)
+	m, err := s.conns[rand.IntN(socketsPerServer)].exchange(ctx, name, qtype, signed, timeout)
 	if err == nil && m.Truncated {
 		c := dns.Client{Net: "tcp", Timeout: timeout}
 		req := new(dns.Msg).SetQuestion(dns.Fqdn(name), qtype)
+		if signed {
+			req.SetEdns0(1232, true)
+		}
 		if full, _, tcpErr := c.ExchangeContext(ctx, req, s.addr); tcpErr == nil {
 			m = full
 		}
@@ -468,9 +525,9 @@ func (c *conn) read() {
 	}
 }
 
-func (c *conn) exchange(ctx context.Context, name string, qtype uint16, timeout time.Duration) (*dns.Msg, error) {
+func (c *conn) exchange(ctx context.Context, name string, qtype uint16, signed bool, timeout time.Duration) (*dns.Msg, error) {
 	req := new(dns.Msg).SetQuestion(dns.Fqdn(name), qtype)
-	req.SetEdns0(1232, false)
+	req.SetEdns0(1232, signed)
 	w := &waiter{name: req.Question[0].Name, qtype: qtype, reply: make(chan *dns.Msg, 1)}
 	c.mu.Lock()
 	if len(c.pending) >= 60000 {
@@ -511,6 +568,9 @@ func (c *conn) exchange(ctx context.Context, name string, qtype uint16, timeout 
 }
 
 const labelChars = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+// Invent returns a name in zone that will not exist by accident.
+func Invent(zone string) string { return randomLabel() + "." + zone }
 
 // randomLabel returns a label that will not exist by accident.
 func randomLabel() string {

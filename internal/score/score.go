@@ -40,6 +40,9 @@ var techRules = map[string]int{
 // is in no public dataset.
 var guessed = map[string]bool{"permutation": true, "bruteforce": true, "learned-patterns": true, "ai-model": true}
 
+// Guessed reports whether source is one that only guesses.
+func Guessed(source string) bool { return guessed[source] }
+
 // Apply sets Score, Priority and Reasons on h. root is the scanned domain.
 func Apply(h *model.Host, root string) {
 	h.Score, h.Reasons = 0, nil
@@ -109,7 +112,11 @@ func Apply(h *model.Host, root string) {
 			once(5, "self-signed certificate")
 		}
 	}
-	if len(h.Sources) == 1 && guessed[h.Sources[0]] {
+	from := h.Sources
+	if len(h.FirstSources) > 0 {
+		from = h.FirstSources
+	}
+	if len(from) == 1 && guessed[from[0]] {
 		add(10, "absent from public datasets")
 	}
 	switch {

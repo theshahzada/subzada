@@ -71,8 +71,9 @@ ai: {provider: anthropic, allow_remote: true, redact: true, effort: low}
 
 After a scan or report, Subzada prints the requests and tokens used and, for Anthropic, an
 estimated cost from list prices. A busy service is asked again up to three times, after the time
-it names. A wrong key or a used-up spending limit is reported at once. `max_cost` works only for
-models with a known price; the last request can go a little over it.
+it names. A wrong key or a used-up spending limit is reported at once. `max_cost` needs a known
+price, also under dated model names; the last request can go a little over it. When the price of an Anthropic model is unknown,
+Subzada stops after its first answer. It has no prices for other providers, so the limit does nothing there.
 
 Keys are read only from environment variables. Error messages never contain
 them. Claude Opus 5.6 on the Anthropic API requires 30-day data retention for
@@ -128,10 +129,10 @@ suits the miner. Neither is a real domain.
 
 | Zone | Permutation alone | Miner alone | Half each |
 |---|---|---|---|
-| invented, 39 hidden names | 29 found, 692 queries | 20 found, 182 queries | 30 found, 543 queries |
-| shaped, 15 hidden names | 13 found, 656 queries | 13 found, 266 queries | 13 found, 566 queries |
+| invented, 39 hidden names | 30 found, 705 queries | 20 found, 188 queries | 30 found, 548 queries |
+| shaped, 15 hidden names | 13 found, 666 queries | 13 found, 272 queries | 13 found, 573 queries |
 
-The miner complements permutation and does not replace it.
+On these two zones the miner adds almost nothing to permutation, but it needs far fewer queries.
 
 ## Real models
 
@@ -166,6 +167,13 @@ say so themselves.
 On 37 hidden hosts of `badssl.com` the small model found nothing more with 1 guess. A scan of
 the practice domain `testfire.net` with `--ai` and `redact` also worked: DNS rejected the model's
 guesses, no false host was reported, and the real domain did not reach the model.
+
+**On names of real organizations** (`bench names`, 26 December 2026, ten organizations with 201 hidden names), Qwen3 4B found
+nothing more: 83 names with it and 83 without. (The test still counted the levels above names as hosts then; see
+[comparison.md](comparison.md#guessing-names-of-real-organizations).) A scan took between 11 seconds and 8 minutes with it, and about one second
+without. Claude has not been measured on this test, nor since the guessing without a model became better,
+so its lead in the table above may be smaller today. On the same day Qwen3 4B classified 43 of 50 hosts correctly and passed
+5 of 5 checks of the assessment.
 
 What this says: a small local model is good enough to classify hosts and to write the assessment,
 and **not worth using for guessing**. Use `--learn` there, or a stronger model: Sonnet 5.6 came

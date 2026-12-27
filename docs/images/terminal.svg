@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="899" height="540" viewBox="0 0 899 540" role="img" aria-label="A Subzada scan of vulnweb.com: the sources name 744 hosts, 8 of them exist">
+<title>subzada -d vulnweb.com --probe</title>
+<style>@keyframes i{from{opacity:0}to{opacity:1}}.t0{animation:i .01s 0.20s both}.t1{animation:i .01s 0.30s both}.t2{animation:i .01s 0.40s both}.t3{animation:i .01s 0.50s both}.t4{animation:i .01s 0.60s both}.t5{animation:i .01s 0.70s both}.t6{animation:i .01s 0.80s both}.t7{animation:i .01s 0.90s both}.t8{animation:i .01s 1.00s both}.t9{animation:i .01s 1.10s both}.t10{animation:i .01s 1.20s both}.t11{animation:i .01s 1.30s both}.t12{animation:i .01s 1.40s both}.t13{animation:i .01s 1.50s both}.t14{animation:i .01s 1.60s both}.t15{animation:i .01s 1.70s both}.t16{animation:i .01s 1.80s both}.t17{animation:i .01s 1.90s both}.t18{animation:i .01s 2.00s both}@media (prefers-reduced-motion: reduce){*{animation:none!important}}</style>
+<rect x="1" y="1" width="897" height="538" rx="12" fill="#0b0c10" stroke="#3a0b12" stroke-width="2"/>
+<circle cx="24" cy="22" r="6" fill="#ff2a3d"/><circle cx="44" cy="22" r="6" fill="#5a1a22"/><circle cx="64" cy="22" r="6" fill="#2a2d36"/>
+<text x="449.5" y="27" fill="#8b90a0" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" text-anchor="middle">subzada -d vulnweb.com --probe</text>
+<g font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', Menlo, monospace" font-size="14">
+<text class="t0" x="28.0" y="62" fill="#ff5a69" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">$</text>
+<text class="t0" x="44.9" y="62" fill="#ffffff" font-weight="700" textLength="252.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">subzada -d vulnweb.com --probe</text>
+<text class="t1" x="28.0" y="104" fill="#6aa8ff" textLength="25.3" lengthAdjust="spacingAndGlyphs" xml:space="preserve">[*]</text>
+<text class="t1" x="61.7" y="104" fill="#8b90a0" textLength="42.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve">00:00</text>
+<text class="t1" x="112.3" y="104" fill="#e6e8ee" textLength="126.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">passive sources</text>
+<text class="t2" x="61.7" y="125" fill="#4cc38a" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ok</text>
+<text class="t2" x="129.2" y="125" fill="#e6e8ee" textLength="236.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">crtname             19 names</text>
+<text class="t2" x="398.9" y="125" fill="#8b90a0" textLength="33.7" lengthAdjust="spacingAndGlyphs" xml:space="preserve">0.4s</text>
+<text class="t3" x="61.7" y="146" fill="#4cc38a" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ok</text>
+<text class="t3" x="129.2" y="146" fill="#e6e8ee" textLength="236.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">anubis              14 names</text>
+<text class="t3" x="398.9" y="146" fill="#8b90a0" textLength="33.7" lengthAdjust="spacingAndGlyphs" xml:space="preserve">0.8s</text>
+<text class="t4" x="61.7" y="167" fill="#e5b454" textLength="59.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">partial</text>
+<text class="t4" x="129.2" y="167" fill="#e6e8ee" textLength="236.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">subdomaincenter    500 names</text>
+<text class="t4" x="398.9" y="167" fill="#8b90a0" textLength="33.7" lengthAdjust="spacingAndGlyphs" xml:space="preserve">0.7s</text>
+<text class="t4" x="449.5" y="167" fill="#8b90a0" textLength="387.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">stopped at the page limit; the source has more</text>
+<text class="t5" x="61.7" y="188" fill="#4cc38a" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ok</text>
+<text class="t5" x="129.2" y="188" fill="#e6e8ee" textLength="236.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">rapiddns            83 names</text>
+<text class="t5" x="398.9" y="188" fill="#8b90a0" textLength="33.7" lengthAdjust="spacingAndGlyphs" xml:space="preserve">1.8s</text>
+<text class="t6" x="61.7" y="209" fill="#4cc38a" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ok</text>
+<text class="t6" x="129.2" y="209" fill="#e6e8ee" textLength="236.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">wayback            120 names</text>
+<text class="t6" x="390.5" y="209" fill="#8b90a0" textLength="42.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve">16.6s</text>
+<text class="t7" x="61.7" y="230" fill="#8b90a0" textLength="160.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">... 10 more sources</text>
+<text class="t8" x="28.0" y="251" fill="#6aa8ff" textLength="25.3" lengthAdjust="spacingAndGlyphs" xml:space="preserve">[*]</text>
+<text class="t8" x="61.7" y="251" fill="#8b90a0" textLength="42.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve">00:32</text>
+<text class="t8" x="112.3" y="251" fill="#e6e8ee" textLength="92.7" lengthAdjust="spacingAndGlyphs" xml:space="preserve">DNS records</text>
+<text class="t9" x="28.0" y="272" fill="#6aa8ff" textLength="25.3" lengthAdjust="spacingAndGlyphs" xml:space="preserve">[*]</text>
+<text class="t9" x="61.7" y="272" fill="#8b90a0" textLength="42.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve">00:33</text>
+<text class="t9" x="112.3" y="272" fill="#e6e8ee" textLength="134.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">HTTP probing (8)</text>
+<text class="t10" x="61.7" y="314" fill="#e6e8ee" textLength="134.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">rest.vulnweb.com</text>
+<text class="t10" x="280.9" y="314" fill="#e6e8ee" textLength="564.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">200 Invicti Vulnerable REST API [Apache 2.4.25, Debian, PHP 7.1.26]</text>
+<text class="t11" x="61.7" y="335" fill="#e6e8ee" textLength="160.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">testasp.vulnweb.com</text>
+<text class="t11" x="280.9" y="335" fill="#e6e8ee" textLength="455.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">500 Internal server error [ASP.NET, Microsoft IIS 8.5]</text>
+<text class="t12" x="61.7" y="356" fill="#e6e8ee" textLength="185.5" lengthAdjust="spacingAndGlyphs" xml:space="preserve">testaspnet.vulnweb.com</text>
+<text class="t12" x="280.9" y="356" fill="#e6e8ee" textLength="421.5" lengthAdjust="spacingAndGlyphs" xml:space="preserve">500 No error message available [ASP.NET 2.0.50727]</text>
+<text class="t13" x="61.7" y="377" fill="#e6e8ee" textLength="160.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">testphp.vulnweb.com</text>
+<text class="t13" x="280.9" y="377" fill="#8b90a0" textLength="101.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">44.228.249.3</text>
+<text class="t14" x="61.7" y="398" fill="#8b90a0" textLength="134.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve">... 4 more hosts</text>
+<text class="t15" x="28.0" y="440" fill="#ffffff" font-weight="700" textLength="244.5" lengthAdjust="spacingAndGlyphs" xml:space="preserve">vulnweb.com: 8 hosts in 38.2s</text>
+<text class="t16" x="44.9" y="461" fill="#e6e8ee" textLength="25.3" lengthAdjust="spacingAndGlyphs" xml:space="preserve">DNS</text>
+<text class="t16" x="120.7" y="461" fill="#4cc38a" textLength="50.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">8 live</text>
+<text class="t16" x="171.3" y="461" fill="#e6e8ee" textLength="109.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">, 0 dangling,</text>
+<text class="t16" x="289.3" y="461" fill="#ff5a69" textLength="67.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">736 dead</text>
+<text class="t16" x="356.8" y="461" fill="#e6e8ee" textLength="295.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve">, 0 wildcard filtered, 0 unanswered</text>
+<text class="t17" x="44.9" y="482" fill="#e6e8ee" textLength="295.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve">HTTP     3 hosts with a web service</text>
+<text class="t18" x="44.9" y="503" fill="#e6e8ee" textLength="716.5" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Coverage the sources mostly name the same hosts, so few public ones should be missing</text>
+</g></svg>

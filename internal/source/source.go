@@ -54,9 +54,15 @@ type Info struct {
 	// Subzones is set when asking for a.example.com can return names that
 	// asking for example.com did not.
 	Subzones bool
-	Rate     int
-	Per      time.Duration
-	Timeout  time.Duration // budget for one whole run
+	// Unsteady marks a service that often refuses one request and answers the
+	// next. It gets more retries, and more time while few names are known.
+	Unsteady bool
+	// NoRetry marks a service whose terms ask not to press on once it limits
+	// requests: after HTTP 429 it is left alone for an hour, also for other domains.
+	NoRetry bool
+	Rate    int
+	Per     time.Duration
+	Timeout time.Duration // budget for one whole run
 }
 
 // Source is a provider of subdomain names.

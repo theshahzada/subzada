@@ -183,8 +183,9 @@ type base struct {
 	client *http.Client
 	wait   func(context.Context, time.Duration) error // replaced in tests
 
-	useMu sync.Mutex
-	use   Usage
+	useMu    sync.Mutex
+	unpriced string // a model that answered and whose price is not known
+	use      Usage
 }
 
 // Usage returns what was consumed so far.
@@ -215,6 +216,8 @@ func (b *base) declined(model string, in, out int) {
 	b.use.Output += out
 	if c, ok := cost(model, in, out); ok && b.base == defaults[Anthropic].base {
 		b.use.CostUSD += c
+	} else {
+		b.unpriced = model
 	}
 }
 
@@ -228,6 +231,8 @@ func (b *base) count(model string, in, out int) {
 	if c, ok := cost(model, in, out); ok && b.base == defaults[Anthropic].base {
 		b.use.CostUSD += c
 		b.use.Priced = true
+	} else {
+		b.unpriced = model
 	}
 }
 
@@ -302,6 +307,14 @@ func sleep(ctx context.Context, d time.Duration) error {
 func (b *base) do(ctx context.Context, req *http.Request) ([]byte, error) {
 	if u := b.Usage(); b.cfg.MaxCost > 0 && u.CostUSD >= b.cfg.MaxCost {
 		return nil, errBudget
+	}
+	if b.cfg.MaxCost > 0 && b.base == defaults[Anthropic].base {
+		b.useMu.Lock()
+		unknown := b.unpriced
+		b.useMu.Unlock()
+		if unknown != "" {
+			return nil, fmt.Errorf("stopped, because the price of %s is unknown and ai.max_cost cannot be kept; set it to 0 to go on without a limit", unknown)
+		}
 	}
 	for try := 0; ; try++ {
 		body, err := b.once(ctx, req)

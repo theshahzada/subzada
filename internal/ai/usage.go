@@ -3,6 +3,7 @@ package ai
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -80,13 +81,16 @@ var prices = map[string]struct{ in, out float64 }{
 	"claude-haiku-4-5":  {1, 5},
 }
 
+// dated is the date that services add to the name of a model.
+var dated = regexp.MustCompile(`[-@]20\d{6}$`)
+
 // cost estimates the price of one request, and reports whether it is known.
 func cost(model string, in, out int) (float64, bool) {
-	p, ok := prices[model]
+	p, ok := prices[dated.ReplaceAllString(model, "")]
 	if !ok {
 		return 0, false
 	}
-	if model == "claude-haiku-5-5" && in > 100_000 {
+	if strings.HasPrefix(model, "claude-haiku-5-5") && in > 100_000 {
 		p.in, p.out = 0.50, 2.50
 	}
 	return (float64(in)*p.in + float64(out)*p.out) / 1e6, true

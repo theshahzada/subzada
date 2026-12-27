@@ -110,6 +110,21 @@ func ParseRoot(raw string) (string, error) {
 	return d, nil
 }
 
+// Domain returns the domain that somebody registered for host. For names below
+// the suffix of a hosting service, such as github.io, that is the domain of the
+// service: its wildcard answers for them.
+func Domain(host string) (string, bool) {
+	suffix, icann := publicsuffix.PublicSuffix(host)
+	for !icann && strings.Contains(suffix, ".") {
+		suffix, icann = publicsuffix.PublicSuffix(Parent(suffix))
+	}
+	if !Under(host, suffix) {
+		return "", false
+	}
+	above := strings.TrimSuffix(host, "."+suffix)
+	return above[strings.LastIndexByte(above, '.')+1:] + "." + suffix, true
+}
+
 // Parent returns the zone directly above host ("a.b.c" gives "b.c").
 func Parent(host string) string {
 	_, p, _ := strings.Cut(host, ".")

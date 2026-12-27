@@ -38,6 +38,7 @@ type env struct {
 	home string
 	args []string // added to every scan
 	name []string // what the only source knows
+	dns  []*testdns.Server
 }
 
 func newEnv(t *testing.T) *env {
@@ -48,6 +49,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(srv.Close)
 	d1, d2 := testdns.Start(t, zoneText), testdns.Start(t, zoneText)
 	e.app = &App{Version: "v1.2.3", Endpoints: map[string]string{"anubis": srv.URL}}
+	e.dns = []*testdns.Server{d1, d2}
 	e.args = []string{"--sources", "anubis", "--resolvers", d1.Addr + "," + d2.Addr}
 	return e
 }
@@ -272,7 +274,7 @@ func TestSourcesCommand(t *testing.T) {
 	e := newEnv(t)
 	t.Setenv("SUBZADA_KEY_SHODAN", "top-secret-value")
 	out, _, code := e.run("sources")
-	if code != 0 || strings.Contains(out, "top-secret") || !strings.Contains(out, "set (1)") || !strings.Contains(out, "of 42 sources") {
+	if code != 0 || strings.Contains(out, "top-secret") || !strings.Contains(out, "set (1)") || !strings.Contains(out, "of 49 sources") {
 		t.Errorf("%d %s", code, out)
 	}
 	if out, _, code := e.run("sources", "test", "-s", "anubis"); code != 0 || !strings.Contains(out, "ok") || !strings.Contains(out, "3 names") {
@@ -401,11 +403,16 @@ func TestTableIsSafeAndReadable(t *testing.T) {
 		{Name: "admin.example.com", Status: model.Live, Priority: "high", Reasons: []string{"administration name"}, New: true,
 			HTTP: []model.HTTP{{URL: "https://admin.example.com/", StatusCode: 200, Title: "a\x1b]0;owned\x07b\nc", Tech: []string{"nginx"}}}},
 		{Name: "old.example.com", Status: model.Dangling, Priority: "high", CNAME: []string{"gone.example.net"}},
+		{Name: "plain.example.com", Status: model.Live, Priority: "low", Confidence: model.Confirmed, A: []string{"192.0.2.1"}},
+		{Name: "maybe.example.com", Status: model.Live, Priority: "low", Confidence: model.Likely, A: []string{"192.0.2.2"}},
 	}}
 	var b bytes.Buffer
 	(&ui{}).table(&b, r, 100)
 	if got := b.String(); strings.ContainsAny(got, "\x1b\x07") || !strings.Contains(got, "HIGH + admin.example.com") || !strings.Contains(got, "dangling -> gone.example.net") {
 		t.Errorf("%q", got)
+	}
+	if got := b.String(); strings.Contains(got, "low") || strings.Contains(got, model.Confirmed) || !strings.Contains(got, "likely 192.0.2.2") {
+		t.Errorf("the label says the wrong thing: %q", got)
 	}
 	for _, l := range strings.Split(b.String(), "\n") {
 		if len(l) > 100 {
@@ -494,5 +501,53 @@ func TestKnownNamesFromAPipe(t *testing.T) {
 	out, errs, code := e.runCtx(t.Context(), "later.example.com and invented.example.com\n", append(e.args, "-d", "example.com", "--known", "-")...)
 	if code != 0 || !strings.Contains(out, "later.example.com") || strings.Contains(out, "invented") {
 		t.Errorf("%d %s %s", code, out, errs)
+	}
+}
+
+func TestExitCodeWhenEverySourceFails(t *testing.T) {
+	e := newEnv(t)
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "down", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(down.Close)
+	e.app.Endpoints["anubis"] = down.URL
+	for _, mode := range [][]string{{"--passive"}, nil} {
+		out, errOut, code := e.scan(append([]string{"-d", "example.com", "--json"}, mode...)...)
+		if code != exitNoSources {
+			t.Errorf("%v: code %d, want %d; %s", mode, code, exitNoSources, errOut)
+		}
+		if !strings.Contains(errOut, "every source failed") {
+			t.Errorf("%v: the warning is missing: %s", mode, errOut)
+		}
+		var doc struct {
+			Scans []model.Result `json:"scans"`
+		}
+		if err := json.Unmarshal([]byte(out), &doc); err != nil || len(doc.Scans) != 1 || !doc.Scans[0].SourcesFailed {
+			t.Errorf("%v: the results must still be written and say so: %v %q", mode, err, out)
+		}
+	}
+}
+
+func TestProfileIsShownAndFlagsWin(t *testing.T) {
+	e := newEnv(t)
+	_, errOut, code := e.scan("-d", "example.com", "--profile", "redteam", "--no-history")
+	if code != 0 || !strings.Contains(errOut, "Profile redteam sets all_sources: true, dns_rate: 20, dns_workers: 10.") ||
+		!strings.Contains(errOut, "This scan checks the names it finds with public resolvers only.") {
+		t.Errorf("%d\n%s", code, errOut)
+	}
+	// --probe=false wins over the profile, and the description follows it.
+	_, errOut, code = e.scan("-d", "example.com", "--profile", "bugbounty", "--probe=false", "--no-history")
+	if code != 0 || !strings.Contains(errOut, "This scan guesses names. Options on the command line win") {
+		t.Errorf("%d\n%s", code, errOut)
+	}
+}
+
+func TestAgentsCannotUseProfiles(t *testing.T) {
+	e := newEnv(t)
+	for _, p := range []string{"pentest", "deep", "bugbounty"} {
+		m := e.talkScan(t, fmt.Sprintf(`{"domain":"example.com","mode":%q}`, p), "--allow-active")["1"]
+		if _, failed := toolText(m); !failed {
+			t.Errorf("an agent could start a scan with the profile %s", p)
+		}
 	}
 }

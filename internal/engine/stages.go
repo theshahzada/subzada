@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/theshahzada/subzada/internal/model"
 	"github.com/theshahzada/subzada/internal/names"
@@ -50,22 +51,25 @@ func (s *scan) plan(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	o.ZoneChecks, o.Probe, o.Network, o.Scripts = true, true, true, true
-	if s.wild.IsWildcard(ctx, s.root) {
+	o.ZoneChecks, o.Probe, o.Network, o.Scripts = !o.Off["zone-checks"], !o.Off["probe"], !o.Off["network"], !o.Off["scripts"]
+	if o.Off["brute"] {
+		o.Brute = false
+		s.decide("no brute force, as you asked")
+	} else if s.wild.IsWildcard(ctx, s.root) {
 		s.decide("no brute force, because " + s.root + " answers for every name")
 	} else {
 		o.Brute = true
 		s.decide(fmt.Sprintf("brute force with the first %d words", min(firstWords, len(s.Words))))
 	}
-	if numbered > 0 || live >= 5 {
+	if !o.Off["permute"] && (numbered > 0 || live >= 5) {
 		o.Permute = true
 		s.decide(fmt.Sprintf("variations of names, because %s known, %d with numbers or dashes", plural(live, "host"), numbered))
 	}
-	if z := s.zones(nil, 1); len(z) > 0 {
+	if z := s.zones(nil, 1); len(z) > 0 && !o.Off["recursive"] {
 		o.Recursive = true
 		s.decide("recursion, because there are sub-zones such as " + z[0].name)
 	}
-	if dead > 0 {
+	if dead > 0 && !o.Off["vhosts"] {
 		o.VHosts = true
 		s.decide(fmt.Sprintf("virtual hosts, because sources know %s without DNS", plural(dead, "name")))
 	}
@@ -133,6 +137,47 @@ func (s *scan) reverse(ctx context.Context) {
 		s.Observer.Tick(s.root, 1)
 	})
 	s.resolveFresh(ctx, srcReverse, found)
+	s.namesOfAddresses(ctx, l)
+}
+
+// ipNameWorkers keeps the questions to the address service polite.
+const ipNameWorkers = 4
+
+// maxIPNames limits the addresses that are sent to the address service.
+const maxIPNames = 250
+
+// namesOfAddresses asks a service without a key which host names it saw on
+// the addresses of the hosts found: other names on the same servers, often
+// ones that no source lists. Names outside the domain are dropped.
+func (s *scan) namesOfAddresses(ctx context.Context, addrs []string) {
+	if s.IPNames == nil || len(addrs) == 0 || ctx.Err() != nil {
+		return
+	}
+	addrs = addrs[:min(len(addrs), maxIPNames)]
+	s.Observer.Phase(s.root, "host names seen on the addresses", len(addrs))
+	var mu sync.Mutex
+	var found []string
+	var failures atomic.Int64
+	forEach(ctx, addrs, ipNameWorkers, func(a string) {
+		defer s.Observer.Tick(s.root, 1)
+		if failures.Load() >= 5 {
+			return // the service is down or refuses us; do not insist
+		}
+		l, err := s.IPNames(ctx, a)
+		if err != nil {
+			failures.Add(1)
+			return
+		}
+		mu.Lock()
+		for _, n := range l {
+			found = append(found, names.Extract(n, s.root)...)
+		}
+		mu.Unlock()
+	})
+	if failures.Load() >= 5 {
+		s.warn("the address service stopped answering, so some host names on shared servers may be missing")
+	}
+	s.resolveFresh(ctx, srcIPNames, found)
 }
 
 // networks notes who announces the addresses of each host.
@@ -203,7 +248,7 @@ func (s *scan) findStorage(ctx context.Context) {
 		return
 	}
 	o := &s.Options
-	if o.Auto && !o.Cloud {
+	if o.Auto && !o.Cloud && !o.Off["cloud"] {
 		o.Cloud = true
 		s.decide("access to cloud storage, because the target uses " + plural(len(at), "bucket"))
 	}

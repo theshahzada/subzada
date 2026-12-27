@@ -105,3 +105,14 @@ func FuzzNormalize(f *testing.F) {
 		}
 	})
 }
+
+func TestDomain(t *testing.T) {
+	for in, want := range map[string]string{
+		"a.b.example.com": "example.com", "example.com": "example.com", "x.example.co.uk": "example.co.uk", "co.uk": "", "com": "",
+		"me.github.io": "github.io", "a.me.github.io": "github.io", "b.s3.eu-west-1.amazonaws.com": "amazonaws.com", "host.internal": "host.internal",
+	} {
+		if got, ok := Domain(in); got != want || ok != (want != "") {
+			t.Errorf("%s: %q %v, want %q", in, got, ok, want)
+		}
+	}
+}

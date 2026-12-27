@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/theshahzada/subzada/internal/model"
@@ -23,7 +24,24 @@ const thinYield = 25
 // time to theirs.
 const widenAfter = 8 * time.Second
 
-var errSlow = errors.New("too slow: no names yet while others had answered")
+var (
+	errSlow  = errors.New("too slow: no names yet while others had answered")
+	errStale = errors.New("stopped: nothing new for a while")
+	errAgree = errors.New(Agreed)
+)
+
+// Agreed is the reason given for a source that RunUntil did not wait for.
+const Agreed = "not waited for: the other sources agree"
+
+// A scan may end its passive stage early when the caller says that the sources
+// agree, but not before this time, nor before this many sources have answered.
+const (
+	agreeAfter   = 6 * time.Second
+	agreeSources = 4
+	// Without an answer from a certificate source, it takes more of both.
+	agreeAfterNoLogs   = 15 * time.Second
+	agreeSourcesNoLogs = 6
+)
 
 // RunnerConfig configures a Runner.
 type RunnerConfig struct {
@@ -36,8 +54,11 @@ type RunnerConfig struct {
 	Timeout time.Duration     // overrides every source's own budget when set
 	// Patience ends a source that has not delivered a single name after this
 	// time although others have. 0 means to wait for the source's own limit.
+	// Unsteady sources also end when this time has passed since the start of
+	// the scan and no source has said anything new for half of it.
 	Patience time.Duration
 	widen    time.Duration // for tests; 0 means widenAfter
+	agree    time.Duration // for tests; 0 means agreeAfter
 	Retries  int
 	Backoff  time.Duration // first retry delay; 0 means one second
 	Agent    string
@@ -50,6 +71,7 @@ type RunnerConfig struct {
 type Runner struct {
 	cfg      RunnerConfig
 	limiters map[string]*rate.Limiter
+	refused  map[string]*atomic.Int64 // for the sources marked NoRetry
 }
 
 // Observer receives source events. Calls may come from several goroutines.
@@ -67,7 +89,7 @@ func NewRunner(cfg RunnerConfig) (*Runner, error) {
 		cfg.Backoff = time.Second
 	}
 	known := map[string]bool{}
-	r := &Runner{cfg: cfg, limiters: map[string]*rate.Limiter{}}
+	r := &Runner{cfg: cfg, limiters: map[string]*rate.Limiter{}, refused: map[string]*atomic.Int64{}}
 	for _, s := range cfg.Sources {
 		in := s.Info()
 		if known[in.Name] {
@@ -82,6 +104,9 @@ func NewRunner(cfg RunnerConfig) (*Runner, error) {
 			}
 		}
 		r.limiters[in.Name] = rate.New(n, per, 1)
+		if in.NoRetry {
+			r.refused[in.Name] = new(atomic.Int64)
+		}
 	}
 	for _, list := range [][]string{cfg.Only, cfg.Exclude} {
 		for _, n := range list {
@@ -134,6 +159,17 @@ func (r *Runner) Sources() []Source { return r.cfg.Sources }
 // source. emit is called concurrently. With subzone set, only sources that
 // return extra names for a sub-zone take part.
 func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func(source, name string) bool, obs Observer) []model.SourceReport {
+	return r.RunUntil(ctx, domain, subzone, emit, obs, nil)
+}
+
+// RunUntil is Run with a way to end early. agreed reports whether the names
+// found so far suggest that few are missing. The sources that are still running
+// are then stopped, which does not count against them. It is not asked when
+// Patience is 0. While no certificate source has answered, it is asked later
+// and only when more of the others have: those logs are the most complete record.
+func (r *Runner) RunUntil(outer context.Context, domain string, subzone bool, emit func(source, name string) bool, obs Observer, agreed func() bool) []model.SourceReport {
+	ctx, end := context.WithCancelCause(outer)
+	defer end(nil)
 	var (
 		mu      sync.Mutex
 		wg      sync.WaitGroup
@@ -168,16 +204,56 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 		reserve = keep
 		return out
 	}
+	begun, fresh := time.Now(), time.Now() // fresh: when a source last gave a name that none had given before
+	seen := map[string]struct{}{}
 	answered := 0
+	category, named := map[string]Category{}, map[Category]bool{} // named: has given a name
+	for _, s := range r.cfg.Sources {
+		category[s.Info().Name] = s.Info().Category
+	}
 	// count passes names on and keeps the total up to date while sources run.
 	count := func(source, name string) bool {
 		ok := emit(source, name)
 		if ok {
 			mu.Lock()
 			found++
+			named[category[source]] = true
+			if n := strings.ToLower(strings.TrimSuffix(name, ".")); !has(seen, n) {
+				seen[n] = struct{}{}
+				fresh = time.Now()
+			}
 			mu.Unlock()
 		}
 		return ok
+	}
+	logs := true // whether a certificate source has answered, if there is one
+	for _, s := range plan.primary {
+		logs = logs && s.Info().Category != CT
+	}
+	if agreed != nil && r.cfg.Patience > 0 {
+		after, late := agreeAfter, agreeAfterNoLogs
+		if r.cfg.agree > 0 {
+			after, late = r.cfg.agree, r.cfg.agree*3
+		}
+		go func() {
+			t := time.NewTicker(after / 20)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					mu.Lock()
+					took := time.Since(begun)
+					ask := took >= after && answered >= agreeSources && logs || took >= late && answered >= agreeSourcesNoLogs
+					mu.Unlock()
+					if ask && agreed() {
+						end(errAgree)
+						return
+					}
+				}
+			}
+		}()
 	}
 	started := 0
 	// others reports whether a silent source is the odd one out. When most
@@ -191,6 +267,24 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 		}
 		// Two sources that answered without knowing a name are an answer too.
 		return found > 0 || answered >= 2
+	}
+	// few reports whether little is known yet, so that every name counts.
+	few := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return found < thinYield
+	}
+	// stale reports whether waiting for the slow services has stopped paying.
+	// When little is known, they get half as long again.
+	stale := func() bool {
+		long := r.cfg.Patience
+		if few() {
+			long += long / 2
+		}
+		mu.Lock()
+		quiet := time.Since(begun) >= long && time.Since(fresh) >= r.cfg.Patience/2
+		mu.Unlock()
+		return quiet && others(false)
 	}
 	running := 0
 	idle := make(chan struct{}, 1) // signals that no source is running
@@ -211,11 +305,14 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 					}
 				}
 			}()
-			rep, slow := r.runOne(ctx, s, domain, count, others, obs)
+			rep, slow := r.runOne(ctx, s, domain, count, others, few, stale, obs)
 			report(rep)
 			mu.Lock()
 			if rep.Status == "ok" {
 				answered++
+			}
+			if rep.Status == "ok" || rep.Status == "partial" {
+				logs = logs || s.Info().Category == CT
 			}
 			var next []Source
 			if rep.Status == "failed" && !slow && ctx.Err() == nil {
@@ -237,11 +334,14 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 	if len(plan.primary) > 0 {
 		select {
 		case <-idle:
+		case <-ctx.Done():
 		case <-time.After(widen):
 			mu.Lock()
 			var next []Source
-			if found < thinYield && running > 0 && ctx.Err() == nil {
-				next = take(func(Info) bool { return true })
+			if running > 0 && ctx.Err() == nil {
+				// A category that is silent altogether gets its reserve now and
+				// not after its slowest source has given up.
+				next = take(func(i Info) bool { return found < thinYield || !named[i.Category] })
 			}
 			mu.Unlock()
 			for _, s := range next {
@@ -250,8 +350,8 @@ func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func
 		}
 	}
 	wg.Wait()
-	if len(reserve) > 0 && ctx.Err() == nil {
-		if found < thinYield {
+	if len(reserve) > 0 && outer.Err() == nil {
+		if found < thinYield && ctx.Err() == nil {
 			for _, s := range take(func(Info) bool { return true }) {
 				start(s)
 			}
@@ -312,6 +412,11 @@ func (r *Runner) plan(subzone bool) plan {
 	return p
 }
 
+func has(m map[string]struct{}, k string) bool {
+	_, ok := m[k]
+	return ok
+}
+
 func set(l []string) map[string]bool {
 	m := make(map[string]bool, len(l))
 	for _, x := range l {
@@ -320,7 +425,7 @@ func set(l []string) map[string]bool {
 	return m
 }
 
-func (r *Runner) runOne(parent context.Context, s Source, domain string, emit func(source, name string) bool, others func(again bool) bool, obs Observer) (rep model.SourceReport, slow bool) {
+func (r *Runner) runOne(parent context.Context, s Source, domain string, emit func(source, name string) bool, others func(again bool) bool, few, stale func() bool, obs Observer) (rep model.SourceReport, slow bool) {
 	found := 0
 	in := s.Info()
 	if obs != nil {
@@ -338,14 +443,14 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 	var mu sync.Mutex
 	if r.cfg.Patience > 0 {
 		wait := r.cfg.Health.patience(in.Name, r.cfg.Patience)
-		if r.cfg.Health.Failing(in.Name) {
+		if r.cfg.Health.Failing(in.Name) && !in.Unsteady {
 			wait /= 3 // it gets a chance to recover, but not much time
 		}
 		check := func(again bool) {
 			mu.Lock()
 			silent := found == 0
 			mu.Unlock()
-			if silent && others(again) {
+			if silent && !(in.Unsteady && !again && few()) && others(again) {
 				stop(errSlow)
 			}
 		}
@@ -353,11 +458,30 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 		defer first.Stop()
 		second := time.AfterFunc(2*wait, func() { check(true) })
 		defer second.Stop()
+		if in.Unsteady {
+			done := make(chan struct{})
+			defer close(done)
+			go func() {
+				t := time.NewTicker(r.cfg.Patience / 30)
+				defer t.Stop()
+				for {
+					select {
+					case <-done:
+						return
+					case <-t.C:
+						if stale() {
+							stop(errStale)
+							return
+						}
+					}
+				}
+			}()
+		}
 	}
 	seen := map[string]struct{}{}
 	q := &Query{
 		Domain: domain, keys: r.cfg.Keys[in.Name], client: r.cfg.Client, limiter: r.limiters[in.Name],
-		retries: r.cfg.Retries, backoff: r.cfg.Backoff, agent: r.cfg.Agent,
+		retries: r.cfg.Retries, unsteady: in.Unsteady, backoff: r.cfg.Backoff, agent: r.cfg.Agent, refused: r.refused[in.Name],
 		emit: func(name string) {
 			mu.Lock()
 			_, dup := seen[name]
@@ -378,6 +502,8 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 	if ctx.Err() != nil && parent.Err() == nil && err != nil {
 		if err = context.DeadlineExceeded; errors.Is(context.Cause(ctx), errSlow) {
 			err, slow = errSlow, true
+		} else if errors.Is(context.Cause(ctx), errStale) {
+			err, slow = errStale, true
 		}
 	}
 	rep = model.SourceReport{
@@ -386,6 +512,9 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 	}
 	if err != nil {
 		rep.Reason, rep.Status = Reason(err), "failed"
+		if errors.Is(context.Cause(parent), errAgree) {
+			rep.Reason, rep.Status = errAgree.Error(), "skipped"
+		}
 		if found > 0 {
 			rep.Status = "partial"
 		}

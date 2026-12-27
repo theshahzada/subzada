@@ -76,6 +76,10 @@ type Options struct {
 	MaxTime     time.Duration `yaml:"max_time"`
 	History     bool          `yaml:"history"`
 	HistoryKeep int           `yaml:"history_keep"`
+
+	// Off names the stages that the user switched off explicitly, by their
+	// flags. The automatic mode leaves them alone.
+	Off map[string]bool `yaml:"-"`
 }
 
 // Default returns the standard settings: passive sources, DNS validation and
@@ -90,6 +94,19 @@ func Default() Options {
 	}
 }
 
+// OnlyStages puts the choice of stages back to the standard, so that the
+// caller's mode means the same for everybody. Limits, resolvers, sources and
+// the like stay as the user set them.
+func (o *Options) OnlyStages() {
+	d := Default()
+	o.Resolve, o.WildcardMode = true, d.WildcardMode
+	for _, p := range []*bool{&o.Brute, &o.Permute, &o.ZoneChecks, &o.Recursive, &o.Probe, &o.Records, &o.Network,
+		&o.VHosts, &o.Scripts, &o.Cloud, &o.Auto, &o.Learn} {
+		*p = false
+	}
+	o.AIGuesses, o.Screenshots = 0, ""
+}
+
 // builtinProfiles are written as YAML so that they double as examples.
 var builtinProfiles = map[string]string{
 	"passive":  "resolve: false",
@@ -97,6 +114,89 @@ var builtinProfiles = map[string]string{
 	"gentle":   "{dns_rate: 30, dns_workers: 20, probe_rate: 3, probe_workers: 3, parallel_domains: 1}",
 	"deep": "{brute: true, permute: true, zone_checks: true, recursive: true, probe: true, network: true, vhosts: true, scripts: true, cloud: true, all_sources: true, " +
 		"depth: 3, recursive_zones: 10, permutations: 20000, learn: true, ports: [443, 80, 8443, 8080]}",
+	// Names for usual kinds of work. They only switch existing options on or
+	// off and set rates; none touches what may be scanned.
+	"bugbounty": "{permute: true, learn: true, probe: true, dns_rate: 50, dns_workers: 50, probe_rate: 5, probe_workers: 5, parallel_domains: 1}",
+	"pentest":   "{brute: true, permute: true, learn: true, recursive: true, zone_checks: true, probe: true, vhosts: true, network: true}",
+	"redteam":   "{all_sources: true, dns_rate: 20, dns_workers: 10}",
+}
+
+// profileKeys are the only settings that a built-in profile may change: which
+// stages run, how many guesses, and how fast. Scope, exclusions, headers,
+// proxies and probing of internal addresses are never part of one.
+var profileKeys = map[string]bool{
+	"resolve": true, "brute": true, "permute": true, "zone_checks": true, "recursive": true, "probe": true, "network": true,
+	"vhosts": true, "scripts": true, "cloud": true, "all_sources": true, "learn": true, "depth": true, "recursive_zones": true,
+	"permutations": true, "ports": true, "dns_rate": true, "dns_workers": true, "probe_rate": true, "probe_workers": true,
+	"parallel_domains": true,
+}
+
+// ProfileSettings lists the settings that a profile sets, as key: value, in
+// the order the profile has them. A profile of the user can hold secrets, such
+// as a password in the proxy address or a token in a header, so only the
+// values of profileKeys are shown; the others are named without their value.
+func (f *File) ProfileSettings(profile string) ([]string, error) {
+	n, err := f.profileNode(profile)
+	if err != nil {
+		return nil, err
+	}
+	m := &n
+	if m.Kind == yaml.DocumentNode && len(m.Content) > 0 {
+		m = m.Content[0]
+	}
+	var out []string
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if !profileKeys[m.Content[i].Value] {
+			out = append(out, m.Content[i].Value+" (value not shown)")
+			continue
+		}
+		v, err := yaml.Marshal(m.Content[i+1])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m.Content[i].Value+": "+strings.Join(strings.Fields(string(v)), " "))
+	}
+	return out, nil
+}
+
+func (f *File) profileNode(profile string) (yaml.Node, error) {
+	if n, ok := f.Profiles[profile]; ok {
+		return n, nil
+	}
+	src, ok := builtinProfiles[profile]
+	if !ok {
+		return yaml.Node{}, fmt.Errorf("unknown profile %q: available are %s", profile, strings.Join(f.ProfileNames(), ", "))
+	}
+	var n yaml.Node
+	return n, yaml.Unmarshal([]byte(src), &n)
+}
+
+// Contacts describes in words what options make Subzada send to the target and
+// what they guess, so that a profile can say so when it is used.
+func (o Options) Contacts() []string {
+	var out []string
+	if !o.Resolve {
+		return []string{"asks only the passive sources, nothing goes to the target"}
+	}
+	if o.Brute || o.Permute || o.Learn || o.AIGuesses > 0 {
+		out = append(out, "guesses names")
+	}
+	if o.ZoneChecks {
+		out = append(out, "asks the domain's name servers for zone transfers")
+	}
+	if o.Probe || o.VHosts || o.Scripts || o.Screenshots != "" {
+		out = append(out, "sends HTTP requests to the hosts it finds")
+	}
+	if o.Network {
+		out = append(out, "asks public services about the addresses it finds")
+	}
+	if o.Cloud {
+		out = append(out, "asks cloud providers about the storage it finds")
+	}
+	if len(out) == 0 {
+		out = append(out, "checks the names it finds with public resolvers only")
+	}
+	return out
 }
 
 // File is the configuration file.
@@ -106,7 +206,8 @@ type File struct {
 	Rates    map[string]string    `yaml:"rates"`
 	Profiles map[string]yaml.Node `yaml:"profiles"`
 	Webhooks Strings              `yaml:"webhooks"`
-	AI       ai.Config            `yaml:"ai"` // optional language model
+	Exclude  Strings              `yaml:"exclude"` // hosts that no scan may touch
+	AI       ai.Config            `yaml:"ai"`      // optional language model
 }
 
 // WebhookURLs returns the addresses that --notify posts to. The variable
@@ -178,21 +279,14 @@ func (f *File) Options(profile string) (Options, error) {
 	if profile == "" {
 		return o, nil
 	}
-	if n, ok := f.Profiles[profile]; ok {
-		if err := overlay(&o, n); err != nil {
-			return o, fmt.Errorf("profile %s: %w", profile, err)
-		}
-		return o, nil
-	}
-	src, ok := builtinProfiles[profile]
-	if !ok {
-		return o, fmt.Errorf("unknown profile %q: available are %s", profile, strings.Join(f.ProfileNames(), ", "))
-	}
-	var n yaml.Node
-	if err := yaml.Unmarshal([]byte(src), &n); err != nil {
+	n, err := f.profileNode(profile)
+	if err != nil {
 		return o, err
 	}
-	return o, overlay(&o, n)
+	if err := overlay(&o, n); err != nil {
+		return o, fmt.Errorf("profile %s: %w", profile, err)
+	}
+	return o, nil
 }
 
 // overlay sets only the fields that n mentions, and rejects unknown ones.

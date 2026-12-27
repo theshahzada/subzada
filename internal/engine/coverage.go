@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"time"
 
 	"github.com/theshahzada/subzada/internal/model"
 )
@@ -32,7 +33,9 @@ func coverage(hosts []*model.Host, passive map[string]bool) *model.Coverage {
 	samples := map[string]bool{}
 	c := &model.Coverage{}
 	for _, h := range hosts {
-		if !h.Status.Exists() {
+		// A name without an address is no host, and some domains have hundreds
+		// of them that a single source knows.
+		if h.Status != model.Live && h.Status != model.Dangling {
 			continue
 		}
 		n := 0
@@ -59,4 +62,42 @@ func coverage(hosts []*model.Host, passive map[string]bool) *model.Coverage {
 	m, q1, q2 := float64(c.Sources), float64(c.Once), float64(c.Twice)
 	c.Estimated = c.Observed + int(math.Round((m-1)/m*q1*(q1-1)/(2*(q2+1))))
 	return c
+}
+
+// quiet is how long no new host may have turned up before the sources can be
+// said to agree.
+const quiet = 3 * time.Second
+
+// smallDomain is the number of hosts below which the estimate alone is too
+// coarse: with six hosts, one that a single source knows is a sign of more.
+const smallDomain = 25
+
+// agreed reports whether waiting for more sources is unlikely to pay: every
+// name is checked, no host was new lately, and the overlap of the sources
+// suggests that at most one host, or one in twenty, is missing. On a small
+// domain, two sources must know every host. When the sources know different
+// hosts, the slow ones are worth the wait.
+func (s *scan) agreed() bool {
+	if s.pending.Load() > 0 {
+		return false
+	}
+	passive := s.passiveSources()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if time.Since(s.lastHost) < quiet {
+		return false
+	}
+	hosts := make([]*model.Host, 0, len(s.hosts))
+	for _, h := range s.hosts {
+		if !h.Reportable() {
+			continue
+		}
+		c := model.Host{Status: h.Status}
+		for src := range h.sources {
+			c.Sources = append(c.Sources, src)
+		}
+		hosts = append(hosts, &c)
+	}
+	c := coverage(hosts, passive)
+	return c != nil && c.Complete() && (c.Observed >= smallDomain || c.Once == 0)
 }

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -164,5 +166,40 @@ func TestScriptsAndStorage(t *testing.T) {
 	}
 	if len(r.Storage) != 1 || r.Storage[0].Name != "acme-img" || r.Storage[0].Access != "" || !slices.Contains(r.Storage[0].Hosts, "www.example.com") {
 		t.Errorf("storage: %+v", r.Storage)
+	}
+}
+
+func TestAutomaticModeRespectsWhatIsOff(t *testing.T) {
+	e := newEngine(t, func(o *config.Options) {
+		o.Auto = true
+		o.Off = map[string]bool{"brute": true, "permute": true, "zone-checks": true, "probe": true, "recursive": true, "vhosts": true, "network": true, "scripts": true, "cloud": true}
+	}, src("one", source.PDNS, "www.example.com", "db-1.example.com", "dead.example.com"))
+	r := e.scan(t)
+	if !slices.Equal(r.Modes, []string{"passive", "resolve", "auto"}) {
+		t.Errorf("modes %v", r.Modes)
+	}
+}
+
+func TestNamesSeenOnAddresses(t *testing.T) {
+	zone := routedZone + "shared-only.example.com. A 8.8.4.4\n"
+	e := newEngine(t, func(o *config.Options) { o.Network = true }, src("one", source.PDNS, "www.example.com", "office.example.com"))
+	e.use(t, zone)
+	var asked sync.Map
+	e.IPNames = func(_ context.Context, ip string) ([]string, error) {
+		asked.Store(ip, true)
+		if ip == "8.8.8.8" {
+			return []string{"shared-only.example.com", "unrelated.example.org"}, nil
+		}
+		return nil, nil
+	}
+	r := e.scan(t)
+	if h := find(r, "shared-only.example.com"); h == nil || !slices.Contains(h.Sources, "internetdb") {
+		t.Errorf("name from the address service: %+v", h)
+	}
+	if find(r, "unrelated.example.org") != nil {
+		t.Error("a name outside the domain was kept")
+	}
+	if _, ok := asked.Load("10.1.2.3"); ok {
+		t.Error("an internal address was sent to the service")
 	}
 }

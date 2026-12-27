@@ -160,3 +160,23 @@ func TestCheck(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestCostLimitNeedsAPrice(t *testing.T) {
+	for model, want := range map[string]struct {
+		known bool
+		in    int
+	}{"claude-opus-5-6-20260901": {true, 0}, "claude-opus-5-6@20260901": {true, 0}, "claude-haiku-5-5": {true, 200_000}, "claude-new-9": {false, 0}, "claude-opus-5-60": {false, 0}} {
+		if _, ok := cost(model, want.in, 1000); ok != want.known {
+			t.Errorf("price of %s known: %v", model, ok)
+		}
+	}
+	a, _ := cost("claude-haiku-5-5-20260901", 200_000, 0)
+	if b, _ := cost("claude-haiku-5-5", 200_000, 0); a != b || a == 0 {
+		t.Errorf("a long prompt costs %v or %v", a, b)
+	}
+	b := &base{cfg: Config{MaxCost: 1}, base: defaults[Anthropic].base}
+	b.count("claude-new-9", 10, 10)
+	if _, err := b.do(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "claude-new-9") {
+		t.Errorf("asked again without knowing the price: %v", err)
+	}
+}

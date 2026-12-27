@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/theshahzada/subzada/internal/model"
 	"github.com/theshahzada/subzada/internal/source"
@@ -58,7 +60,7 @@ func TestCoverage(t *testing.T) {
 	passive := map[string]bool{"a": true, "b": true, "c": true}
 	host := func(sources ...string) *model.Host { return &model.Host{Status: model.Live, Sources: sources} }
 	hosts := []*model.Host{host("a"), host("b"), host("c"), host("a", "bruteforce"), host("a", "b"), host("a", "b", "c"), host("bruteforce"),
-		{Status: model.Dead, Sources: []string{"a"}}}
+		{Status: model.Dead, Sources: []string{"a"}}, {Status: model.NoAddress, Sources: []string{"b"}}}
 	// 6 observed, 4 by one source, 1 by two: 6 + 2/3 * 4*3/(2*2) = 8
 	if c := coverage(hosts, passive); c == nil || *c != (model.Coverage{Observed: 6, Estimated: 8, Sources: 3, Once: 4, Twice: 1}) {
 		t.Errorf("%+v", c)
@@ -93,5 +95,47 @@ func TestCoverageOnSimulatedSources(t *testing.T) {
 	}
 	if mean := float64(total) / rounds; mean < 292 || mean > 308 {
 		t.Errorf("mean estimate %.1f for 300 hosts", mean)
+	}
+}
+
+// Only sources that name the same hosts, with every name checked and nothing
+// new for a while, are reason enough to stop waiting.
+func TestSourcesAgree(t *testing.T) {
+	e := newEngine(t, nil, src("a", source.PDNS), src("b", source.PDNS), src("c", source.CT))
+	build := func(status model.Status, lists ...string) *scan {
+		s := &scan{Engine: e.Engine, hosts: map[string]*host{}, lastHost: time.Now().Add(-time.Minute)}
+		for i, l := range lists {
+			n := fmt.Sprintf("h%d.example.com", i)
+			h := &host{Host: model.Host{Name: n, Status: status}, sources: map[string]bool{}}
+			for _, x := range strings.Split(l, "") {
+				h.sources[x] = true
+			}
+			s.hosts[n] = h
+		}
+		return s
+	}
+	same := []string{"abc", "abc", "ab", "bc", "bc", "ac"}
+	large := slices.Repeat([]string{"abc", "ab"}, 15)
+	for _, c := range []struct {
+		name string
+		s    *scan
+		set  func(*scan)
+		want bool
+	}{
+		{"the same hosts", build(model.Live, same...), nil, true},
+		{"a small domain with a host that one source knows", build(model.Live, append(same, "a")...), nil, false},
+		{"a large domain with one", build(model.Live, append(large, "a")...), nil, true},
+		{"different hosts", build(model.Live, "a", "a", "b", "b", "c", "abc"), nil, false},
+		{"too few hosts", build(model.Live, "abc", "abc"), nil, false},
+		{"dead names", build(model.Dead, same...), nil, false},
+		{"names left to check", build(model.Live, same...), func(s *scan) { s.pending.Store(1) }, false},
+		{"a new host just now", build(model.Live, same...), func(s *scan) { s.lastHost = time.Now() }, false},
+	} {
+		if c.set != nil {
+			c.set(c.s)
+		}
+		if got := c.s.agreed(); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
 	}
 }

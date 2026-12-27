@@ -67,7 +67,7 @@ func TestAgentCannotLeaveItsLimits(t *testing.T) {
 		t.Error("the configuration changed")
 	}
 	// Names are data for a file, never options.
-	inject := e.talkScan(t, `{"domain":"example.com","mode":"standard","names":["--ai","-o","x\n--notify","www.example.org","$(whoami).example.com"]}`)
+	inject := e.talkScan(t, `{"domain":"example.com","mode":"standard","names":["--ai","-o","x\n--notify","www.example.org","$(whoami).example.com"]}`, "--allow-active")
 	if text, _ := toolText(inject["1"]); !strings.Contains(text, `"exist":[]`) {
 		t.Error(text)
 	}
@@ -145,9 +145,9 @@ func (p patient) Read(b []byte) (int, error) {
 }
 
 // talkScan asks for one scan of example.com, which is allowed, and waits for it.
-func (e *env) talkScan(t *testing.T, args string) map[string]map[string]any {
+func (e *env) talkScan(t *testing.T, args string, flags ...string) map[string]map[string]any {
 	t.Helper()
-	b := e.scanOutput(t, tool(1, "scan_domain", args))
+	b := e.scanOutput(t, tool(1, "scan_domain", args), flags...)
 	var m map[string]any
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatalf("not one message: %q", b)
@@ -156,9 +156,9 @@ func (e *env) talkScan(t *testing.T, args string) map[string]map[string]any {
 }
 
 // scanOutput returns everything the server writes for one request.
-func (e *env) scanOutput(t *testing.T, request string) []byte {
+func (e *env) scanOutput(t *testing.T, request string, flags ...string) []byte {
 	t.Helper()
-	conf := fmt.Sprintf("defaults:\n  sources: [anubis]\n  resolvers: [%s]\n  history: false\n", strings.ReplaceAll(e.args[3], ",", ", "))
+	conf := fmt.Sprintf("defaults:\n  sources: [anubis]\n  resolvers: [%s]\n  history: false\n  check_resolvers: false\n", strings.ReplaceAll(e.args[3], ",", ", "))
 	if err := os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func (e *env) scanOutput(t *testing.T, request string) []byte {
 	defer errs.Close()
 	e.app.Stdout, e.app.Stderr = out, errs
 	e.app.Stdin = patient{strings.NewReader(request + "\n"), out}
-	if code := e.app.Main(t.Context(), []string{"mcp", "--allow", "example.com"}); code != 0 {
+	if code := e.app.Main(t.Context(), append([]string{"mcp", "--allow", "example.com"}, flags...)); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	b, err := os.ReadFile(out.Name())
@@ -269,7 +269,7 @@ func TestAgentSearchesForSeveralNames(t *testing.T) {
 // An agent can propose names itself. DNS decides which of them are real.
 func TestAgentProposesNames(t *testing.T) {
 	e := newEnv(t)
-	got := e.talkScan(t, `{"domain":"example.com","mode":"learn","names":["later.example.com","invented.example.com","www.example.org"]}`)
+	got := e.talkScan(t, `{"domain":"example.com","mode":"learn","names":["later.example.com","invented.example.com","www.example.org"]}`, "--allow-active")
 	if text, failed := toolText(got["1"]); failed || !strings.Contains(text, `"exist":["later.example.com"],"not_confirmed":["invented.example.com","www.example.org"]`) {
 		t.Fatal(text)
 	}
@@ -284,7 +284,7 @@ func TestAgentProposesNames(t *testing.T) {
 	if _, failed := toolText(got["4"]); !failed {
 		t.Error("a report without a scan")
 	}
-	got = e.talkScan(t, `{"domain":"example.com","mode":"passive","names":["www.example.com"]}`)
+	got = e.talkScan(t, `{"domain":"example.com","mode":"passive","names":["www.example.com"]}`, "--allow-active")
 	if _, failed := toolText(got["1"]); !failed {
 		t.Error("names were accepted in passive mode")
 	}

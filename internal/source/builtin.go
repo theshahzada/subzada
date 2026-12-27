@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -36,6 +37,7 @@ func Builtin(endpoints map[string]string) []Source {
 		anubis(base("anubis", "https://anubisdb.com")),
 		thc(base("thc", "https://ip.thc.org")),
 		subdomainCenter(base("subdomaincenter", "https://api.subdomain.center")),
+		subdomainApp(base("subdomainapp", "https://api.subdomain.app")),
 		siteDossier(base("sitedossier", "http://www.sitedossier.com")),
 		alienVault(base("alienvault", "https://otx.alienvault.com")),
 		virusTotal(base("virustotal", "https://www.virustotal.com")),
@@ -69,12 +71,15 @@ func emitRelative(q *Query, label string) {
 // ---- Certificate Transparency ----
 
 func crtsh(base string) Source {
-	return New(Info{Name: "crtsh", Website: "https://crt.sh", Category: CT, Subzones: true, Timeout: 90 * time.Second},
+	return New(Info{Name: "crtsh", Website: "https://crt.sh", Category: CT, Subzones: true, Unsteady: true, Timeout: 90 * time.Second},
 		func(ctx context.Context, q *Query) error {
 			var rows []struct {
 				Names string `json:"name_value"`
 				CN    string `json:"common_name"`
 			}
+			// For a domain without certificates crt.sh returns an empty list. A 404
+			// comes from an overloaded server.
+			q.temporary = []int{http.StatusNotFound}
 			if err := q.JSON(ctx, Get(base+"/?q="+url.QueryEscape("%."+q.Domain)+"&output=json", nil), &rows); err != nil {
 				return err
 			}
@@ -189,7 +194,7 @@ func racent(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -216,7 +221,7 @@ func merklemap(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -260,7 +265,7 @@ func clip(s string, n int) string {
 var rapidPage = regexp.MustCompile(`[?&]page=(\d+)`)
 
 func rapiddns(base string) Source {
-	return New(Info{Name: "rapiddns", Website: "https://rapiddns.io", Category: PDNS, Subzones: true},
+	return New(Info{Name: "rapiddns", Website: "https://rapiddns.io", Category: PDNS, Subzones: true, Unsteady: true},
 		func(ctx context.Context, q *Query) error {
 			last := 1
 			for page := 1; page <= min(last, 10); page++ {
@@ -274,6 +279,9 @@ func rapiddns(base string) Source {
 						last = max(last, n)
 					}
 				}
+			}
+			if last > 10 {
+				return errPages
 			}
 			return nil
 		})
@@ -321,7 +329,7 @@ func thc(base string) Source {
 				}
 				state = r.Next
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -336,7 +344,34 @@ func subdomainCenter(base string) Source {
 			for _, n := range l {
 				q.Emit(n)
 			}
+			// Free access gives a random selection of 500, another one each time.
+			// Collecting them with many requests would get around that limit.
+			if err == nil && len(l) == 500 {
+				return errPages
+			}
 			return err
+		})
+}
+
+// subdomainApp follows https://subdomain.app/terms (June 2026): one request for
+// each domain, at a slow rate, and none after the service limits requests.
+func subdomainApp(base string) Source {
+	return New(Info{Name: "subdomainapp", Website: "https://subdomain.app", Category: PDNS, NoRetry: true, Rate: 10, Per: time.Minute},
+		func(ctx context.Context, q *Query) error {
+			var r struct {
+				Subdomains []string `json:"subdomains"`
+				Total      int      `json:"total"`
+			}
+			if err := q.JSON(ctx, Get(base+"/v1/query?domain="+url.QueryEscape(q.Domain), nil), &r); err != nil {
+				return err
+			}
+			for _, n := range r.Subdomains {
+				q.Emit(n)
+			}
+			if len(r.Subdomains) < r.Total { // it gives the 10,000 seen last
+				return errPages
+			}
+			return nil
 		})
 }
 
@@ -359,7 +394,7 @@ func siteDossier(base string) Source {
 				}
 				path = m[1]
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -412,7 +447,7 @@ func virusTotal(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -482,7 +517,7 @@ func emitURLHost(q *Query, raw string) {
 }
 
 func wayback(base string) Source {
-	return New(Info{Name: "wayback", Website: "https://web.archive.org", Category: Archive, Subzones: true, Timeout: 75 * time.Second},
+	return New(Info{Name: "wayback", Website: "https://web.archive.org", Category: Archive, Subzones: true, Unsteady: true, Timeout: 75 * time.Second},
 		func(ctx context.Context, q *Query) error {
 			// Collapsing on the start of the URL key keeps only a few rows per
 			// host and directory, which is far smaller than collapsing on the
@@ -494,7 +529,7 @@ func wayback(base string) Source {
 }
 
 func commonCrawl(base string) Source {
-	return New(Info{Name: "commoncrawl", Website: "https://commoncrawl.org", Category: Archive, Reserve: true, Subzones: true, Timeout: 90 * time.Second},
+	return New(Info{Name: "commoncrawl", Website: "https://commoncrawl.org", Category: Archive, Reserve: true, Subzones: true, Unsteady: true, Timeout: 90 * time.Second},
 		func(ctx context.Context, q *Query) error {
 			var idx []struct {
 				API string `json:"cdx-api"`
@@ -570,9 +605,17 @@ func urlscan(base string) Source {
 		})
 }
 
+// shodan checks the key first: the domain API also answered requests with an
+// invalid one, so that a mistyped key seemed to work. The check costs nothing.
 func shodan(base string) Source {
 	return New(Info{Name: "shodan", Website: "https://www.shodan.io", Category: Scan, Key: RequiredKey},
 		func(ctx context.Context, q *Query) error {
+			var plan struct{}
+			if err := q.JSON(ctx, func(k string) Request {
+				return Request{URL: base + "/api-info?key=" + url.QueryEscape(k)}
+			}, &plan); err != nil {
+				return err
+			}
 			for page := 1; page <= 20; page++ {
 				var r struct {
 					Subdomains []string `json:"subdomains"`
@@ -590,7 +633,7 @@ func shodan(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -667,7 +710,7 @@ func brave(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -700,7 +743,7 @@ func github(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 
@@ -730,7 +773,7 @@ func netlas(base string) Source {
 					return nil
 				}
 			}
-			return nil
+			return errPages
 		})
 }
 

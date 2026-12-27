@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -130,6 +131,7 @@ var fixtures = map[string]fixture{
 		}
 	}, []string{"a.example.com", "b.example.com"}},
 	"subdomaincenter": {testKey, reply("/", "header", "X-API-Key", testKey, `["a.example.com"]`), []string{"a.example.com"}},
+	"subdomainapp":    {"", reply("/v1/query", "query", "domain", "example.com", `{"domain":"example.com","count":2,"total":2,"subdomains":["a.example.com","b.example.com"]}`), []string{"a.example.com", "b.example.com"}},
 	"sitedossier": {"", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/parentdomain/example.com" {
 			fmt.Fprint(w, `<a href="/site/a.example.com">x</a> <a href="/parentdomain/example.com/101"><b>Show next 100 items</b></a>`)
@@ -180,6 +182,10 @@ var fixtures = map[string]fixture{
 		}
 	}, []string{"a.example.com", "b.example.com", "c.example.com"}},
 	"shodan": {testKey, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api-info" && r.URL.Query().Get("key") == testKey {
+			fmt.Fprint(w, `{"plan":"dev","query_credits":100}`)
+			return
+		}
 		if expect(w, r, r.URL.Path == "/dns/domain/example.com", r.URL.Query().Get("key") == testKey) {
 			p := r.URL.Query().Get("page")
 			fmt.Fprintf(w, `{"subdomains":["s%s"],"more":%v}`, p, p == "1")
@@ -243,6 +249,46 @@ var fixtures = map[string]fixture{
 			fmt.Fprintf(w, `{"code":200,"data":{"total":150,"arr":[{"domain":"h%s.example.com"}]}}`, q.Get("page"))
 		}
 	}, []string{"h1.example.com", "h2.example.com"}},
+	"dnsdumpster": {testKey, reply("/domain/example.com", "header", "X-API-Key", testKey,
+		`{"a":[{"host":"a.example.com","ips":[{"ip":"192.0.2.1"}]}],"cname":[{"host":"b.example.com"}],"mx":[],"ns":[{"host":"ns1.example.net"}],"total_a_recs":1}`),
+		[]string{"a.example.com", "b.example.com"}},
+	"whoisfreaks": {testKey, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if expect(w, r, r.URL.Path == "/v1.0/subdomains", q.Get("apiKey") == testKey, q.Get("domain") == "example.com") {
+			fmt.Fprintf(w, `{"status":true,"current_page":%s,"total_pages":2,"subdomains":[{"subdomain":"p%s.example.com"}]}`, q.Get("page"), q.Get("page"))
+		}
+	}, []string{"p1.example.com", "p2.example.com"}},
+	"driftnet": {testKey, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if expect(w, r, r.URL.Path == "/v1/domain/fdns", r.Header.Get("Authorization") == "Bearer "+testKey, q.Get("host") == "example.com", q.Get("summarize") == "host") {
+			fmt.Fprint(w, `{"summary":{"other":0,"values":{"a.example.com":3,"ns1.example.net":9}}}`)
+		}
+	}, []string{"a.example.com"}},
+	"odin": {testKey, func(w http.ResponseWriter, r *http.Request) {
+		b := body(r)
+		if !expect(w, r, r.Method == "POST", r.URL.Path == "/v1/domain/subdomain/search", r.Header.Get("X-API-Key") == testKey, b["domain"] == "example.com") {
+			return
+		}
+		if b["start"] == nil {
+			fmt.Fprint(w, `{"data":["a.example.com"],"pagination":{"last":[17,"a"],"limit":100,"total":2}}`)
+		} else if expect(w, r, fmt.Sprint(b["start"]) == "[17 a]") {
+			fmt.Fprint(w, `{"data":["b.example.com"],"pagination":{"last":[18,"b"],"limit":100,"total":2}}`)
+		}
+	}, []string{"a.example.com", "b.example.com"}},
+	"onyphe": {testKey, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if !expect(w, r, r.URL.Path == "/api/v2/search/", r.Header.Get("Authorization") == "bearer "+testKey, q.Get("q") == "category:datascan domain:example.com") {
+			return
+		}
+		if q.Get("page") == "1" {
+			fmt.Fprint(w, `{"error":0,"max_page":2,"results":[{"hostname":["a.example.com","b.example.com"]},{"ip":"192.0.2.1"}]}`)
+		} else {
+			fmt.Fprint(w, `{"error":0,"max_page":2,"results":[{"hostname":"c.example.com"}]}`)
+		}
+	}, []string{"a.example.com", "b.example.com", "c.example.com"}},
+	"validin": {testKey, reply("/api/axon/domain/subdomains/example.com", "header", "Authorization", "Bearer "+testKey,
+		`{"status":"finished","records":{"subdomains":[{"value":"a.example.com"},{"value":"b.c.example.com"}]},"limited":false}`),
+		[]string{"a.example.com", "b.c.example.com"}},
 	"intelx": {"2.intelx.io:" + testKey, func(w http.ResponseWriter, r *http.Request) {
 		if !expect(w, r, r.URL.Query().Get("k") == testKey) {
 			return
@@ -396,6 +442,13 @@ func TestSourcesReportFailures(t *testing.T) {
 	}
 }
 
+// Nobody should need to read Chinese to learn that a limit is reached.
+func TestLimitInChinese(t *testing.T) {
+	if got := apiError("CTLog 查询超过限制").Error(); got != "its query limit is reached" {
+		t.Error(got)
+	}
+}
+
 func TestSourcesReportErrorsInSuccessfulResponses(t *testing.T) {
 	for name, answer := range map[string]string{
 		"crtname":      "internal error",
@@ -407,7 +460,10 @@ func TestSourcesReportErrorsInSuccessfulResponses(t *testing.T) {
 		"dnsdb":        `{"cond":"failed","msg":"Quota exceeded"}`,
 		"dnsrepo":      `{"status":"error","reason":"bad token"}`,
 		"fofa":         `{"error":true,"errmsg":"Account Invalid"}`,
+		"dnsdumpster":  `{"error":"Rate limit exceeded"}`,
 		"hunter":       `{"code":401,"message":"Token expired","data":null}`,
+		"onyphe":       `{"error":12,"text":"no credits","results":[]}`,
+		"validin":      `{"error":"not allowed"}`,
 		"quake":        `{"code":"q3005","message":"Too many requests","data":{}}`,
 		"threatbook":   `{"response_code":-1,"verbose_msg":"Invalid Access IP"}`,
 		"zoomeye":      `{"code":50000,"message":"no credits"}`,
@@ -444,5 +500,32 @@ func TestBuiltinInfo(t *testing.T) {
 		if !pluginName.MatchString(in.Name) || !strings.HasPrefix(in.Website, "http") || in.Rate < 1 || in.Timeout <= 0 {
 			t.Errorf("incomplete: %+v", in)
 		}
+	}
+}
+
+// The domain API of Shodan answered invalid keys too, so the key is checked
+// before anything is asked there.
+func TestShodanRejectsAnInvalidKey(t *testing.T) {
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api-info" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		asked.Add(1)
+		fmt.Fprint(w, `{"subdomains":["www"]}`)
+	}))
+	defer srv.Close()
+	r, err := NewRunner(RunnerConfig{Sources: Builtin(map[string]string{"shodan": srv.URL}), Only: []string{"shodan"}, Keys: map[string][]string{"shodan": {"wrong"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range r.Run(t.Context(), "example.com", false, func(string, string) bool { return true }, nil) {
+		if p.Status == "ok" || p.Reason == "" {
+			t.Errorf("an invalid key was accepted: %+v", p)
+		}
+	}
+	if asked.Load() != 0 {
+		t.Error("the domain API was asked with an invalid key")
 	}
 }

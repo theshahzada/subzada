@@ -380,3 +380,227 @@ func TestRacentWithoutMatches(t *testing.T) {
 		t.Errorf("status %s", got["racent"])
 	}
 }
+
+// crt.sh and the Web Archive often refuse a few requests in a row.
+func TestUnsteadySourcesRecover(t *testing.T) {
+	serve := func(refuse int64, code int) (*httptest.Server, *atomic.Int64) {
+		var n atomic.Int64
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if n.Add(1) <= refuse {
+				w.WriteHeader(code)
+				return
+			}
+			_, _ = w.Write([]byte(`[{"name_value":"a.example.com"}]`))
+		})), &n
+	}
+	for _, c := range []struct {
+		name     string
+		unsteady bool
+		code     int
+		retries  int
+		want     string
+		requests int64
+	}{
+		{"overloaded", true, 503, 2, "ok", 6},
+		{"false 404", true, 404, 2, "ok", 6},
+		{"steady source", false, 503, 2, "failed", 3},
+		{"rate limited", true, 429, 2, "failed", 3},
+		{"other status", true, 403, 2, "failed", 1},
+		{"retries turned off", true, 503, 0, "failed", 1},
+	} {
+		srv, n := serve(5, c.code)
+		src := crtsh(srv.URL).(funcSource)
+		src.info.Unsteady, src.info.Rate = c.unsteady, 10000
+		got := statuses(t, RunnerConfig{Sources: []Source{src}, Retries: c.retries, Backoff: time.Millisecond})
+		srv.Close()
+		if got["crtsh"] != c.want || n.Load() != c.requests {
+			t.Errorf("%s: %s after %d requests, want %s after %d", c.name, got["crtsh"], n.Load(), c.want, c.requests)
+		}
+	}
+}
+
+func TestUnreachableSourceEndsSoon(t *testing.T) {
+	var n atomic.Int64
+	client := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		n.Add(1)
+		return nil, errors.New("connection refused")
+	})}
+	got := statuses(t, RunnerConfig{Sources: []Source{crtsh("http://unreachable.test")}, Client: client, Retries: 2, Backoff: time.Millisecond})
+	if got["crtsh"] != "failed" || n.Load() != 3 {
+		t.Errorf("%s after %d requests", got["crtsh"], n.Load())
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// An unsteady source gets a second period only while few names are known.
+func TestUnsteadySourcesGetTimeWhenFewNamesAreKnown(t *testing.T) {
+	late := New(Info{Name: "late", Category: Archive, Rate: 10000, Unsteady: true}, func(ctx context.Context, q *Query) error {
+		select {
+		case <-time.After(250 * time.Millisecond):
+			q.Emit("late.example.com")
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	})
+	for names, want := range map[int]string{3: "ok", thinYield + 5: "failed"} {
+		srcs := []Source{fake("one", PDNS, false, names, nil), fake("two", CT, false, 1, nil), late}
+		if got := statuses(t, RunnerConfig{Sources: srcs, Patience: 200 * time.Millisecond}); got["late"] != want {
+			t.Errorf("with %d names known: %s, want %s", names, got["late"], want)
+		}
+	}
+}
+
+// A slow service may go on while names still arrive that nobody knew.
+func TestUnsteadySourcesEndWhenNothingNewArrives(t *testing.T) {
+	talk := func(name string, say func(i int) string) Source {
+		return New(Info{Name: name, Category: Archive, Rate: 10000, Unsteady: true}, func(ctx context.Context, q *Query) error {
+			for i := range 30 {
+				select {
+				case <-time.After(20 * time.Millisecond):
+					q.Emit(say(i))
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			return nil
+		})
+	}
+	old := talk("slow", func(i int) string { return fmt.Sprintf("h%d.example.com", i%5) })
+	fresh := talk("slow", func(i int) string { return fmt.Sprintf("new%d.example.com", i) })
+	for _, c := range []struct {
+		name     string
+		src      Source
+		patience time.Duration
+		want     string
+	}{
+		{"repeats known names", old, 200 * time.Millisecond, "partial"},
+		{"keeps finding names", fresh, 200 * time.Millisecond, "ok"},
+		{"the user chose to wait", old, 0, "ok"},
+	} {
+		srcs := []Source{fake("one", PDNS, false, thinYield+5, nil), fake("two", CT, false, 1, nil), c.src}
+		if got := statuses(t, RunnerConfig{Sources: srcs, Patience: c.patience}); got["slow"] != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got["slow"], c.want)
+		}
+	}
+}
+
+// A category without any name gets its reserve early, others do not.
+func TestSilentCategoryGetsItsReserve(t *testing.T) {
+	silent := New(Info{Name: "silent", Category: Archive, Rate: 10000}, func(ctx context.Context, _ *Query) error {
+		select {
+		case <-time.After(300 * time.Millisecond):
+		case <-ctx.Done():
+		}
+		return nil
+	})
+	srcs := []Source{fake("many", PDNS, false, thinYield+5, nil), silent, fake("archive2", Archive, true, 1, nil), fake("pdns2", PDNS, true, 1, nil)}
+	got := statuses(t, RunnerConfig{Sources: srcs, widen: 50 * time.Millisecond})
+	if got["archive2"] != "ok" || got["pdns2"] != "skipped" {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestPageLimitIsReported(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprintf(w, `h%s.example.com <a href="?page=99">`, r.URL.Query().Get("page"))
+	}))
+	defer srv.Close()
+	s := rapiddns(srv.URL).(funcSource)
+	s.info.Rate = 10000
+	r, err := NewRunner(RunnerConfig{Sources: []Source{s}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := r.Run(t.Context(), "example.com", false, func(string, string) bool { return true }, nil)
+	if len(rep) != 1 || rep[0].Status != "partial" || rep[0].Names != 10 || !strings.Contains(rep[0].Reason, "page limit") {
+		t.Errorf("%+v", rep)
+	}
+}
+
+func TestNoRetryStopsAfterALimit(t *testing.T) {
+	var n atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n.Add(1)
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	t.Cleanup(srv.Close)
+	s := New(Info{Name: "strict", Category: PDNS, NoRetry: true, Rate: 10000}, func(ctx context.Context, q *Query) error {
+		_, err := q.Do(ctx, Get(srv.URL, nil))
+		return err
+	})
+	r, err := NewRunner(RunnerConfig{Sources: []Source{s}, Retries: 3, Backoff: time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"rate limited", "not asked again"} {
+		rep := r.Run(t.Context(), "example.com", false, (&collector{}).emit, nil)
+		if len(rep) != 1 || rep[0].Status != "failed" || !strings.Contains(rep[0].Reason, want) {
+			t.Errorf("run %d: %+v, want %q", i+1, rep, want)
+		}
+	}
+	if n.Load() != 1 {
+		t.Errorf("%d requests, want 1", n.Load())
+	}
+}
+
+// Slow sources are left once the caller says that the others agree, but not
+// against the user's wish and not while no certificate source has answered.
+func TestRunUntilTheSourcesAgree(t *testing.T) {
+	slow := func(c Category) Source {
+		return New(Info{Name: "slow", Category: c, Rate: 10000, Unsteady: true}, func(ctx context.Context, _ *Query) error {
+			select {
+			case <-time.After(700 * time.Millisecond):
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
+	}
+	quick := func(ct Category, n int) (l []Source) {
+		for i := range n {
+			c := PDNS
+			if i == 0 {
+				c = ct
+			}
+			l = append(l, fake(fmt.Sprintf("quick%d", i), c, false, thinYield+5, nil))
+		}
+		return append(l, fake("spare", PDNS, true, 1, nil))
+	}
+	for _, c := range []struct {
+		name     string
+		srcs     []Source
+		patience time.Duration
+		agreed   bool
+		want     string
+	}{
+		{"agreed", append(quick(CT, 5), slow(Archive)), 30 * time.Second, true, "skipped"},
+		{"the sources differ", append(quick(CT, 5), slow(Archive)), 30 * time.Second, false, "ok"},
+		{"the user chose to wait", append(quick(CT, 5), slow(Archive)), 0, true, "ok"},
+		{"too few answers", append(quick(CT, 3), slow(Archive)), 30 * time.Second, true, "ok"},
+		{"no certificate source yet", append(quick(PDNS, 5), slow(CT)), 30 * time.Second, true, "ok"},
+		{"no certificate source, but many others", append(quick(PDNS, 6), slow(CT)), 30 * time.Second, true, "skipped"},
+	} {
+		h := LoadHealth(filepath.Join(t.TempDir(), "health.json"))
+		r, err := NewRunner(RunnerConfig{Sources: c.srcs, Patience: c.patience, agree: 100 * time.Millisecond, Health: h})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]model.SourceReport{}
+		for _, rep := range r.RunUntil(t.Context(), "example.com", false, (&collector{}).emit, nil, func() bool { return c.agreed }) {
+			got[rep.Name] = rep
+		}
+		if got["slow"].Status != c.want || (got["slow"].Reason == Agreed) != (c.want == "skipped") {
+			t.Errorf("%s: %+v, want %s", c.name, got["slow"], c.want)
+		}
+		if got["spare"].Status != "skipped" {
+			t.Errorf("%s: the reserve has no report: %+v", c.name, got["spare"])
+		}
+		if h.Failing("slow") {
+			t.Errorf("%s: counted against the source", c.name)
+		}
+	}
+}

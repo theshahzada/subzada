@@ -18,7 +18,7 @@ func main() {
 	// After the first signal, restore the default so that a second one ends the
 	// program at once.
 	context.AfterFunc(ctx, stop)
-	app := &cli.App{Version: cli.Version(version), Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
+	app := &cli.App{Version: cli.Version(version), Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, AXFRPort: transferPort()}
 	code := app.Main(ctx, os.Args[1:])
 	stop()
 	os.Exit(code)
