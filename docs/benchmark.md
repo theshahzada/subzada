@@ -130,6 +130,15 @@ together with Subzada's checks, so it favours them.** The fairer test is a list 
 ./bench verify -list names.txt -domains example.com -tools subzada,dnsx -bin subzada=./subzada -bin dnsx=dnsx
 ```
 
+`-servers` sets the number of resolvers in the lab. puredns asks resolvers on port 53 only, so its lab run needs `-port53`. Without
+administrator rights that works on Linux in a network of its own:
+
+```
+unshare -rn sh -c 'ip link set lo up; ./bench verify -port53 -servers 8 -tools subzada,puredns -bin puredns=puredns -bin massdns=massdns'
+```
+
+puredns 2.1.1 hung in these tests when its rate limit was set to 0, so the lab leaves its own limits in place.
+
 ## `real`: real domains, checked independently
 
 Each tool runs several times per domain (`-rounds`, 3 unless set) in its passive mode, with a time limit and

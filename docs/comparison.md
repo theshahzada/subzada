@@ -5,18 +5,43 @@ ranking. Corrections are welcome, and [benchmark.md](benchmark.md) says how to r
 
 "New" is the code after 0.3.0, which is not released yet.
 
-## Only checking names: `subzada check`
+## Only checking names: `subzada check`, dnsx and puredns
 
-Measured on 2026-12-27 with `bench verify`. **Not compared with dnsx or puredns yet**, so this says how accurate it is, not whether it is better.
+Measured on 2026-12-27 with `bench verify`, on Ubuntu in WSL 2: Subzada `08da12e`, dnsx 1.3.1, and puredns 2.1.1 with massdns 1.1.0.
 
-| Names | Existing hosts kept | Wildcard names reported | Dead names reported | Seconds |
-|---|---|---|---|---|
-| 5,881 real names that four tools reported for the seven domains below, 2 runs, 300 queries a second | 336 of 336 | 0 | 0 | 47 |
-| Lab, 1,988 names, resolvers that work, lose answers or lie | 748 of 748 | 0 of 240 | 0 of 1,000 | 0.1 to 6.1 |
-| Lab, 100,000 hosts, the same three kinds | 35,048 of 35,048 | 0 | 0 | 1.2 to 52.5 |
+**Real names.** 5,881 names that four tools had reported for the seven domains below, and 100 invented ones under `badssl.com`, which answers for
+every name. All tools used 1.1.1.1, 8.8.8.8, 9.9.9.9 and 8.8.4.4 at a limit of 300 queries a second. An independent DNS client found that 338 of the names exist.
 
-An independent DNS client judged the real names. It could not decide about 217; 23 names that Subzada reported are aliases without an address or undecided. None of
-the seven domains has a wildcard among these names, so wildcards are tested in the lab only, and that was built together with these checks.
+| Tool | Runs | Existing hosts kept | Wildcard names reported, of 100 | Dead names reported | Seconds | Most memory |
+|---|---|---|---|---|---|---|
+| **`subzada check`** | 3 | **338 / 338 / 338** | **0** | 0 | **56 ± 5** | 27 MB |
+| puredns | 3 | 333 / 333 / 333 | 0 | 0 | 81 ± 63 | 43 MB |
+| dnsx | 3 | 295 / 199 / 308 | 86 / 59 / 91 | 0 | 188 ± 35 | 55 MB |
+| dnsx `-auto-wildcard` | 3 | 208 / 209 / 164 | 0 / 1 / 0 | 0 | 300, always stopped by the limit | 56 MB |
+
+- **puredns was as accurate as Subzada for hosts with an IPv4 address.** The five that it lost have only IPv6 addresses, and it asks for IPv4 only.
+  It was faster than Subzada in two of three rounds (45 and 43 seconds) and slower in one (153).
+- **dnsx lost hosts because lookups failed**, 411 to 1,738 in each run. One more run with what it advises then, more retries and fewer threads
+  (`-retry 5 -t 25`), was stopped after 12 minutes, both with and without the wildcard filter. It may do better with other resolvers or another limit.
+- 63 names could not be judged and 16 are aliases without an address. They are left out; Subzada reported 21 of them and puredns 19.
+
+**Lab.** Five invented companies with 3,740 hosts, 1,200 names that only a wildcard answers and 5,000 dead ones, and eight resolvers. The table shows
+the sum of five runs. No tool reported a dead name.
+
+| Tool | Resolvers work: hosts lost / wildcard names reported | They lose answers | One of them lies |
+|---|---|---|---|
+| **`subzada check`** | 0 / **0** | 0 / 0 | **0 / 0** |
+| puredns | 0 / 360 | 0 / 334 | 819 / 359 |
+| dnsx `-auto-wildcard` | 0 / 132 | 6 / 153 | 60 / 357 |
+| dnsx `-wd` | 0 / 884 | 1 / 884 | 0 / 893 |
+| dnsx | 0 / 1,200 | 4 / 1,197 | 58 / 1,179 |
+
+- **The lab was built together with Subzada's checks, so it favours them.** Its wildcards are difficult on purpose: some give changing addresses.
+- puredns expects trusted resolvers for its last step. Here the lying one was among them, which is hard on it.
+- **Subzada is not perfect here.** With four resolvers, one of them lying, it reported one wildcard name in two trial runs with another company. In the five
+  runs with four resolvers that were made like those above, it reported none.
+- Seconds and queries: with working resolvers all but puredns (3.6 seconds) took 0.1 to 0.2 seconds. Subzada sent 4,900 queries, puredns 4,800 and dnsx 6,000 to 12,600.
+- With 100,000 hosts, Subzada alone kept 35,048 of 35,048 and reported nothing wrong, in 1.2 to 52.5 seconds.
 
 ## Not waiting for sources that add nothing
 

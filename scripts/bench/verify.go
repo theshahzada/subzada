@@ -47,14 +47,20 @@ var checkers = []checker{
 	}},
 	{"dnsx", dnsxArgs},
 	{"dnsx-wildcard", func(j checkJob) []string {
-		if len(j.domains) == 1 {
-			return append(dnsxArgs(j), "-wd", j.domains[0])
-		}
-		return append(dnsxArgs(j), "-auto-wildcard")
+		return append(dnsxArgs(j), "-wd", j.domains[0]) // it takes one domain only
 	}},
+	// what dnsx advises when names fail to resolve
+	{"dnsx-patient", func(j checkJob) []string { return append(dnsxArgs(j), "-retry", "5", "-t", "25") }},
+	{"dnsx-auto-patient", func(j checkJob) []string {
+		return append(dnsxArgs(j), "-auto-wildcard", "-retry", "5", "-t", "25")
+	}},
+	{"dnsx-auto", func(j checkJob) []string { return append(dnsxArgs(j), "-auto-wildcard") }},
 	{"puredns", func(j checkJob) []string {
-		return []string{j.bins.path("puredns"), "resolve", j.list, "-r", j.resolvers, "--resolvers-trusted", j.resolvers, "-b", j.bins.path("massdns"),
-			"-l", fmt.Sprint(j.rate), "--rate-limit-trusted", fmt.Sprint(j.rate), "-q"}
+		argv := []string{j.bins.path("puredns"), "resolve", j.list, "-r", j.resolvers, "--resolvers-trusted", j.resolvers, "-b", j.bins.path("massdns"), "-q"}
+		if j.rate > 0 { // with "0", which should mean no limit, version 2.1.1 hangs
+			argv = append(argv, "-l", fmt.Sprint(j.rate), "--rate-limit-trusted", fmt.Sprint(j.rate))
+		}
+		return argv
 	}},
 }
 
@@ -82,6 +88,7 @@ type VerifyResult struct {
 	Existing int            `json:"existing"`
 	Verdicts map[string]int `json:"verdicts"`
 	Rate     int            `json:"rate"`
+	Servers  int            `json:"resolvers"`
 	Versions []string       `json:"versions"`
 	Runs     []VerifyScore  `json:"runs"`
 }
@@ -138,10 +145,12 @@ func verify(args []string) error {
 	servers := fs.String("resolvers", "1.1.1.1,8.8.8.8,9.9.9.9,8.8.4.4", "resolvers for -list")
 	rate := fs.Int("rate", 300, "DNS queries per second for -list")
 	rounds := fs.Int("rounds", 3, "runs of each tool")
-	names := fs.String("tools", "subzada", "comma-separated: subzada, dnsx, dnsx-wildcard, puredns")
+	names := fs.String("tools", "subzada", "comma-separated: subzada, dnsx, dnsx-wildcard, dnsx-auto, dnsx-patient, dnsx-auto-patient, puredns")
 	out := fs.String("out", "bench-results", "directory for results")
 	limit := fs.Duration("timeout", 5*time.Minute, "time limit for each run")
 	seed := fs.Uint64("seed", 1, "seed for the organization")
+	count := fs.Int("servers", 4, "resolvers of the lab; the last one is the liar")
+	port53 := fs.Bool("port53", false, "the lab's resolvers listen on port 53, which puredns needs: run it in a network namespace")
 	pause := fs.Duration("pause", 2*time.Second, "pause between runs with -list")
 	var bins binFlag = map[string]string{}
 	fs.Var(&bins, "bin", "path of a tool, as name=path; puredns also needs massdns")
@@ -200,13 +209,19 @@ func verify(args []string) error {
 		c := buildCompany(*n, *seed)
 		settings, job.domains = faults, []string{companyDomain}
 		state.Store(&faults[0])
-		for id := range 4 {
-			addr, stop, err := serveDNS(companyDNS{c, id, &state, &queries})
+		for id := range *count {
+			h := companyDNS{c, id, &state, &queries, *count - 1}
+			addr, stop, err := "", func() {}, error(nil)
+			if *port53 {
+				addr, stop, err = serveDNSAt(h, fmt.Sprintf("127.0.0.%d:53", id+1))
+			} else {
+				addr, stop, err = serveDNS(h)
+			}
 			if err != nil {
 				return err
 			}
 			defer stop()
-			job.servers = append(job.servers, addr)
+			job.servers = append(job.servers, strings.TrimSuffix(addr, ":53"))
 		}
 		for _, h := range c.given {
 			verdict[h] = "dead"
@@ -217,7 +232,7 @@ func verify(args []string) error {
 			}
 		}
 	}
-	res.Rate, res.Names = job.rate, len(verdict)
+	res.Rate, res.Names, res.Servers = job.rate, len(verdict), len(job.servers)
 	for _, v := range verdict {
 		res.Verdicts[v]++
 	}
@@ -265,7 +280,7 @@ func verifyMarkdown(r VerifyResult) string {
 	if r.Real {
 		fmt.Fprintf(&b, "%d real names, of which %d exist by an independent check with other code. Limit: %d queries per second.\n", r.Names, r.Existing, r.Rate)
 	} else {
-		fmt.Fprintf(&b, "%d names of an invented organization: %d hosts, %d that only a wildcard answers, %d dead. Four resolvers.\n", r.Names, r.Existing, r.Verdicts["wildcard"], r.Verdicts["dead"])
+		fmt.Fprintf(&b, "%d names of an invented organization: %d hosts, %d that only a wildcard answers, %d dead. %d resolvers.\n", r.Names, r.Existing, r.Verdicts["wildcard"], r.Verdicts["dead"], r.Servers)
 	}
 	b.WriteString("Mean ± standard deviation.\n\n")
 	for _, v := range r.Versions {

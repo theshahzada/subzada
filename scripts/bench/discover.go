@@ -134,6 +134,7 @@ type companyDNS struct {
 	id      int
 	f       *atomic.Pointer[fault]
 	queries *atomic.Int64
+	liar    int // the resolver that lies with fault.liar
 }
 
 // draw is a fixed random number for a name at this resolver: like a cache, it
@@ -182,7 +183,7 @@ func (d companyDNS) ServeDNS(w dns.ResponseWriter, q *dns.Msg) {
 	soa := &dns.SOA{Hdr: dns.RR_Header{Name: companyDomain + ".", Rrtype: dns.TypeSOA, Class: dns.ClassINET, Ttl: 60},
 		Ns: "ns1." + companyDomain + ".", Mbox: "admin." + companyDomain + ".", Serial: 1, Refresh: 60, Retry: 60, Expire: 60, Minttl: 60}
 	switch rec := d.record(name); {
-	case f.liar && d.id == 3 && name != companyDomain:
+	case f.liar && d.id == d.liar && name != companyDomain:
 		m.Rcode = dns.RcodeNameError
 	case name == companyDomain:
 		if qs.Qtype == dns.TypeSOA {
@@ -283,7 +284,7 @@ func discover(args []string) error {
 	var queries atomic.Int64
 	var addrs []string
 	for id := range 4 {
-		addr, stop, err := serveDNS(companyDNS{c, id, &state, &queries})
+		addr, stop, err := serveDNS(companyDNS{c, id, &state, &queries, 3})
 		if err != nil {
 			return err
 		}
@@ -492,6 +493,24 @@ func serveDNS(h dns.Handler) (addr string, stop func(), err error) {
 	if err != nil {
 		return "", nil, err
 	}
+	return answer(h, pc, ln)
+}
+
+// serveDNSAt answers on a fixed address.
+func serveDNSAt(h dns.Handler, addr string) (string, func(), error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return "", nil, err
+	}
+	pc, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		ln.Close()
+		return "", nil, err
+	}
+	return answer(h, pc, ln)
+}
+
+func answer(h dns.Handler, pc net.PacketConn, ln net.Listener) (string, func(), error) {
 	u, tc := &dns.Server{PacketConn: pc, Handler: h}, &dns.Server{Listener: ln, Handler: h}
 	go func() { _ = u.ActivateAndServe() }()
 	go func() { _ = tc.ActivateAndServe() }()

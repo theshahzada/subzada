@@ -92,7 +92,7 @@ func TestVerifierKnowsRotatingWildcards(t *testing.T) {
 	var n atomic.Int64
 	var servers []string
 	for id := range 3 {
-		addr, stop, err := serveDNS(companyDNS{c, id, &f, &n})
+		addr, stop, err := serveDNS(companyDNS{c, id, &f, &n, 3})
 		if err != nil {
 			t.Fatal(err)
 		}
