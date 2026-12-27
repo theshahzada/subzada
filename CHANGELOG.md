@@ -4,6 +4,20 @@ This project follows [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-05
+
+Find every subdomain, keep only the real ones. The highlights:
+
+- **More accurate.** Several resolvers vote on each name, wildcards with changing addresses are recognized, and every host says how sure
+  Subzada is, and why
+- **Finds more.** 49 sources instead of 42, and better guesses
+- **Faster.** A passive scan no longer waits for slow sources when the others agree: 183 instead of 249 seconds for seven domains in our test
+- **Two new commands.** `subzada check` tells which names of any list exist, and `subzada doctor` finds out what is wrong with resolvers,
+  sources and keys
+- **Better for AI agents.** Scans in the background, checking names within seconds, and a second permission for guessing and web checks
+
+[Measured against other tools, losses included](https://github.com/theshahzada/subzada/blob/v0.4.0/docs/comparison.md)
+
 Changed behaviour, please read before updating:
 
 - `subzada mcp --allow` alone now lets an agent use only the modes `passive` and `standard`. The modes `learn`,
@@ -37,7 +51,7 @@ Works with other tools:
 
 Faster and clearer:
 
-- a passive scan stops waiting for slow sources when the others agree on the hosts; see [docs/sources.md](docs/sources.md)
+- a passive scan stops waiting for slow sources when the others agree on the hosts; see [how sources are chosen](https://github.com/theshahzada/subzada/blob/v0.4.0/docs/sources.md#how-sources-are-chosen)
 - the host list marks only hosts worth a look. The `low` on every other line looked like doubt whether the host exists;
   such doubt is now shown as `likely` or `unverified`
 - the status line names the last sources that a scan waits for
@@ -63,7 +77,7 @@ Finds more:
 - with zone checks, sub-zones with name servers of their own are checked too
 - crt.sh, the Web Archive, Common Crawl and RapidDNS get more tries when they are overloaded
 
-Faster:
+Also faster:
 
 - slow public services end when nothing new arrives any more, instead of holding up the scan for up to 98 seconds
 - `--learn` on large targets: a scan of a lab company with 10,000 hosts takes 1.4 instead of 7.7 seconds, with the same guesses
@@ -81,7 +95,6 @@ Easier to use:
 - the profiles `bugbounty`, `pentest` and `redteam` are names for existing options (see docs/configuration.md).
   Every profile now says, when used, what it sets and whether the scan guesses names, asks name servers for zone
   transfers or sends HTTP requests; flags given on the command line still win, and agents cannot choose a profile
-
 - `subzada doctor` tests in one go what a scan depends on: the settings directory, each resolver (does it answer,
   does it invent names, how long it takes), the configuration file, every source (the same test as
   `subzada sources test`) and every key, including keys set for a source that does not exist. It sends only the
@@ -99,6 +112,11 @@ Fixed:
 - a source that stops at a page limit says so instead of reporting success
 - interrupted scans no longer push the last complete scan out of the history
 - a server that answers "no data" for every name no longer causes thousands of queries
+
+Good to know:
+
+- most sources with a key are tested against prepared answers only. Please report it if one does not work for you
+- with four resolvers or fewer, one of them lying, a wildcard name can still pass by chance; it is marked `likely`. The default is eight
 
 ## [0.3.0] - 2026-12-25
 

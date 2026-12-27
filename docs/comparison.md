@@ -3,7 +3,7 @@
 Measured by the Subzada project itself, on small domains. Treat it as an indication and not as a
 ranking. Corrections are welcome, and [benchmark.md](benchmark.md) says how to repeat it.
 
-"New" is the code after 0.3.0, which is not released yet.
+"New" is the code between 0.3.0 and 0.4.0; the commit is given with each table.
 
 ## Only checking names: `subzada check`, dnsx and puredns
 
