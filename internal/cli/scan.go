@@ -609,7 +609,11 @@ func (a *App) build(ctx context.Context, home string, in *scanArgs, o *config.Op
 		}
 	}
 	if o.Resolve {
-		if e.Pool, err = resolve.NewPool(resolve.Config{Servers: o.Resolvers, QPS: o.DNSRate, Timeout: o.DNSTimeout, Retries: o.DNSRetries}); err != nil {
+		c := resolve.Config{Servers: o.Resolvers, QPS: o.DNSRate, Start: startRate, Timeout: o.DNSTimeout, Retries: o.DNSRetries}
+		if len(o.Resolvers) == 0 {
+			c.Each = perPublic
+		}
+		if e.Pool, err = resolve.NewPool(c); err != nil {
 			return fail(usageError{err})
 		}
 		closers = append(closers, e.Pool.Close)
@@ -774,3 +778,11 @@ func writeFile(path, format string, results []*model.Result) error {
 	}
 	return os.Rename(tmp.Name(), path)
 }
+
+// The public resolvers in the default list serve everybody, so the query rate
+// starts low, rises only while they answer, and never exceeds perPublic for each.
+// --dns-rate lowers or raises the limit.
+const (
+	startRate = 300
+	perPublic = 200
+)

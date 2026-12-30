@@ -270,10 +270,10 @@ func rapiddns(base string) Source {
 			last := 1
 			for page := 1; page <= min(last, 10); page++ {
 				body, err := q.Text(ctx, Get(fmt.Sprintf("%s/subdomain/%s?page=%d&full=1", base, q.Domain, page), nil))
+				q.EmitText(body) // also the part before an error
 				if err != nil {
 					return err
 				}
-				q.EmitText(body)
 				for _, m := range rapidPage.FindAllStringSubmatch(body, -1) {
 					if n, err := strconv.Atoi(m[1]); err == nil {
 						last = max(last, n)
@@ -384,10 +384,10 @@ func siteDossier(base string) Source {
 			for range 10 {
 				seen[path] = true
 				body, err := q.Text(ctx, Get(base+path, nil))
+				q.EmitText(body) // also the part before an error
 				if err != nil {
 					return err
 				}
-				q.EmitText(body)
 				m := dossierNext.FindStringSubmatch(body)
 				if m == nil || seen[m[1]] {
 					return nil

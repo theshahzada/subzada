@@ -114,7 +114,7 @@ func candidates(words, sources, profiles []string) []string {
 		return match("", commands)
 	case len(words) == 2:
 		return match("", map[string][]string{
-			"sources": {"test"}, "config": {"init", "path", "show"}, "completion": {"bash", "zsh", "fish", "powershell"},
+			"sources": {"test", "stats"}, "config": {"init", "path", "show"}, "completion": {"bash", "zsh", "fish", "powershell"},
 		}[words[0]])
 	}
 	return nil
@@ -131,11 +131,11 @@ func flagNames(command string) []string {
 	case "check":
 		return checkFlags
 	case "sources":
-		return []string{"--config", "--domain", "--sources"}
+		return []string{"--config", "--domain", "--json", "--sources"}
 	case "mcp":
-		return []string{"--allow", "--allow-active", "--exclude"}
+		return []string{"--allow", "--allow-active", "--exclude", "--no-page-text"}
 	case "history":
-		return []string{"--domain"}
+		return []string{"--domain", "--host", "--json"}
 	case "diff":
 		return []string{"--domain", "--from", "--json", "--to"}
 	case "export":

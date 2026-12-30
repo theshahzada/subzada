@@ -4,6 +4,69 @@ This project follows [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+More accurate:
+
+- a name that a source gave counts as `confirmed` only when a second resolver knows it too. Before, one resolver that invents
+  addresses for some names could bring back hosts that are long gone. This costs almost no extra query, because the question for the
+  IPv6 address now goes to another resolver
+- before and after guessing, every resolver is asked about hosts of the domain that are known to exist. One that denies several of
+  them is no longer used, and the guesses that it had denied are asked again
+- an answer that did not fit, and could not be had over TCP either, is asked of another resolver instead of taken for complete
+- a host of a zone with broken DNSSEC signatures is found; before, it counted as unanswered
+- combinations of language codes, such as `fr-fr.es-la.it-it.www`, are treated like numbered names: more than 20 of them that answer like
+  the wildcard are not believed. On `facebook.com`, 59 instead of about 111 look-alikes are left, all marked `likely`
+- a host with an address of its own next to the wildcard's address is no longer taken for the wildcard
+- signed zones of Cloudflare and others say of every name that it exists without an address. The signed denial tells the truth
+  (NSEC, RFC 9824), and is read now without an extra query. Names that do not exist count as dead there, and empty names with hosts below are
+  recognized. With NSEC or NSEC3 records that the resolvers have checked, two of them are enough to rule out a zone instead of three
+- with `--zone-checks`, the name servers of the target are asked directly about names in doubt: when resolvers disagree about a host, and
+  when it looks like the wildcard. A different TTL proves that it has a record of its own. That is at most 200 queries for each zone, 20 a
+  second. **The target can see these queries**, as it could those of the zone checks before
+
+Faster on large domains: 2 to 5 times on `instagram.com`, `apple.com` and `facebook.com`, with as many hosts as 0.4.0. `google.com` took 7 and 11 minutes,
+and 0.4.0 was not done after 15 ([measured](docs/comparison.md#four-very-large-domains)).
+
+- the DNS rate adapts. It starts at 300 queries per second, rises to at most 1,500 while the resolvers answer, and is halved when
+  answers go missing. **The default limit was 300 before;** `--dns-rate 300` brings that back. Lower limits, as in `--profile gentle`, stay as
+  they were
+- a resolver that loses queries while the others answer gets a rest, from 2 seconds up to a minute. Before, two such resolvers of eight slowed down all of them.
+  The rate is still halved when most resolvers lose answers
+- a tree of names that is gone is asked for at its top and no longer from below. With the change above, `facebook.com` took 136 to 170 instead of 174 to
+  219 seconds, and about 15 % fewer queries
+- names of a zone wait less for the test whether it has a wildcard, and 600 instead of 150 queries can be in flight
+- names below a zone that three resolvers deny are not asked for (RFC 8020). Those that two sources know still are, and all of them
+  as soon as one name below the zone turns out to exist
+- after a short network failure the DNS rate recovers faster: in a simulated one of 10 seconds, after 52 instead of 195 seconds
+- memory for a list of 85,000 names went from 193 to 139 MB. JSON and the history are written host by host: `google.com` with JSON output needs 225 instead of 281 MB
+- the comparison of web sites behind a wildcard looks at all ports at once
+
+Finds more:
+
+- hosts next to a host that was found late could stay unchecked in a zone that seemed empty. They are asked for now
+- **every scan that checks names looks up the reverse DNS of the addresses it found**, which only `--network` did before, for up to 512. This found
+  214 to 239 more hosts of `facebook.com`, in about 25 seconds more. It stops after 500 addresses if they bring nothing new, as on `google.com`
+- `--network` also searches the neighbours of those addresses, in ranges where reverse DNS has names of the domain. Where the domain has three such
+  ranges in a block of 65,536 addresses, the others are tried too, with four addresses each.
+  A scan of `facebook.com` found 21,642 hosts that way, instead of about 11,490
+- reverse DNS records behind an alias are read, as smaller networks have them (RFC 2317)
+- slow sources such as crt.sh are waited for while DNS has work to do anyway
+- a source that failed for one or two domains is still asked about others
+- with `--probe`: a name that answers like the zone's wildcard is reported as `likely` when the web server has a site of its own for it,
+  and another answer for invented names
+
+New:
+
+- `subzada history --host <host>` shows what each stored scan says about one host
+- `subzada mcp --no-page-text` keeps page titles, headers and TXT records away from the agent
+- `subzada sources stats` shows what each source was worth in your own stored scans: its hosts, those that no other source named,
+  failures, time, and the source that knows mostly the same
+
+Fixed:
+
+- a response of more than 256 MiB was cut without a word; now the source is reported as `partial`
+- the names received before an error are kept for `rapiddns`, `sitedossier` and text plugins
+- the number of names that only one source had fell to 0 in the second scan of a domain, because the history counted as another source
+
 ## [0.4.0] - 2026-12-27
 
 Find every subdomain, keep only the real ones. The highlights:

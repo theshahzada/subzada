@@ -39,10 +39,11 @@ MODES
       --auto                  choose the stages from what is found, and say why
       --brute                 try the labels of a wordlist
       --permute               try variations of the names that were found
-      --zone-checks           try zone transfer, NSEC walking and SRV records
+      --zone-checks           try zone transfer, NSEC walking and SRV records, and ask the
+                              name servers of the target directly about names in doubt
       --records               collect NS, MX, TXT, SOA and CAA records of every host
-      --network               find the network and host of each address, and use reverse DNS
-                              and the names that Shodan InternetDB saw on it
+      --network               find who runs each address, names in the reverse DNS of its
+                              neighbours, and names that Shodan InternetDB saw on it
       --vhosts                ask web servers for names that DNS does not know
       --scripts               read the JavaScript files of the target for more hosts
       --cloud                 ask whether cloud storage that the target uses is open or gone
@@ -60,8 +61,9 @@ DNS
   -r, --resolvers <ip,...>    resolvers to use (default: 8 public ones)
       --resolver-file <file>  file with one resolver per line
       --no-resolver-check     do not test the resolvers first
-      --dns-rate <n>          queries per second, 0 for no limit (default 300)
-      --dns-workers <n>       queries in flight (default 150)
+      --dns-rate <n>          limit of queries per second, 0 for none; starts
+                              at 300 and adapts (default 1500)
+      --dns-workers <n>       queries in flight (default 600)
       --dns-timeout <time>    time limit for one attempt (default 2s)
       --dns-retries <n>       further attempts on other resolvers (default 3)
       --wildcard <mode>       smart, strict or off (default smart)
@@ -120,12 +122,19 @@ OTHER COMMANDS
   subzada sources                       list the sources and their state
   subzada sources test [-d <domain>] [-s <name,...>]
                                         ask each source once and show what works
+  subzada sources stats [-d <domain>] [-s <name,...>] [--json]
+                                        what each source was worth in your own scans
   subzada history [-d <domain>]         list stored scans
+  subzada history --host <host> [--json]
+                                        what each stored scan says about one host
   subzada diff -d <domain> [--from <id>] [--to <id>] [--json]
   subzada explain <host>                show why a host is in the results
   subzada mcp [--allow <domain,...>] [--exclude <host,...>] [--allow-active]
+              [--no-page-text]
                                         serve results to AI agents; scan allowed domains,
-                                        with guessing and web checks if --allow-active
+                                        with guessing and web checks if --allow-active;
+                                        --no-page-text leaves out page titles, headers
+                                        and TXT records
   subzada report -d <domain> [--ai] [-o <file>]
                                         attack surface report of the last scan,
                                         with an assessment by the model if --ai

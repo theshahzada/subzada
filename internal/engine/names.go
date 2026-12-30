@@ -27,7 +27,7 @@ func (e *Engine) CheckNames(ctx context.Context, groups map[string][]string, don
 		for _, n := range list {
 			if owner[n] == nil {
 				owner[n] = s
-				s.hosts[n] = &host{Host: model.Host{Name: n, Status: model.Failed}, sources: map[string]bool{srcKnown: true}, settled: true}
+				s.hosts[n] = &host{Host: model.Host{Name: n, Status: model.Failed}, sources: nameSet{srcKnown}, settled: true}
 				all = append(all, n)
 			}
 		}

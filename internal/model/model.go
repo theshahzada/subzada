@@ -197,17 +197,19 @@ type VHost struct {
 
 // Stats are the counters of one scan.
 type Stats struct {
-	Candidates  int   `json:"candidates"` // distinct names considered, guesses included
-	Reported    int   `json:"reported"`
-	Live        int   `json:"live"`
-	Dangling    int   `json:"dangling"`
-	Dead        int   `json:"dead"`
-	Wildcard    int   `json:"wildcard_filtered"`
-	Failed      int   `json:"failed"`
-	DNSQueries  int64 `json:"dns_queries"`
-	DNSTimeouts int64 `json:"dns_timeouts"`
-	HTTPLive    int   `json:"http_live"`
-	DurationMS  int64 `json:"duration_ms"`
+	Candidates   int   `json:"candidates"` // distinct names considered, guesses included
+	Reported     int   `json:"reported"`
+	Live         int   `json:"live"`
+	Dangling     int   `json:"dangling"`
+	Dead         int   `json:"dead"`
+	Skipped      int   `json:"dead_by_zone,omitempty"` // of the dead: not asked for, because the zone above does not exist
+	Wildcard     int   `json:"wildcard_filtered"`
+	Failed       int   `json:"failed"`
+	DNSQueries   int64 `json:"dns_queries"`
+	DNSTimeouts  int64 `json:"dns_timeouts"`
+	DNSSlowdowns int   `json:"dns_slowdowns,omitempty"` // how often the query rate was lowered, because answers were missing
+	HTTPLive     int   `json:"http_live"`
+	DurationMS   int64 `json:"duration_ms"`
 }
 
 // NextStep is a technique that a scan did not use.

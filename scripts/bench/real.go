@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"net"
 	"os"
@@ -36,6 +37,9 @@ var tools = []tool{
 	{name: "subzada-fast", argv: func(b, d, _ string) []string {
 		return []string{b, "-d", d, "--silent", "--no-history", "--source-timeout", "10s"}
 	}},
+	{name: "subzada-raw", argv: func(b, d, _ string) []string {
+		return []string{b, "-d", d, "--silent", "--no-history", "--profile", "passive"}
+	}},
 	{name: "findomain", argv: func(b, d, _ string) []string { return []string{b, "-t", d, "-q"} }},
 	{name: "findomain-resolved", argv: func(b, d, _ string) []string { return []string{b, "-t", d, "-q", "-r"} }},
 	{name: "subfinder", argv: func(b, d, _ string) []string { return []string{b, "-d", d, "-silent"} }},
@@ -61,6 +65,9 @@ type RealResult struct {
 	Rows      []RealScore         `json:"rows"`
 	Existing  map[string][]string `json:"existing"`       // per domain, found by any tool in any round
 	Verdicts  map[string]string   `json:"other_verdicts"` // names that were not confirmed
+	Sample    int                 `json:"sample,omitempty"`
+	Known     map[string]int      `json:"known"`             // existing hosts per domain, estimated where names were sampled
+	Sampled   map[string][2]int   `json:"sampled,omitempty"` // per domain: names checked and names there were, outside of those always checked
 }
 
 // RealScore is one run of one tool on one domain.
@@ -75,7 +82,7 @@ type RealScore struct {
 	Dead       int      `json:"dead"`       // two resolvers say, twice, that there is no address and no alias
 	Wildcard   int      `json:"wildcard"`   // answers like the zone's wildcard
 	Unverified int      `json:"unverified"` // the resolvers disagreed or failed
-	Unique     int      `json:"unique"`     // existing hosts that no other tool found in this round
+	Unique     int      `json:"unique"`     // existing hosts that no other program found in this round; two builds of one are not others
 	Coverage   float64  `json:"coverage"`   // existing / all existing found by any tool in any round
 }
 
@@ -87,14 +94,17 @@ func real(args []string) error {
 	limit := fs.Duration("timeout", 5*time.Minute, "time limit for each tool and domain")
 	rounds := fs.Int("rounds", 3, "runs of each tool on each domain")
 	pause := fs.Duration("pause", 5*time.Second, "pause between runs, for the sake of the free services")
+	sample := fs.Int("sample", 0, "check only this many random names per domain of those that come only from tools with longer lists that do not check names (default all)")
 	ownConfig := fs.Bool("own-config", false, "let the tools use your own settings and API keys instead of none")
 	out := fs.String("out", "bench-results", "directory for results")
 	again := fs.String("judge", "", "run no tools; check the names in this earlier real.json again")
+	later := fs.Bool("later", false, "only run the tools; check the names afterwards with -judge OUT/real-unjudged.json")
+	unclear := fs.Bool("unclear", false, "with -judge and a real.json that is already judged: keep its verdicts and check only the unverified names again")
 	var bins binFlag = map[string]string{}
 	fs.Var(&bins, "bin", "path of a tool, as name=path; may be repeated (sublist3r=/path/sublist3r.py works; subzada-LABEL=path adds another build)")
 	_ = fs.Parse(args)
 	if *again != "" {
-		return judgeAgain(*again, *out)
+		return judgeAgain(*again, *out, *sample, *unclear)
 	}
 	if *domains == "" {
 		return fmt.Errorf("-domains is required; scan only domains that you own or may test")
@@ -109,20 +119,23 @@ func real(args []string) error {
 	defer os.RemoveAll(work)
 	all := slices.Clone(tools)
 	for _, name := range slices.Sorted(maps.Keys(bins)) {
-		if strings.HasPrefix(name, "subzada-") && name != "subzada-fast" {
+		if strings.HasPrefix(name, "subzada-") && !slices.ContainsFunc(tools, func(t tool) bool { return t.name == name }) {
 			all = append(all, tool{name: name, argv: tools[0].argv})
 		}
 	}
 	selected := all
 	if *only != "" {
-		want := strings.Split(*only, ",")
-		selected = slices.DeleteFunc(all, func(t tool) bool { return !slices.Contains(want, t.name) })
-	}
-	if len(selected) == 0 {
-		return fmt.Errorf("no such tool: %s", *only)
+		selected = nil
+		for name := range strings.SplitSeq(*only, ",") {
+			i := slices.IndexFunc(all, func(t tool) bool { return t.name == name })
+			if i < 0 {
+				return fmt.Errorf("no such tool: %q; another build of Subzada is -bin subzada-LABEL=path", name)
+			}
+			selected = append(selected, all[i])
+		}
 	}
 	res := RealResult{When: time.Now().UTC(), Machine: fmt.Sprintf("%s/%s, %d threads", runtime.GOOS, runtime.GOARCH, runtime.NumCPU()),
-		Resolvers: strings.Split(*resolvers, ","), Limit: limit.String(), OwnConfig: *ownConfig, Existing: map[string][]string{}, Verdicts: map[string]string{}}
+		Resolvers: strings.Split(*resolvers, ","), Limit: limit.String(), OwnConfig: *ownConfig, Sample: *sample, Existing: map[string][]string{}, Verdicts: map[string]string{}}
 	vers := map[string][]string{}
 	for _, t := range selected {
 		bin := bins.path(t.name)
@@ -149,16 +162,22 @@ func real(args []string) error {
 				s := RealScore{Round: round + 1, Began: time.Now().UTC().Format(time.RFC3339)}
 				s.Run, s.Names = runTool(ctx, t, bins.path(t.name), d, filepath.Join(work, fmt.Sprint(round), t.name), *limit, *ownConfig)
 				res.Rows = append(res.Rows, s)
+				if err := save(*out, "real-unjudged", res); err != nil { // hours of work, if something stops this program
+					return err
+				}
 				time.Sleep(*pause)
 			}
 		}
+	}
+	if *later {
+		return nil
 	}
 	judge(ctx, &res, newVerifier(res.Resolvers), list)
 	return write(*out, "real", res, realMarkdown(res))
 }
 
 // judgeAgain checks the names of an earlier run once more.
-func judgeAgain(file, out string) error {
+func judgeAgain(file, out string, sample int, unclear bool) error {
 	b, err := os.ReadFile(file)
 	if err != nil {
 		return err
@@ -175,7 +194,14 @@ func judgeAgain(file, out string) error {
 			domains = append(domains, s.Target)
 		}
 	}
-	res.Existing, res.Verdicts = map[string][]string{}, map[string]string{}
+	if unclear {
+		settle(context.Background(), &res, newVerifier(res.Resolvers), domains)
+		if err := os.MkdirAll(out, 0o755); err != nil {
+			return err
+		}
+		return write(out, "real", res, realMarkdown(res))
+	}
+	res.Existing, res.Verdicts, res.Sample = map[string][]string{}, map[string]string{}, sample
 	judge(context.Background(), &res, newVerifier(res.Resolvers), domains)
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
@@ -237,58 +263,149 @@ func runTool(ctx context.Context, t tool, bin, domain, dir string, limit time.Du
 	return r, slices.Sorted(maps.Keys(extract(text, domain)))
 }
 
-// judge checks every reported name once, after all tools are done.
+// checks says whether a tool looks names up before it prints them.
+func checks(tool string) bool {
+	return strings.HasPrefix(tool, "subzada") && tool != "subzada-raw" || strings.HasSuffix(tool, "-nW") || strings.HasSuffix(tool, "-resolved")
+}
+
+// program is the tool without its options or build: another version of a
+// program is not another tool that found a host.
+func program(tool string) string {
+	p, _, _ := strings.Cut(tool, "-")
+	return p
+}
+
+// pick chooses the names to check. Without a sample that is all. With one, it
+// is all names of the tools that check names and of lists no longer than the
+// sample, and a random sample of the others, each of which counts for weight names.
+func pick(rows []RealScore, domain string, sample int) (sure, drawn []string, weight float64) {
+	always, others := map[string]bool{}, map[string]bool{}
+	for _, s := range rows {
+		if s.Target != domain {
+			continue
+		}
+		to := others
+		if sample <= 0 || checks(s.Tool) || len(s.Names) <= sample {
+			to = always
+		}
+		for _, n := range s.Names {
+			to[n] = true
+		}
+	}
+	for n := range others {
+		if always[n] {
+			delete(others, n)
+		}
+	}
+	sure, drawn = slices.Sorted(maps.Keys(always)), slices.Sorted(maps.Keys(others))
+	all := len(drawn)
+	if all <= sample {
+		return sure, drawn, 1
+	}
+	rand.Shuffle(all, func(i, j int) { drawn[i], drawn[j] = drawn[j], drawn[i] })
+	return sure, drawn[:sample], float64(all) / float64(sample)
+}
+
+// judge checks the reported names once, after all tools are done.
 func judge(ctx context.Context, res *RealResult, v *verifier, domains []string) {
+	res.Known, res.Sampled = map[string]int{}, map[string][2]int{}
 	for _, d := range domains {
-		var all []string
-		for _, s := range res.Rows {
-			if s.Target == d {
-				all = append(all, s.Names...)
+		sure, drawn, weight := pick(res.Rows, d, res.Sample)
+		fmt.Fprintf(os.Stderr, "checking %d names of %s with %d resolvers...\n", len(sure)+len(drawn), d, len(res.Resolvers))
+		if weight > 1 {
+			res.Sampled[d] = [2]int{len(drawn), int(math.Round(weight * float64(len(drawn))))}
+		}
+		score(res, d, v.check(ctx, d, slices.Concat(sure, drawn)), drawn, weight)
+	}
+}
+
+// settle checks only the names again that an earlier check left unverified.
+func settle(ctx context.Context, res *RealResult, v *verifier, domains []string) {
+	existing, verdicts := res.Existing, res.Verdicts
+	res.Existing, res.Verdicts = map[string][]string{}, map[string]string{}
+	for _, d := range domains {
+		verdict := map[string]string{}
+		for _, n := range existing[d] {
+			verdict[n] = "exists"
+		}
+		for n, x := range verdicts {
+			if n == d || strings.HasSuffix(n, "."+d) {
+				verdict[n] = x
 			}
 		}
-		slices.Sort(all)
-		all = slices.Compact(all)
-		fmt.Fprintf(os.Stderr, "checking %d names of %s with %d resolvers...\n", len(all), d, len(res.Resolvers))
-		verdict := v.check(ctx, d, all)
-		for _, n := range all {
-			if verdict[n] == "exists" {
-				res.Existing[d] = append(res.Existing[d], n)
-			} else {
-				res.Verdicts[n] = verdict[n]
-			}
-		}
-		by := map[string]int{} // round and name -> tools that found it
-		for _, s := range res.Rows {
-			for _, n := range s.Names {
-				by[fmt.Sprint(s.Round, n)]++
-			}
-		}
-		for i := range res.Rows {
-			s := &res.Rows[i]
-			if s.Target != d {
-				continue
-			}
-			s.Reported = len(s.Names)
-			for _, n := range s.Names {
-				switch verdict[n] {
-				case "exists":
-					s.Existing++
-					if by[fmt.Sprint(s.Round, n)] == 1 {
-						s.Unique++
-					}
-				case "alias":
-					s.Alias++
-				case "dead":
-					s.Dead++
-				case "wildcard":
-					s.Wildcard++
-				default:
-					s.Unverified++
+		sure, _, _ := pick(res.Rows, d, res.Sample)
+		weight, drawn := 1.0, []string(nil)
+		if s := res.Sampled[d]; s[0] > 0 { // the same sample as before
+			weight = float64(s[1]) / float64(s[0])
+			for n := range verdict {
+				if _, always := slices.BinarySearch(sure, n); !always {
+					drawn = append(drawn, n)
 				}
 			}
-			if n := len(res.Existing[d]); n > 0 {
-				s.Coverage = float64(s.Existing) / float64(n)
+		}
+		v.settle(ctx, d, verdict)
+		score(res, d, verdict, drawn, weight)
+	}
+}
+
+// score fills in the rows of a domain from the verdicts. Names without a
+// verdict were not drawn, and those that were stand for them.
+func score(res *RealResult, d string, verdict map[string]string, drawn []string, weight float64) {
+	worth := map[string]float64{}
+	for n := range verdict {
+		worth[n] = 1
+	}
+	for _, n := range drawn {
+		worth[n] = weight
+	}
+	known := 0.0
+	for _, n := range slices.Sorted(maps.Keys(verdict)) {
+		if verdict[n] == "exists" {
+			res.Existing[d] = append(res.Existing[d], n)
+			known += worth[n]
+		} else {
+			res.Verdicts[n] = verdict[n]
+		}
+	}
+	res.Known[d] = int(math.Round(known))
+	type find struct {
+		round int
+		name  string
+	}
+	by := map[find]map[string]bool{} // the programs that found a name
+	for _, s := range res.Rows {
+		if s.Target != d {
+			continue
+		}
+		for _, n := range s.Names {
+			if verdict[n] != "exists" {
+				continue
 			}
+			k := find{s.Round, n}
+			if by[k] == nil {
+				by[k] = map[string]bool{}
+			}
+			by[k][program(s.Tool)] = true
+		}
+	}
+	for i := range res.Rows {
+		s := &res.Rows[i]
+		if s.Target != d {
+			continue
+		}
+		s.Reported = len(s.Names)
+		sum, unique := map[string]float64{}, 0.0
+		for _, n := range s.Names {
+			sum[verdict[n]] += worth[n]
+			if len(by[find{s.Round, n}]) == 1 {
+				unique += worth[n]
+			}
+		}
+		n := func(k string) int { return int(math.Round(sum[k])) }
+		s.Existing, s.Alias, s.Dead, s.Wildcard, s.Unverified = n("exists"), n("alias"), n("dead"), n("wildcard"), n("unverified")
+		s.Unique = int(math.Round(unique))
+		if known > 0 {
+			s.Coverage = sum["exists"] / known
 		}
 	}
 }
@@ -326,7 +443,7 @@ func (b binFlag) path(name string) string {
 	if p := b[name]; p != "" {
 		return p
 	}
-	for _, variant := range []string{"-nW", "-fast", "-resolved"} { // the same program with other options
+	for _, variant := range []string{"-nW", "-fast", "-raw", "-resolved"} { // the same program with other options
 		if base, ok := strings.CutSuffix(name, variant); ok {
 			return b.path(base)
 		}
@@ -429,16 +546,23 @@ func (v *verifier) wildcard(zone string) *wild {
 	v.mu.Unlock()
 	w.learned.Do(func() {
 		quiet, answers := 0, 0
-		for i := 0; i < 15*len(v.servers) && (i < probes*len(v.servers) || len(w.addrs) > 0 && quiet < 4*len(w.addrs)); i++ {
-			a, _, ok := v.lookup(fmt.Sprintf("zz%08x.%s", rand.Uint32(), zone), v.servers[i%len(v.servers)])
-			if !ok {
-				continue
+		for i := 0; i < 15 && (i < probes || len(w.addrs) > 0 && quiet < 4*len(w.addrs)); i++ {
+			found, ok := make([][]string, len(v.servers)), make([]bool, len(v.servers))
+			var wg sync.WaitGroup
+			for k, s := range v.servers {
+				wg.Go(func() { found[k], _, ok[k] = v.lookup(fmt.Sprintf("zz%08x.%s", rand.Uint32(), zone), s) })
 			}
-			answers++
-			quiet++
-			for _, x := range a {
-				if !slices.Contains(w.addrs, x) {
-					w.addrs, quiet = append(w.addrs, x), 0
+			wg.Wait()
+			for k, a := range found {
+				if !ok[k] {
+					continue
+				}
+				answers++
+				quiet++
+				for _, x := range a {
+					if !slices.Contains(w.addrs, x) {
+						w.addrs, quiet = append(w.addrs, x), 0
+					}
 				}
 			}
 		}
@@ -448,10 +572,34 @@ func (v *verifier) wildcard(zone string) *wild {
 	return w
 }
 
+// check judges the names, and those that stay unclear once more and slowly:
+// a resolver that is asked too much stops answering, which says nothing about a name.
 func (v *verifier) check(ctx context.Context, domain string, list []string) map[string]string {
+	out := v.pass(ctx, domain, list, 30)
+	v.settle(ctx, domain, out)
+	return out
+}
+
+func (v *verifier) settle(ctx context.Context, domain string, verdict map[string]string) {
+	var unclear []string
+	for n, x := range verdict {
+		if x == "unverified" {
+			unclear = append(unclear, n)
+		}
+	}
+	v.mu.Lock()
+	maps.DeleteFunc(v.wild, func(_ string, w *wild) bool { return w.failed })
+	v.mu.Unlock()
+	fmt.Fprintf(os.Stderr, "checking %d unclear names of %s again, slowly...\n", len(unclear), domain)
+	maps.Copy(verdict, v.pass(ctx, domain, unclear, 15))
+}
+
+// pass judges the names, as many at once as workers says. Each has about seven
+// queries per second and resolver under way.
+func (v *verifier) pass(ctx context.Context, domain string, list []string, workers int) map[string]string {
 	out := map[string]string{}
 	var mu sync.Mutex
-	sem := make(chan struct{}, 30)
+	sem := make(chan struct{}, workers)
 	var wg sync.WaitGroup
 	for _, n := range list {
 		if ctx.Err() != nil {
@@ -491,13 +639,23 @@ func (v *verifier) once(domain, name string) string {
 	yes, dead, aliased := 0, 0, 0
 	var addrs []string
 	same := true
-	for _, s := range v.servers {
-		a, alias, ok := v.lookup(name, s)
-		if alias && len(a) == 0 {
+	type answer struct {
+		addrs     []string
+		alias, ok bool
+	}
+	answers := make([]answer, len(v.servers))
+	var wg sync.WaitGroup
+	for i, s := range v.servers {
+		wg.Go(func() { answers[i].addrs, answers[i].alias, answers[i].ok = v.lookup(name, s) })
+	}
+	wg.Wait()
+	for _, got := range answers {
+		a := got.addrs
+		if got.alias && len(a) == 0 {
 			aliased++
 		}
 		switch {
-		case !ok:
+		case !got.ok:
 		case len(a) == 0:
 			dead++
 		default:
@@ -549,7 +707,15 @@ func subset(a, of []string) bool {
 func realMarkdown(r RealResult) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Benchmark on real domains, %s\n\n", r.When.Format(time.DateTime))
-	fmt.Fprintf(&b, "%s. Limit per run: %s. Every name was checked afterwards with a separate DNS client against %s. A name exists when two resolvers give it an address that is not its zone's wildcard answer, an alias when it has a CNAME record whose target has no address, and dead when two say twice that it has neither. Precision counts existing hosts and aliases, and leaves out unverified names.\n\n", r.Machine, r.Limit, strings.Join(r.Resolvers, ", "))
+	which := "Every name was"
+	if len(r.Sampled) > 0 {
+		var l []string
+		for _, d := range slices.Sorted(maps.Keys(r.Sampled)) {
+			l = append(l, fmt.Sprintf("%s: %d of %d", d, r.Sampled[d][0], r.Sampled[d][1]))
+		}
+		which = fmt.Sprintf("All names from tools that check names themselves, all lists of up to %d names and a random sample of the other names (%s) were", r.Sample, strings.Join(l, ", "))
+	}
+	fmt.Fprintf(&b, "%s. Limit per run: %s. %s checked afterwards with a separate DNS client against %s. A name exists when two resolvers give it an address that is not its zone's wildcard answer, an alias when it has a CNAME record whose target has no address, and dead when two say twice that it has neither. Precision counts existing hosts and aliases, and leaves out unverified names.\n\n", r.Machine, r.Limit, which, strings.Join(r.Resolvers, ", "))
 	if r.OwnConfig {
 		b.WriteString("The tools used the settings and keys of this account.\n\n")
 	} else {
@@ -586,8 +752,11 @@ func realMarkdown(r RealResult) string {
 	}
 	slices.Sort(order)
 	known := 0
-	for _, l := range r.Existing {
-		known += len(l)
+	for _, n := range r.Known {
+		known += n
+	}
+	if len(r.Sampled) > 0 {
+		b.WriteString("\n**Numbers of existing, dead and other names are estimates** where names were sampled: each name of the sample counts for those that were not drawn.\n")
 	}
 	fmt.Fprintf(&b, "\n## All domains together\n\nMean ± standard deviation over the rounds. The tools together know %d existing hosts.\n\n", known)
 	b.WriteString("| Tool | Existing, each round | Existing | Aliases | Dead | Wildcard | Unverified | Precision % | Seconds | CPU s | Peak MB | Runs with errors or time limit |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n")
@@ -618,7 +787,7 @@ func realMarkdown(r RealResult) string {
 	b.WriteString("\n## Every run\n\n| Round | Domain | Tool | Status | Reported | Existing | Aliases | Dead | Wildcard | Unverified | Unique | Coverage | Seconds | CPU s | Peak MB |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, s := range r.Rows {
 		fmt.Fprintf(&b, "| %d | %s | %s | %s | %d | %d | %d | %d | %d | %d | %d | %.0f%% of %d | %.1f | %.1f | %s |\n", s.Round, s.Target, s.Tool, s.status(),
-			s.Reported, s.Existing, s.Alias, s.Dead, s.Wildcard, s.Unverified, s.Unique, 100*s.Coverage, len(r.Existing[s.Target]), s.Seconds, s.CPU, s.memory())
+			s.Reported, s.Existing, s.Alias, s.Dead, s.Wildcard, s.Unverified, s.Unique, 100*s.Coverage, r.Known[s.Target], s.Seconds, s.CPU, s.memory())
 	}
 	b.WriteString("\nCoverage compares with all existing hosts that any of the tools found, which is not every host there is.\n")
 	return b.String()

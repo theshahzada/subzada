@@ -23,10 +23,13 @@ import (
 
 // maxBody bounds every response, so a misbehaving service cannot exhaust
 // memory.
-const maxBody = 256 << 20
+var maxBody int64 = 256 << 20
 
 // errPages says that a source had more than Subzada asks for in one scan.
 var errPages = errors.New("stopped at the page limit; the source has more")
+
+// errTooLarge says that a response went over maxBody.
+var errTooLarge = fmt.Errorf("the response is larger than %d MiB, and the rest was left out", maxBody>>20)
 
 // errRefused says that a source marked NoRetry limited an earlier request.
 var errRefused = errors.New("not asked again, because it limited an earlier request (HTTP 429)")
@@ -52,6 +55,7 @@ type Query struct {
 	backoff   time.Duration
 	agent     string
 	requests  atomic.Int64
+	until     time.Time // end of the usual time budget; more may be granted, but nothing can be planned on that
 }
 
 // Request describes an HTTP request. The zero Method means GET.
@@ -134,7 +138,7 @@ func (q *Query) Do(ctx context.Context, build func(key string) Request) (*http.R
 		}
 		wait += time.Duration(rand.Int64N(int64(wait)/2 + 1))
 		if retryAfter > 0 {
-			if d, ok := ctx.Deadline(); ok && time.Until(d) < retryAfter {
+			if d, ok := ctx.Deadline(); ok && time.Until(d) < retryAfter || !q.until.IsZero() && time.Until(q.until) < retryAfter {
 				return nil, last // waiting would only burn the time budget
 			}
 			wait = retryAfter
@@ -169,8 +173,29 @@ func (q *Query) send(ctx context.Context, r Request) (*http.Response, error) {
 	resp.Body = struct {
 		io.Reader
 		io.Closer
-	}{io.LimitReader(resp.Body, maxBody), resp.Body}
+	}{&capped{resp.Body, maxBody}, resp.Body}
 	return resp, nil
+}
+
+// capped fails after left bytes, unlike io.LimitReader, which would make the
+// rest look as if it did not exist.
+type capped struct {
+	r    io.Reader
+	left int64
+}
+
+func (c *capped) Read(p []byte) (int, error) {
+	if c.left < 0 {
+		return 0, errTooLarge
+	}
+	if int64(len(p)) > c.left+1 {
+		p = p[:c.left+1]
+	}
+	n, err := c.r.Read(p)
+	if c.left -= int64(n); c.left < 0 {
+		return n - 1, errTooLarge
+	}
+	return n, err
 }
 
 // redact removes API keys from error text. net/http errors contain the whole

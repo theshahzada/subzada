@@ -19,22 +19,13 @@ func (a *App) explain(args []string) error {
 	if !ok {
 		return usagef("%q is not a host name", args[0])
 	}
-	s, err := openStore()
+	s, err := a.openStore()
 	if err != nil {
 		return err
 	}
-	domains, err := s.Domains()
+	domain, err := covering(s, name)
 	if err != nil {
 		return err
-	}
-	domain := ""
-	for _, d := range domains {
-		if names.Under(name, d) && len(d) > len(domain) || name == d {
-			domain = d
-		}
-	}
-	if domain == "" {
-		return fmt.Errorf("no stored scan covers %s", name)
 	}
 	ids, err := s.List(domain)
 	if err != nil {
@@ -124,6 +115,23 @@ func (a *App) explain(args []string) error {
 		}
 	}
 	return nil
+}
+
+// covering returns the most specific scanned domain that name belongs to.
+func covering(s *store.Store, name string) (domain string, err error) {
+	domains, err := s.Domains()
+	if err != nil {
+		return "", err
+	}
+	for _, d := range domains {
+		if names.Under(name, d) && len(d) > len(domain) || name == d {
+			domain = d
+		}
+	}
+	if domain == "" {
+		return "", fmt.Errorf("no stored scan covers %s", name)
+	}
+	return domain, nil
 }
 
 // techniques describes the names that the engine uses for its own methods.

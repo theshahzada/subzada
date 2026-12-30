@@ -82,6 +82,22 @@ so the lab gives precision and recall. Hosts that Subzada itself marks as `unver
 neither as found nor as wrong; version 0.3.0 has no such mark. `-seed` builds another company, and results count only when they hold for seeds
 that were not used during the work on a change.
 
+### Faults of single resolvers
+
+`go test ./internal/engine -run 'Alone|LyingResolverHides' -v` uses four local resolvers, one of them faulty, and prints what a scan makes of it.
+On 2026-12-28, the same tests with the code of 0.4.0 and with the code after it:
+
+| The faulty resolver | 0.4.0 | After it |
+|---|---|---|
+| invents an address for old names; 200 such names, 10 runs | 83 of 2,000 reported as hosts | 0 of 2,000 |
+| denies every host; 40 to guess, 20 known | 40.0 found on average, 40 at least | 40.0, 40 |
+| denies every host; 40 to guess, 3 known | 37.6, 33 | 40.0, 40 |
+| denies one host in four; 40 to guess, 20 known | 37.5, 34 | 40.0, 40 |
+| denies one host in four; 40 to guess, 3 known | 38.8, 36 | 40.0, 40 |
+
+10 runs of the old and 15 of the new code. The new code sent 7 to 28 % more queries in these small zones of 2,000 guesses, and 1.4 % more in the lab above, with the same time and memory.
+The faults were built for these tests. How often public resolvers behave like this was not measured.
+
 The other tools are not in this lab. Their discovery starts from public sources, which know nothing about an invented
 domain, and only some of them take a list of names. A score for them here would say nothing.
 
@@ -143,7 +159,7 @@ puredns 2.1.1 hung in these tests when its rate limit was set to 0, so the lab l
 
 Each tool runs several times per domain (`-rounds`, 3 unless set) in its passive mode, with a time limit and
 in a changing order, with an empty configuration unless `-own-config` is given:
-`subzada -d D` (sources, then its own DNS check), the same with `--source-timeout 10s` as `subzada-fast`, `subfinder -d D` and
+`subzada -d D` (sources, then its own DNS check), the same with `--source-timeout 10s` as `subzada-fast` and with `--profile passive` (names are not checked) as `subzada-raw`, `subfinder -d D` and
 `subfinder -d D -nW`, `findomain -t D -q` with and without `-r`, `assetfinder --subs-only D`, `amass enum -d D` followed by
 `amass subs -names -d D` (Amass 5 keeps its results in a database),
 `bbot -t D -p subdomain-enum -rf passive`, and `sublist3r -d D`. Every name a tool prints is collected, whatever the format.
@@ -154,12 +170,16 @@ resolvers (`-resolvers`, by default 1.1.1.1, 8.8.8.8 and 9.9.9.9). A name
 of its zone; it is **dead** when they return none, **wildcard** when the address
 is the wildcard's, **alias** when the name has a CNAME record whose target has no address, and **unclear** otherwise. For each tool and domain the table
 gives reported, existing, dead, wildcard, unclear, **unique** (existing hosts
-that no other tool found), **coverage** (existing hosts as a share of all
+that no other program found; another build or mode of the same program does not count as one), **coverage** (existing hosts as a share of all
 existing hosts that any tool found), time, CPU time and peak memory. Peak memory
 comes from the operating system and is missing on Windows.
 
-A missing answer is not a proof: a name that only failed to answer counts as unclear and not as an error of the tool.
-`-judge real.json` runs no tool and checks the names of an earlier run again.
+A missing answer is not a proof: a name that only failed to answer counts as unclear and not as an error of the tool. Unclear names are asked
+again at a slower pace, because resolvers stop answering somebody who asks too much. `-judge real.json -unclear` does only that, with a finished result.
+`-sample 3000` is for domains with hundreds of thousands of names. All names from tools that check names themselves and all lists of up to 3,000
+names are still checked, and of the names that only longer, unchecked lists contain, 3,000 random ones. Those stand for the rest, so the
+numbers become estimates, and the result says so. `-judge real.json` runs no tool and checks the names of an earlier run again; with
+`-later`, a run leaves that step to it, which helps when it takes hours.
 `-bin subzada-LABEL=path` adds another build of Subzada, and `-pause` sets the wait between runs, for the sake of the free services.
 
 Results are in [comparison.md](comparison.md).

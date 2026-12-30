@@ -9,7 +9,7 @@ that a service hides in a successful answer.
 | Check | Result |
 |---|---|
 | Test suite on Windows 11 and Linux (WSL 2) | passed |
-| Builds for Linux, Windows, macOS (each Intel and ARM) and FreeBSD | all compile; the ones for FreeBSD and for Linux and Windows on ARM were never run |
+| Builds for Linux, Windows, macOS (each Intel and ARM) and FreeBSD | all compile; the ones for FreeBSD and for Linux and Windows on ARM were never run. The tests also pass as a 32-bit Windows program |
 | Race detector on Linux | no races |
 | Known vulnerabilities (`govulncheck`) | none |
 | Same settings on Windows, on Linux and through the agent interface | the same hosts for three practice domains |
@@ -68,8 +68,8 @@ This finds copied passages. It cannot tell where an idea came from; [research.md
 
 Measured with `go test -bench` on one 16-thread Windows computer, against a DNS
 server on the same machine. These numbers show the cost of the program, not the
-speed of a real scan, which the resolvers and the default of 300 queries per
-second determine.
+speed of a real scan, which the resolvers and the query rate (300 to 1,500
+per second unless set) determine.
 
 | Measurement | Result |
 |---|---|

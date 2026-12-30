@@ -96,10 +96,6 @@ func (s *scan) brute(ctx context.Context) {
 
 // ---- Addresses ----
 
-// maxReverse limits reverse lookups. Large targets use address pools, whose
-// reverse names say nothing.
-const maxReverse = 512
-
 // addresses returns the public addresses of the live hosts.
 func (s *scan) addresses() []string {
 	set := map[string]bool{}
@@ -117,27 +113,6 @@ func (s *scan) addresses() []string {
 	}
 	s.mu.Unlock()
 	return slices.Sorted(maps.Keys(set))
-}
-
-// reverse looks for more hosts in the reverse DNS of the known addresses.
-func (s *scan) reverse(ctx context.Context) {
-	l := s.addresses()
-	l = l[:min(len(l), maxReverse)]
-	if len(l) == 0 || ctx.Err() != nil {
-		return
-	}
-	s.Observer.Phase(s.root, "reverse DNS", len(l))
-	var mu sync.Mutex
-	var found []string
-	forEach(ctx, l, min(s.Options.DNSWorkers, 50), func(a string) {
-		n := s.Pool.Reverse(ctx, a)
-		mu.Lock()
-		found = append(found, n...)
-		mu.Unlock()
-		s.Observer.Tick(s.root, 1)
-	})
-	s.resolveFresh(ctx, srcReverse, found)
-	s.namesOfAddresses(ctx, l)
 }
 
 // ipNameWorkers keeps the questions to the address service polite.

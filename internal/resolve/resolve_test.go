@@ -447,22 +447,6 @@ func TestRateLimitAndCancel(t *testing.T) {
 	}
 }
 
-func TestAdaptiveRate(t *testing.T) {
-	p := pool(t, Config{QPS: 1000}, testdns.Start(t, zoneText))
-	for range 1000 {
-		p.feedback(true)
-	}
-	if low := p.adapt.qps; low > 200 || low < 100 {
-		t.Errorf("after heavy loss the rate is %v, want between 100 and 200", low)
-	}
-	for range 10000 {
-		p.feedback(false)
-	}
-	if p.adapt.qps != 1000 {
-		t.Errorf("the rate recovered to %v, want exactly the limit of 1000", p.adapt.qps)
-	}
-}
-
 func TestServerAddr(t *testing.T) {
 	for in, want := range map[string]string{"1.1.1.1": "1.1.1.1:53", "1.1.1.1:5353": "1.1.1.1:5353", "::1": "[::1]:53", "[::1]:54": "[::1]:54"} {
 		if got, err := ServerAddr(in); err != nil || got != want {

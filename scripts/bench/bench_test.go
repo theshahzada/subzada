@@ -85,6 +85,32 @@ func TestDiscoverScoring(t *testing.T) {
 	}
 }
 
+// Only the unclear names are asked again, and the others keep their verdict.
+func TestSettle(t *testing.T) {
+	tr := buildTruth(20, 1)
+	addr, stop, err := startDNS(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	var live []string
+	for n := range tr.Live {
+		live = append(live, n)
+	}
+	res := RealResult{
+		Rows:     []RealScore{{Run: Run{Tool: "subzada", Target: labDomain}, Round: 1, Names: append(slices.Clone(live), tr.Dead[0])}},
+		Existing: map[string][]string{labDomain: live[1:]},
+		Verdicts: map[string]string{live[0]: "unverified", tr.Dead[0]: "alias"}, // not true, so it shows that nobody asked
+	}
+	v := newVerifier([]string{addr})
+	v.wild[labDomain] = &wild{failed: true}
+	res.Known = map[string]int{}
+	settle(t.Context(), &res, v, []string{labDomain})
+	if s := res.Rows[0]; s.Existing != len(live) || s.Unverified != 0 || s.Alias != 1 {
+		t.Errorf("%d of %d exist, %d unverified, %d aliases", s.Existing, len(live), s.Unverified, s.Alias)
+	}
+}
+
 func TestVerifierKnowsRotatingWildcards(t *testing.T) {
 	c := buildCompany(100, 1)
 	var f atomic.Pointer[fault]
@@ -141,5 +167,62 @@ func TestBBOTNamesAfterTheTimeLimit(t *testing.T) {
 	}
 	if got := extract(bbotNames(dir), "example.com"); len(got) != 1 || !got["mail.example.com"] {
 		t.Errorf("with the final list: %v", got)
+	}
+}
+
+// A misspelled tool must not be left out of a comparison without a word.
+func TestUnknownToolIsAnError(t *testing.T) {
+	err := real([]string{"-domains", "example.com", "-tools", "nosuchtool,subzada", "-out", t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), "nosuchtool") {
+		t.Errorf("got %v", err)
+	}
+}
+
+// A sample must give about the same numbers as checking everything, and names
+// that a checking tool or a short list reports must always be checked.
+func TestSample(t *testing.T) {
+	const d = "example.com"
+	verdict := map[string]string{}
+	list := func(prefix, v string, n int) (l []string) {
+		for i := range n {
+			h := fmt.Sprintf("%s%d.%s", prefix, i, d)
+			verdict[h], l = v, append(l, h)
+		}
+		return l
+	}
+	both, only, gone, own := list("b", "exists", 300), list("o", "exists", 4000), list("g", "dead", 16000), list("s", "exists", 100)
+	rows := []RealScore{
+		{Run: Run{Tool: "subzada", Target: d}, Round: 1, Names: slices.Concat(both, own)},
+		{Run: Run{Tool: "subzada-old", Target: d}, Round: 1, Names: slices.Concat(both, own)},
+		{Run: Run{Tool: "findomain", Target: d}, Round: 1, Names: slices.Concat(both, only, gone)},
+		{Run: Run{Tool: "assetfinder", Target: d}, Round: 1, Names: gone[:50]},
+	}
+	run := func(sample int) RealResult {
+		res := RealResult{Rows: slices.Clone(rows), Existing: map[string][]string{}, Verdicts: map[string]string{}, Known: map[string]int{}}
+		sure, drawn, weight := pick(res.Rows, d, sample)
+		if sample > 0 && (len(sure) != 450 || len(drawn) != sample) {
+			t.Errorf("%d names always checked and %d drawn, want 450 and %d", len(sure), len(drawn), sample)
+		}
+		got := map[string]string{}
+		for _, n := range slices.Concat(sure, drawn) {
+			got[n] = verdict[n]
+		}
+		score(&res, d, got, drawn, weight)
+		return res
+	}
+	all, part := run(0), run(2000)
+	for i, want := range []RealScore{{Existing: 400, Unique: 100}, {Existing: 400, Unique: 100}, {Existing: 4300, Unique: 4000, Dead: 16000}, {Dead: 50}} {
+		a, p := all.Rows[i], part.Rows[i]
+		if a.Existing != want.Existing || a.Unique != want.Unique || a.Dead != want.Dead {
+			t.Errorf("%s: %d exist, %d unique, %d dead; want %d, %d, %d", a.Tool, a.Existing, a.Unique, a.Dead, want.Existing, want.Unique, want.Dead)
+		}
+		for _, x := range [][2]int{{p.Existing, want.Existing}, {p.Unique, want.Unique}, {p.Dead, want.Dead}} {
+			if diff := x[0] - x[1]; diff > 600 || diff < -600 || i != 2 && diff != 0 {
+				t.Errorf("%s from a sample: %d, want about %d", p.Tool, x[0], x[1])
+			}
+		}
+	}
+	if all.Known[d] != 4400 {
+		t.Errorf("%d known, want 4400", all.Known[d])
 	}
 }

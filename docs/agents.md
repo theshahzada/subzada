@@ -52,6 +52,9 @@ A tool refuses arguments that it does not have, so a misspelled mode does not st
 | `--allow example.com --allow-active` | also guess names and contact web servers: the modes `learn`, `probe` and `auto`, and names it proposes |
 | `--exclude pay.example.com` with either | the same, but never this host |
 
+With `--no-page-text`, answers leave out page titles, headers and TXT records, so that nobody can address your agent through
+them. Host names stay, because they are the result.
+
 The `exclude` list in the [configuration](configuration.md#hosts-that-no-scan-may-touch) applies as well. The other defaults in
 your configuration do not change which stages a mode has.
 

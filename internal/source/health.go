@@ -1,9 +1,12 @@
 package source
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -29,6 +32,8 @@ type HealthEntry struct {
 	LastFailure time.Time `json:"last_failure"`
 	LastSuccess time.Time `json:"last_success"`
 	AvgMillis   int64     `json:"avg_ms"`
+	// FailedFor holds a short hash for each domain of the present streak.
+	FailedFor []string `json:"failed_for,omitempty"`
 }
 
 // LoadHealth reads path. A missing or damaged file yields an empty record,
@@ -44,7 +49,14 @@ func LoadHealth(path string) *Health {
 }
 
 // Record stores the outcome of one run.
-func (h *Health) Record(name string, ok bool, took time.Duration) {
+func (h *Health) Record(name string, ok bool, took time.Duration) { h.record(name, "", ok, took) }
+
+// downFor is the number of domains in a row that a source must have failed for
+// before a pause applies to other domains as well. Some services fail for one
+// large domain and answer for all others.
+const downFor = 3
+
+func (h *Health) record(name, domain string, ok bool, took time.Duration) {
 	if h == nil {
 		return
 	}
@@ -57,7 +69,7 @@ func (h *Health) Record(name string, ok bool, took time.Duration) {
 	}
 	e.Runs++
 	if ok {
-		e.Streak = 0
+		e.Streak, e.FailedFor = 0, nil
 		e.LastSuccess = h.now().UTC()
 		if e.AvgMillis == 0 {
 			e.AvgMillis = took.Milliseconds()
@@ -69,6 +81,26 @@ func (h *Health) Record(name string, ok bool, took time.Duration) {
 	e.Failures++
 	e.Streak++
 	e.LastFailure = h.now().UTC()
+	if id := domainID(domain); domain != "" && len(e.FailedFor) < downFor && !slices.Contains(e.FailedFor, id) {
+		e.FailedFor = append(e.FailedFor, id)
+	}
+}
+
+func domainID(domain string) string {
+	sum := sha256.Sum256([]byte(domain))
+	return hex.EncodeToString(sum[:4])
+}
+
+// PausedFor reports whether name is paused for domain: it failed for this one,
+// or for so many that it is probably down.
+func (h *Health) PausedFor(name, domain string) (time.Time, bool) {
+	until, paused := h.PausedUntil(name)
+	if !paused {
+		return until, false
+	}
+	e, _ := h.Entry(name)
+	n := len(e.FailedFor) // 0 in a record of an older version
+	return until, n == 0 || n >= downFor || slices.Contains(e.FailedFor, domainID(domain))
 }
 
 // PausedUntil reports whether name is paused. The pause starts at one hour

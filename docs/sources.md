@@ -24,8 +24,10 @@ quota are an agreement between you and that service.
 - The slow services (crt.sh, the Web Archive, Common Crawl, RapidDNS) end 30 seconds after the start of the search when no source
   has said anything new for 15 seconds, or after 45 seconds while fewer than 25 names are known. In 14 traced scans nothing
   that exists came later than after 37 seconds, while some of these services went on for 98.
+- None of these limits applies while DNS still has work for more than 10 seconds, because the wait costs nothing then. A source
+  gets up to 5 minutes in that case, unless you set `--source-timeout`.
 - A source that failed in three scans in a row is paused for an hour, then for
-  longer, up to a day. `--sources <name>` or `--all-sources` uses it anyway.
+  longer, up to a day. If it failed for only one or two domains, it is still asked about others. `--sources <name>` or `--all-sources` uses it anyway.
 
 The column WORKED of `subzada sources` shows in how many of your scans a source
 answered, and how long it usually took.
@@ -61,6 +63,14 @@ Checked on 2026-12-26: AbuseIPDB (asks not to be scraped, and its API lists no s
 (could not be reached), Hudson Rock (data from stolen credentials), Criminal IP and Modat (the documentation we could open does not say enough to
 ask for subdomains), BinaryEdge (discontinued), and Shodan's public domain page, which other tools read without a key: its robots.txt excludes that page for programs.
 Use `shodan` with a key instead.
+
+## What each source is worth
+
+`subzada sources stats` reads your stored scans and asks nobody. For each source it shows the existing hosts it named in the newest
+complete scan of every domain, how many of them no other source had, how often it failed, how long it usually takes, and which other source
+knows mostly the same hosts. `-d` limits it to one domain, `--json` gives it to other programs. Names from earlier scans and from guessing are not counted as sources.
+
+A source with nothing of its own is not useless: it can be the only one that answers when others fail.
 
 ## Adding keys
 

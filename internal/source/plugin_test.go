@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -94,5 +95,24 @@ func TestPluginErrors(t *testing.T) {
 	}
 	if l, err := LoadPlugins(dir); err != nil || len(l) != 2 {
 		t.Errorf("got %v, %v", l, err)
+	}
+}
+
+// What arrived before a response became too large is still worth having.
+func TestPluginKeepsThePartBeforeAnError(t *testing.T) {
+	defer func(old int64) { maxBody = old }(maxBody)
+	maxBody = 1000
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, "host=a.example.com;\n"+strings.Repeat("x\n", 1000))
+	}))
+	defer srv.Close()
+	for _, extract := range []string{"", "extract: regex\npattern: 'host=([^;]+)'\n"} {
+		s, err := ParsePlugin([]byte("name: mine\nrate: 1000/s\nurl: " + srv.URL + "\n" + extract))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, status, reason := runSource(t, s, nil); status != "partial" || !slices.Equal(got, []string{"a.example.com"}) {
+			t.Errorf("%q: %s %s %v", extract, status, reason, got)
+		}
 	}
 }

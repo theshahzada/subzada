@@ -40,10 +40,11 @@ MODES
       --auto                  choose the stages from what is found, and say why
       --brute                 try the labels of a wordlist
       --permute               try variations of the names that were found
-      --zone-checks           try zone transfer, NSEC walking and SRV records
+      --zone-checks           try zone transfer, NSEC walking and SRV records, and ask the
+                              name servers of the target directly about names in doubt
       --records               collect NS, MX, TXT, SOA and CAA records of every host
-      --network               find the network and host of each address, and use reverse DNS
-                              and the names that Shodan InternetDB saw on it
+      --network               find who runs each address, names in the reverse DNS of its
+                              neighbours, and names that Shodan InternetDB saw on it
       --vhosts                ask web servers for names that DNS does not know
       --scripts               read the JavaScript files of the target for more hosts
       --cloud                 ask whether cloud storage that the target uses is open or gone
@@ -61,8 +62,9 @@ DNS
   -r, --resolvers <ip,...>    resolvers to use (default: 8 public ones)
       --resolver-file <file>  file with one resolver per line
       --no-resolver-check     do not test the resolvers first
-      --dns-rate <n>          queries per second, 0 for no limit (default 300)
-      --dns-workers <n>       queries in flight (default 150)
+      --dns-rate <n>          limit of queries per second, 0 for none; starts
+                              at 300 and adapts (default 1500)
+      --dns-workers <n>       queries in flight (default 600)
       --dns-timeout <time>    time limit for one attempt (default 2s)
       --dns-retries <n>       further attempts on other resolvers (default 3)
       --wildcard <mode>       smart, strict or off (default smart)
@@ -121,12 +123,19 @@ OTHER COMMANDS
   subzada sources                       list the sources and their state
   subzada sources test [-d <domain>] [-s <name,...>]
                                         ask each source once and show what works
+  subzada sources stats [-d <domain>] [-s <name,...>] [--json]
+                                        what each source was worth in your own scans
   subzada history [-d <domain>]         list stored scans
+  subzada history --host <host> [--json]
+                                        what each stored scan says about one host
   subzada diff -d <domain> [--from <id>] [--to <id>] [--json]
   subzada explain <host>                show why a host is in the results
   subzada mcp [--allow <domain,...>] [--exclude <host,...>] [--allow-active]
+              [--no-page-text]
                                         serve results to AI agents; scan allowed domains,
-                                        with guessing and web checks if --allow-active
+                                        with guessing and web checks if --allow-active;
+                                        --no-page-text leaves out page titles, headers
+                                        and TXT records
   subzada report -d <domain> [--ai] [-o <file>]
                                         attack surface report of the last scan,
                                         with an assessment by the model if --ai
@@ -208,12 +217,18 @@ These are fixed rules, so the same findings lead to the same decisions.
 ## Networks and hosting
 
 `--network` asks [Team Cymru's IP to ASN service](https://www.team-cymru.com/ip-asn-mapping)
-over DNS who announces each public address, and looks up the names that up to 512
-addresses point back to. Names inside the scope are checked like all others.
+over DNS who announces each public address.
 It also asks [Shodan InternetDB](https://internetdb.shodan.io/) which host names it saw on up to 250 of the addresses.
 That service needs no key and is free for use that is not commercial; Shodan allows it at a company, but not inside a
 product that is sold.
 Your resolvers, Team Cymru and Shodan therefore see the addresses. Private ones are never asked about.
+
+**Reverse DNS** gives the name that the owner of an address has noted for it. Every scan that checks names looks up the addresses of the hosts it
+found, up to 20,000. If the first 500 bring no name that is new, it leaves out the rest: a hosting service has none of the domain, and
+sometimes the sources knew them all.
+With `--network`, it also searches the neighbours: all 256 addresses of each range in which such a name was found, in up to 256 ranges, and with no more
+queries than the rate allows in two minutes. If a block of 65,536 addresses has three such ranges or more, it tries the other ranges of the block with four addresses each, because their servers
+are often numbered alike. Names inside the scope are checked like all others, and others are dropped.
 
 `hosting` names the cloud or hosting service. It comes from the alias, or else
 from the network, and is empty when neither is known.
@@ -281,8 +296,8 @@ and compares.
 - `smart` drops a name that looks like the wildcard answer unless a certificate
   was issued for exactly that name, at least three independent sources know it,
   or an earlier scan accepted it.
-  Series of more than 20 numbered names, such as `host1` to `host9999`, are not
-  believed even then, because certificates with thousands of invented names
+  Series of more than 20 names that differ only in numbers or in the language codes in front, such as `host1` to `host9999`
+  or `de-de.fr-fr.www` to `en-gb.es-es.www`, are not believed even then, because certificates with thousands of invented names
   exist.
 - `strict` drops every such name.
 - `off` keeps them all.

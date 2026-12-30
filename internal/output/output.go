@@ -51,13 +51,7 @@ func Write(w io.Writer, format string, results []*model.Result, dir string) erro
 			return l
 		})
 	case "json":
-		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
-		enc.SetEscapeHTML(false)
-		return enc.Encode(struct {
-			Schema int             `json:"schema"`
-			Scans  []*model.Result `json:"scans"`
-		}{model.SchemaVersion, results})
+		return writeJSON(w, results)
 	case "jsonl":
 		enc := json.NewEncoder(w)
 		enc.SetEscapeHTML(false)
@@ -80,6 +74,31 @@ func Write(w io.Writer, format string, results []*model.Result, dir string) erro
 		return writeHTML(w, results, dir)
 	}
 	return fmt.Errorf("unknown format %q: use one of %s", format, strings.Join(Formats, ", "))
+}
+
+// writeJSON writes one object, scan by scan and host by host.
+func writeJSON(w io.Writer, results []*model.Result) error {
+	end := "\n  ]"
+	if len(results) == 0 {
+		end = "]"
+	}
+	if _, err := fmt.Fprintf(w, "{\n  \"schema\": %d,\n  \"scans\": [", model.SchemaVersion); err != nil {
+		return err
+	}
+	for i, r := range results {
+		sep := "\n    "
+		if i > 0 {
+			sep = ",\n    "
+		}
+		if _, err := io.WriteString(w, sep); err != nil {
+			return err
+		}
+		if err := r.WriteJSON(w, "    ", "  ", false); err != nil {
+			return err
+		}
+	}
+	_, err := io.WriteString(w, end+"\n}\n")
+	return err
 }
 
 func lines(w io.Writer, results []*model.Result, f func(*model.Host) []string) error {

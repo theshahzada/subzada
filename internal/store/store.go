@@ -2,6 +2,7 @@
 package store
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +22,9 @@ const idFormat = "20060102T150405Z"
 type Store struct {
 	dir  string
 	keep int
+
+	// Loaded, if set, may change every snapshot that is read.
+	Loaded func(*model.Result)
 }
 
 // Open returns a store that keeps the newest keep snapshots of each domain.
@@ -40,12 +44,14 @@ func (s *Store) Save(r *model.Result) (id string, err error) {
 		}
 		started = started.Add(time.Second) // two scans in one second are both kept
 	}
-	b, err := json.Marshal(r)
+	path := filepath.Join(dir, id+".json")
+	f, err := os.OpenFile(path+".tmp", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return "", err
 	}
-	path := filepath.Join(dir, id+".json")
-	if err := os.WriteFile(path+".tmp", b, 0o600); err != nil {
+	w := bufio.NewWriter(f)
+	if err := errors.Join(r.WriteJSON(w, "", "", true), w.Flush(), f.Close()); err != nil {
+		_ = os.Remove(path + ".tmp")
 		return "", err
 	}
 	if err := os.Rename(path+".tmp", path); err != nil {
@@ -125,6 +131,9 @@ func (s *Store) Load(domain, id string) (*model.Result, error) {
 	var r model.Result
 	if err := json.Unmarshal(b, &r); err != nil {
 		return nil, fmt.Errorf("snapshot %s of %s is damaged: %w", id, domain, err)
+	}
+	if s.Loaded != nil {
+		s.Loaded(&r)
 	}
 	return &r, nil
 }

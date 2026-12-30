@@ -590,7 +590,7 @@ func TestRunUntilTheSourcesAgree(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := map[string]model.SourceReport{}
-		for _, rep := range r.RunUntil(t.Context(), "example.com", false, (&collector{}).emit, nil, func() bool { return c.agreed }) {
+		for _, rep := range r.RunUntil(t.Context(), "example.com", false, (&collector{}).emit, nil, Guide{Agreed: func() bool { return c.agreed }}) {
 			got[rep.Name] = rep
 		}
 		if got["slow"].Status != c.want || (got["slow"].Reason == Agreed) != (c.want == "skipped") {
@@ -602,5 +602,23 @@ func TestRunUntilTheSourcesAgree(t *testing.T) {
 		if h.Failing("slow") {
 			t.Errorf("%s: counted against the source", c.name)
 		}
+	}
+}
+
+// A source that is cut off must not look complete.
+func TestOversizedResponseIsReported(t *testing.T) {
+	defer func(old int64) { maxBody = old }(maxBody)
+	maxBody = 1000
+	rep, got := web(t, nil, 0, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("a.example.com\n" + strings.Repeat("x\n", 1000) + "z.example.com\n"))
+	})
+	if rep.Status != "partial" || !strings.Contains(rep.Reason, "larger than") || len(got) != 1 {
+		t.Errorf("%+v %v", rep, got)
+	}
+	rep, got = web(t, nil, 0, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(strings.Repeat("x", 987) + "a.example.com")) // exactly the limit
+	})
+	if rep.Status != "ok" {
+		t.Errorf("%+v %v", rep, got)
 	}
 }

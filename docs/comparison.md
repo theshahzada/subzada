@@ -1,9 +1,64 @@
 # Comparison with other tools
 
-Measured by the Subzada project itself, on small domains. Treat it as an indication and not as a
+Measured by the Subzada project itself, on four very large and several small domains. Treat it as an indication and not as a
 ranking. Corrections are welcome, and [benchmark.md](benchmark.md) says how to repeat it.
 
 "New" is the code between 0.3.0 and 0.4.0; the commit is given with each table.
+
+## Four very large domains
+
+Runs on 2026-12-29 with `bench real`, on Ubuntu in WSL 2 (16 threads, home connection): `google.com`, `apple.com`, `facebook.com` and `instagram.com`, two rounds, one tool
+after the other in a changing order, 15 minutes at most for each run, without keys, settings or earlier results. **Public sources and DNS lookups only**: Subzada
+guessed no names and contacted no web server. "New" is the code after 0.4.0.
+
+A separate DNS client checked the names about 20 to 36 hours later with 1.1.1.1, 8.8.8.8 and 9.9.9.9: every name of the two versions of Subzada that check
+names, every list of up to 5,000 names, and 5,000 random names per domain of the rest. **So the numbers for Subfinder, Findomain and the raw list are partly
+estimates** (`instagram.com`: all names checked). The tools together know about 60,900 existing hosts.
+
+| Tool | Existing hosts, round 1 / 2 | Names that do not exist | Precision | Seconds, all four | Most memory |
+|---|---|---|---|---|---|
+| **Subzada, new** | **59,817 / 59,834** | **232 / 247** | **99.6 %** | 691 / 982 | 220 MB |
+| Subzada 0.4.0 | 49,666 / 49,672 | 229 / 231 | 99.5 % | 1,967 / 2,019, `google.com` stopped by the limit | 250 MB |
+| Findomain 11.0.0 | 48,400 / 59,300 | 165,300 / 225,800 | 23 % / 21 % | 228 / **145** | 114 MB |
+| Subfinder 2.17.0 | 59,000 / 37,200 | 225,100 / 96,200 | 21 % / 28 % | 291 / 237 | 210 MB |
+| Amass 5.1.3 | 787 / 1,199 | 0 / 1 | 100 % | 2,762 / 2,768, `apple.com` stopped by the limit | 91 MB |
+| Assetfinder | 223 / 842 | 152 / 2,074 | 59 % / 29 % | **48** / 89 | **88 MB** |
+| Subzada, new, without its DNS check | 59,600 / 59,700 | 242,800 / 244,100 | 20 % | 166 / 167 | 179 MB |
+
+Existing hosts and seconds for each domain, round 1 / 2:
+
+| Tool | `instagram.com` | `facebook.com` | `apple.com` | `google.com` |
+|---|---|---|---|---|
+| Known to all tools together | 118 | 11,855 | 25,205 | 23,728 |
+| **Subzada, new** | 112 / 114 in 31 / 28 s | 11,200 / 11,210 in 135 / 128 s | 25,159 / 25,163 in 112 / 187 s | 23,346 / 23,347 in 413 / 640 s |
+| Subzada 0.4.0 | 112 / 112 in 68 / 74 s | 11,200 / 11,195 in 610 / 629 s | 25,158 / 25,160 in 389 / 415 s | 13,196 / 13,205, stopped after 900 s |
+| Findomain | 107 / 102 in 34 / 24 s | 112 / 10,861 in 109 / 20 s | 24,952 / 24,917 in 38 / 79 s | 23,266 / 23,454 in 48 / 22 s |
+| Subfinder | 105 / 103 in 54 / 54 s | 10,865 / 10,877 in 75 / 72 s | 24,917 / 24,927 in 58 / 11 s | 23,111 / 1,275 in 104 / 99 s |
+| Amass | 17 / 17 in 547 / 544 s | 749 / 811 in 618 / 603 s | 10 / 357, stopped after 900 s | 11 / 14 in 696 / 720 s |
+| Assetfinder | 48 / 0 in 1 / 1 s | 52 / 34 in 1 / 74 s | 51 / 806 in 1 / 9 s | 72 / 2 in 44 / 5 s |
+
+- **When their sources answer, Subfinder and Findomain know nearly as many existing hosts.** Subzada's lead is then 1 % on `apple.com` and 3 % on `facebook.com`.
+  On `google.com` it is a tie: Findomain was slightly behind in one round and slightly ahead in the other, within the error of the sample.
+- **What Subzada adds is a clean list.** Four of five names in the other two long lists do not exist. And both tools missed most of one domain in one
+  of the two rounds, `facebook.com` for Findomain and `google.com` for Subfinder. Subzada's two rounds differ by at most 33 names on any domain. Two rounds are few to judge that.
+- **Subzada is slower.** Findomain gives its unchecked list in 20 to 109 seconds. Subzada's needs 30 to 45, and the checked one 28 seconds to 11 minutes.
+- **Amass found 607 hosts of `facebook.com` that Subzada missed.** Of 60 of them, all 60 are the name in the reverse DNS record of their address, which
+  Subzada did not look up in its standard mode then. This was its largest gap here.
+- **It has become smaller, but is not closed.** Since 2026-12-30 every scan looks up the addresses it found. Three such scans of `facebook.com` had 214 to 239 hosts
+  that no source named, in about 25 seconds more. All 216 of one scan exist, and none is a wildcard answer. But at most 69 of the hosts that Amass
+  found are on addresses that Subzada knows; most others are next to them. `--network` searches there:
+- **With `--network`, one scan of `facebook.com` found 21,642 hosts** instead of about 11,490, on 2026-12-30. 10,133 of them were in none of eight earlier scans, nearly all from
+  reverse DNS, and 9,744 were unknown to all tools here. A separate DNS client checked a random 1,500 of the 10,133 with two resolvers, and all exist. Of the hosts that Amass knows, 160 instead of 561
+  are missing. The scan took 407 seconds and about 83,000 reverse DNS queries. It reached the limit of 256 ranges, so there are probably more. It is one scan of a company that names its
+  servers in reverse DNS; a domain on rented servers will gain little or nothing.
+  The tables above are from before these changes.
+- **It has become faster since**, on 2026-12-30, in alternating scans of the old and the new code. `facebook.com`: 136, 146 and 170 instead of 219 and 174 seconds. `instagram.com`: 27 and 27
+  instead of 38 and 48. In an earlier round with an unfinished version, the network was bad for a while, and single scans of both versions took 347 and 638 seconds.
+  50 combinations of language codes, which only the wildcard answers, are no longer reported.
+- **All 644 existing hosts that Subzada missed on the four domains pass its own check** (`subzada check`). Its sources did not name them, except for two that were in its unchecked list.
+- None of Subzada's wrong names is dead. They answer like the wildcard of their zone, which is most frequent on `instagram.com`: 6 of 118 names.
+- The first check of the names asked too fast, and the resolvers stopped answering: 10,206 names of `google.com` in Subzada's list stayed unclear. Those were asked again slowly, and about 30 are left.
+- A day lies between the runs and the check. Hosts that vanished in between count as dead, which is unfair to every tool alike.
 
 ## Only checking names: `subzada check`, dnsx and puredns
 
@@ -236,17 +291,44 @@ services.
 
 Nobody knows the full list of this domain, so this shows no precision.
 
+The code after 0.4.0 also compares web sites. Three scans each on 2026-12-28, in turn:
+
+| Version | Hosts with a web service | Seconds |
+|---|---|---|
+| 0.4.0 | 87 / 87 / 87 | 47 / 63 / 48 |
+| after it | 88 / 83 / 87 | 75 / 88 / 66 |
+
+- One more host, `ssl-v3.badssl.com`, in all three scans. `curl` confirms it: the server sends it to a port of its own, and invented names elsewhere.
+- **It costs time**: the comparison took 19 seconds in the last scan, and 40 in the one before, when it asked for fewer names at once.
+- The five hosts missing in the second scan and the one in the third are names that count only when several sources know them, and some sources
+  did not answer then: `thc`, Common Crawl and the Wayback Machine in the second scan, crt.sh in the third.
+
+## After 0.4.0: three practice domains
+
+Measured on 2026-12-28 with `bench real` on Windows 11, two rounds, without keys, on `vulnweb.com`, `testfire.net` and `zonetransfer.me`.
+The tools together found 25 existing hosts, so this is a check that nothing got worse and no ranking.
+
+| Tool | Existing hosts, round 1 / 2 | Names that do not exist | Seconds |
+|---|---|---|---|
+| Subzada, after 0.4.0 | 25 / 25 | 0 | 88 ± 9 |
+| Subzada 0.4.0 | 25 / 25 | 0 | 72 ± 0 |
+| Subfinder 2.17.0 | 16 / 16 | 548 | 116 ± 10 |
+| Assetfinder | 8 / 8 | 0 | 85 ± 75 |
+
+The two versions of Subzada sent about as many DNS queries, and what they waited for were Common Crawl, crt.sh and the Wayback Machine. Two rounds are too few
+to say more about the time.
+
 ## Where others are better
 
 - **Assetfinder** answers in a second or two, with the least CPU time and memory, when a rough list is enough.
 - **Subfinder** and **Findomain** give an unchecked list sooner. Subfinder used less CPU time, and has more sources and years of use behind it.
 - **BBOT** does far more than finding hosts, with a large collection of modules.
-- **Amass** records how assets relate to each other.
+- **Amass** records how assets relate to each other, and found 607 hosts of `facebook.com` through reverse DNS that Subzada missed. Most of them it still misses without `--network`.
 - **httpx** recognizes far more technologies when probing a known list.
 
 ## Limits of this comparison
 
-Only one of the domains has more than 200 hosts, and other ones may give another picture. Free sources
+Except for the four very large domains, only one has more than 200 hosts, and other ones may give another picture. Free sources
 fail and limit requests, which moves the results of every tool between rounds.
 Sources with API keys were not used at all. "Existing hosts" means those that at
 least one of the tools found. Active methods of the other tools were not measured.

@@ -34,7 +34,7 @@ These names are valid under `defaults:` and in profiles.
 | `source_retries` | `2` | further attempts after a temporary failure |
 | `resolvers` | 8 public ones | list of addresses |
 | `check_resolvers` | `true` | test the resolvers first |
-| `dns_rate`, `dns_workers` | `300`, `150` | queries per second and in flight |
+| `dns_rate`, `dns_workers` | `1500`, `600` | limit of queries per second, and queries in flight. A scan starts at 300 per second, or at the limit if that is lower |
 | `dns_timeout`, `dns_retries` | `2s`, `3` | limit for one attempt, further attempts |
 | `wildcard` | `smart` | `smart`, `strict` or `off` |
 | `wordlist` | built in | file with one label per line |

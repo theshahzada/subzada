@@ -34,6 +34,8 @@ var DefaultServers = []string{
 type Config struct {
 	Servers []string      // "ip" or "ip:port"
 	QPS     int           // limit over all servers; 0 means unlimited
+	Start   int           // rate at the beginning, which rises to QPS while no answers are missing; 0 means QPS
+	Each    int           // the rate rises no further than this for each usable server; 0 means no such limit
 	Timeout time.Duration // per attempt
 	Retries int           // extra attempts, each on another server
 }
@@ -49,11 +51,7 @@ type Pool struct {
 	trust      sync.Mutex
 	distrusted []string // servers that kept losing votes
 
-	adapt struct {
-		sync.Mutex
-		sent, lost int
-		qps        float64
-	}
+	adapt adapt
 }
 
 // ErrNoAnswer means that no server gave a usable answer.
@@ -67,8 +65,11 @@ func NewPool(cfg Config) (*Pool, error) {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 2 * time.Second
 	}
-	p := &Pool{cfg: cfg, limiter: rate.New(cfg.QPS, time.Second, max(cfg.QPS/50, 1))}
-	p.adapt.qps = float64(cfg.QPS)
+	if cfg.Start <= 0 || cfg.Start > cfg.QPS {
+		cfg.Start = cfg.QPS
+	}
+	p := &Pool{cfg: cfg, limiter: rate.New(cfg.Start, time.Second, max(cfg.Start/50, 1))}
+	p.adapt.qps, p.adapt.since = float64(cfg.Start), time.Now()
 	seen := map[string]bool{}
 	for _, a := range cfg.Servers {
 		addr, err := ServerAddr(a)
@@ -181,7 +182,7 @@ func (p *Pool) check(ctx context.Context, s *server) ServerCheck {
 		for range 2 {
 			c.Asked++
 			begin := time.Now()
-			if m, err = s.exchange(ctx, name, dns.TypeA, false, min(p.cfg.Timeout, time.Second)); err == nil {
+			if m, err = s.exchange(ctx, name, dns.TypeA, false, false, min(p.cfg.Timeout, time.Second)); err == nil {
 				times = append(times, time.Since(begin))
 				return m, nil
 			}
@@ -229,25 +230,40 @@ func (p *Pool) ExchangeSigned(ctx context.Context, name string, qtype uint16, av
 
 func (p *Pool) ask(ctx context.Context, name string, qtype uint16, signed bool, avoid []*server) (*dns.Msg, *server, error) {
 	tried := avoid
+	var cut *dns.Msg // an answer that did not fit, as a last resort
+	var cutFrom *server
+	unchecked := false
 	for range p.cfg.Retries + 1 {
 		if err := p.limiter.Wait(ctx); err != nil {
 			return nil, nil, err
 		}
 		s := p.pick(tried)
 		p.queries.Add(1)
-		m, err := s.exchange(ctx, name, qtype, signed, p.cfg.Timeout)
+		m, err := s.exchange(ctx, name, qtype, signed, unchecked, p.cfg.Timeout)
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
-		p.feedback(err != nil)
+		p.feedback(s, err != nil || m.Rcode == dns.RcodeRefused, time.Now())
 		if err != nil {
 			p.timeouts.Add(1)
+		} else if m.Truncated && m.Rcode == dns.RcodeSuccess {
+			// What is missing cannot be told from what does not exist.
+			if len(m.Answer) > 0 {
+				cut, cutFrom = m, s
+			}
 		} else if m.Rcode == dns.RcodeSuccess || m.Rcode == dns.RcodeNameError {
 			return m, s, nil
 		} else if m.Rcode == dns.RcodeRefused {
 			s.failed(time.Now())
+		} else if m.Rcode == dns.RcodeServerFailure {
+			// Resolvers also say this when the signatures of a zone are broken.
+			// Its hosts exist nevertheless, so ask without that check.
+			unchecked = true
 		}
 		tried = append(tried[:len(tried):len(tried)], s)
+	}
+	if cut != nil {
+		return cut, cutFrom, nil
 	}
 	return nil, nil, ErrNoAnswer
 }
@@ -311,33 +327,6 @@ func (p *Pool) lastResort(avoid []*server) *server {
 	return best
 }
 
-// feedback lowers the query rate when answers go missing, which usually means
-// that the network or the resolvers are overloaded, and raises it again
-// afterwards. It never exceeds the configured rate.
-func (p *Pool) feedback(lost bool) {
-	if p.cfg.QPS <= 0 {
-		return
-	}
-	a := &p.adapt
-	a.Lock()
-	defer a.Unlock()
-	a.sent++
-	if lost {
-		a.lost++
-	}
-	if a.sent < 200 {
-		return
-	}
-	switch loss := float64(a.lost) / float64(a.sent); {
-	case loss > 0.10:
-		a.qps = max(a.qps*0.7, float64(p.cfg.QPS)/10, 1)
-	case loss < 0.03:
-		a.qps = min(a.qps*1.15, float64(p.cfg.QPS))
-	}
-	a.sent, a.lost = 0, 0
-	p.limiter.SetRate(a.qps)
-}
-
 // socketsPerServer spreads replies over several receive buffers and source
 // ports.
 const socketsPerServer = 2
@@ -348,13 +337,18 @@ type server struct {
 
 	mu       sync.Mutex
 	latency  float64 // smoothed, in milliseconds
+	loss     float64 // smoothed share of queries without a usable answer
 	inflight int
 	streak   int // failures in a row
 	rest     time.Duration
 	restEnd  time.Time
 	answered time.Time // last usable answer
 
+	pausing time.Duration // how long the last pause was, see adapt.go
+	paused  time.Time     // its end
+
 	won, lost  int // votes about whether a name exists
+	hidden     int // hosts that it denied in audits
 	distrusted bool
 }
 
@@ -371,7 +365,7 @@ const (
 func (s *server) available(now time.Time) (ok, trial bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.distrusted {
+	if s.distrusted || now.Before(s.paused) {
 		return false, false
 	}
 	if s.streak < restAfter {
@@ -387,6 +381,7 @@ func (s *server) available(now time.Time) (ok, trial bool) {
 func (s *server) failed(now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.loss = s.loss*0.98 + 0.02
 	if s.streak++; s.streak < restAfter {
 		return
 	}
@@ -424,18 +419,21 @@ func (s *server) close() {
 func (s *server) cost() float64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.latency * float64(1+s.inflight/50) * float64(int(1)<<min(s.streak, restAfter))
+	return s.latency * float64(1+s.inflight/50) * float64(int(1)<<min(s.streak, restAfter)) * (1 + 20*s.loss)
 }
 
-func (s *server) exchange(ctx context.Context, name string, qtype uint16, signed bool, timeout time.Duration) (*dns.Msg, error) {
+// exchange sends one question. If the answer does not fit in a datagram and
+// cannot be had over TCP either, the result is still marked as truncated.
+func (s *server) exchange(ctx context.Context, name string, qtype uint16, signed, unchecked bool, timeout time.Duration) (*dns.Msg, error) {
 	s.mu.Lock()
 	s.inflight++
 	s.mu.Unlock()
 	begin := time.Now()
-	m, err := s.conns[rand.IntN(socketsPerServer)].exchange(ctx, name, qtype, signed, timeout)
+	m, err := s.conns[rand.IntN(socketsPerServer)].exchange(ctx, name, qtype, signed, unchecked, timeout)
 	if err == nil && m.Truncated {
 		c := dns.Client{Net: "tcp", Timeout: timeout}
 		req := new(dns.Msg).SetQuestion(dns.Fqdn(name), qtype)
+		req.CheckingDisabled = unchecked
 		if signed {
 			req.SetEdns0(1232, true)
 		}
@@ -458,6 +456,7 @@ func (s *server) exchange(ctx context.Context, name string, qtype uint16, signed
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.streak = 0
+	s.loss *= 0.98
 	s.answered = time.Now()
 	s.latency = s.latency*0.9 + float64(time.Since(begin).Microseconds())/1000*0.1
 	return m, nil
@@ -525,9 +524,10 @@ func (c *conn) read() {
 	}
 }
 
-func (c *conn) exchange(ctx context.Context, name string, qtype uint16, signed bool, timeout time.Duration) (*dns.Msg, error) {
+func (c *conn) exchange(ctx context.Context, name string, qtype uint16, signed, unchecked bool, timeout time.Duration) (*dns.Msg, error) {
 	req := new(dns.Msg).SetQuestion(dns.Fqdn(name), qtype)
 	req.SetEdns0(1232, signed)
+	req.CheckingDisabled = unchecked
 	w := &waiter{name: req.Question[0].Name, qtype: qtype, reply: make(chan *dns.Msg, 1)}
 	c.mu.Lock()
 	if len(c.pending) >= 60000 {

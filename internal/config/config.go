@@ -87,7 +87,7 @@ type Options struct {
 func Default() Options {
 	return Options{
 		Resolve: true, SourceRetries: 2, CheckResolver: true,
-		DNSRate: 300, DNSWorkers: 150, DNSTimeout: 2 * time.Second, DNSRetries: 3, WildcardMode: "smart",
+		DNSRate: 1500, DNSWorkers: 600, DNSTimeout: 2 * time.Second, DNSRetries: 3, WildcardMode: "smart",
 		Depth: 2, RecursiveZones: 5, Permutations: 5000, LearnGuesses: 2000,
 		Ports: []int{443, 80}, ProbeRate: 40, ProbeWorkers: 30, ProbeTimeout: 10 * time.Second, Redirects: 5, Favicon: true,
 		Domains: 2, History: true, HistoryKeep: 30,
