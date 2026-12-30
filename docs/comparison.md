@@ -46,9 +46,12 @@ Existing hosts and seconds for each domain, round 1 / 2:
   Subzada did not look up in its standard mode then. This was its largest gap here.
 - **It has become smaller, but is not closed.** Since 2026-12-30 every scan looks up the addresses it found. Three such scans of `facebook.com` had 214 to 239 hosts
   that no source named, in about 25 seconds more. All 216 of one scan exist, and none is a wildcard answer. But at most 69 of the hosts that Amass
-  found are on addresses that Subzada knows; most others are next to them. `--network` searches there, which was tested with an invented zone only. By their addresses, 459 of the 543 missed hosts
-  with an IPv4 address are in ranges that it would search, and the other 84 in three more ranges, which it now tries as well. That is a calculation, not a scan.
-  The tables above are from before this change.
+  found are on addresses that Subzada knows; most others are next to them. `--network` searches there:
+- **With `--network`, one scan of `facebook.com` found 21,642 hosts** instead of about 11,490, on 2026-12-30. 10,133 of them were in none of eight earlier scans, nearly all from
+  reverse DNS, and 9,744 were unknown to all tools here. A separate DNS client checked a random 1,500 of the 10,133 with two resolvers, and all exist. Of the hosts that Amass knows, 160 instead of 561
+  are missing. The scan took 407 seconds and about 83,000 reverse DNS queries. It reached the limit of 256 ranges, so there are probably more. It is one scan of a company that names its
+  servers in reverse DNS; a domain on rented servers will gain little or nothing.
+  The tables above are from before these changes.
 - **It has become faster since**, on 2026-12-30, in alternating scans of the old and the new code. `facebook.com`: 136, 146 and 170 instead of 219 and 174 seconds. `instagram.com`: 27 and 27
   instead of 38 and 48. In an earlier round with an unfinished version, the network was bad for a while, and single scans of both versions took 347 and 638 seconds.
   50 combinations of language codes, which only the wildcard answers, are no longer reported.

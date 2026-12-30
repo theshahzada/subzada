@@ -46,7 +46,8 @@ Finds more:
 - **every scan that checks names looks up the reverse DNS of the addresses it found**, which only `--network` did before, for up to 512. This found
   214 to 239 more hosts of `facebook.com`, in about 25 seconds more. It stops after 500 addresses if they bring nothing new, as on `google.com`
 - `--network` also searches the neighbours of those addresses, in ranges where reverse DNS has names of the domain. Where the domain has three such
-  ranges in a block of 65,536 addresses, the others are tried too, with four addresses each
+  ranges in a block of 65,536 addresses, the others are tried too, with four addresses each.
+  A scan of `facebook.com` found 21,642 hosts that way, instead of about 11,490
 - reverse DNS records behind an alias are read, as smaller networks have them (RFC 2317)
 - slow sources such as crt.sh are waited for while DNS has work to do anyway
 - a source that failed for one or two domains is still asked about others
