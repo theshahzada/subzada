@@ -55,6 +55,7 @@ type Query struct {
 	backoff   time.Duration
 	agent     string
 	requests  atomic.Int64
+	until     time.Time // end of the usual time budget; more may be granted, but nothing can be planned on that
 }
 
 // Request describes an HTTP request. The zero Method means GET.
@@ -137,7 +138,7 @@ func (q *Query) Do(ctx context.Context, build func(key string) Request) (*http.R
 		}
 		wait += time.Duration(rand.Int64N(int64(wait)/2 + 1))
 		if retryAfter > 0 {
-			if d, ok := ctx.Deadline(); ok && time.Until(d) < retryAfter {
+			if d, ok := ctx.Deadline(); ok && time.Until(d) < retryAfter || !q.until.IsZero() && time.Until(q.until) < retryAfter {
 				return nil, last // waiting would only burn the time budget
 			}
 			wait = retryAfter

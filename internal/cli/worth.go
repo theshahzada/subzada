@@ -108,7 +108,7 @@ func worth(s *store.Store, domains []string, known map[string]bool) (out []*sour
 }
 
 func (a *App) sourceStats(domain string, only []string, srcs []source.Source, asJSON bool, st style) error {
-	s, err := openStore()
+	s, err := a.openStore()
 	if err != nil {
 		return err
 	}

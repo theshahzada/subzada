@@ -133,9 +133,9 @@ func flagNames(command string) []string {
 	case "sources":
 		return []string{"--config", "--domain", "--json", "--sources"}
 	case "mcp":
-		return []string{"--allow", "--allow-active", "--exclude"}
+		return []string{"--allow", "--allow-active", "--exclude", "--no-page-text"}
 	case "history":
-		return []string{"--domain"}
+		return []string{"--domain", "--host", "--json"}
 	case "diff":
 		return []string{"--domain", "--from", "--json", "--to"}
 	case "export":

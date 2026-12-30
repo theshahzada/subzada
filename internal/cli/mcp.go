@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/theshahzada/subzada/internal/ai"
+	"github.com/theshahzada/subzada/internal/insight"
 	"github.com/theshahzada/subzada/internal/model"
 	"github.com/theshahzada/subzada/internal/names"
 	"github.com/theshahzada/subzada/internal/store"
@@ -57,6 +58,29 @@ type mcpServer struct {
 	jobs    map[string]*job
 }
 
+// withoutPageText removes what strangers can phrase freely from a stored scan:
+// page titles, headers and TXT records. Host names stay, because they are the
+// result, and so do the conclusions that Subzada words itself.
+func withoutPageText(r *model.Result) {
+	clear := func(l []*model.Host) {
+		for _, h := range l {
+			for i := range h.HTTP {
+				h.HTTP[i].Title, h.HTTP[i].Server, h.HTTP[i].Headers = "", "", nil
+			}
+			h.Records = slices.DeleteFunc(h.Records, func(x model.Record) bool { return x.Type == "TXT" })
+		}
+	}
+	clear(r.Hosts)
+	clear(r.Unconfirmed)
+	for i := range r.VHosts {
+		r.VHosts[i].Title = ""
+	}
+	r.Changes = slices.DeleteFunc(r.Changes, func(c model.Change) bool {
+		return strings.HasPrefix(c.Field, "title ") || strings.HasPrefix(c.Field, "server ")
+	})
+	r.Insights = insight.Analyze(r) // some quote a title
+}
+
 // job is a scan that runs in the background.
 type job struct {
 	id, domain, state string // state: running, done, failed, cancelled
@@ -73,10 +97,13 @@ func (a *App) mcp(ctx context.Context, args []string) error {
 	var allow, exclude list
 	fs.Var(&allow, "allow", "")
 	fs.Var(&exclude, "exclude", "")
-	active := fs.Bool("allow-active", false, "")
+	active, noText := fs.Bool("allow-active", false, ""), fs.Bool("no-page-text", false, "")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
+	own := *a // the option is for this server only
+	own.noPageText = *noText
+	a = &own
 	s := &mcpServer{app: a, cancels: map[string]context.CancelFunc{}, jobs: map[string]*job{}, exclude: exclude, active: *active}
 	if len(allow) == 0 && (*active || len(exclude) > 0) {
 		return usagef("--allow-active and --exclude need --allow with a domain")
@@ -92,7 +119,7 @@ func (a *App) mcp(ctx context.Context, args []string) error {
 		s.allowed = append(s.allowed, root)
 	}
 	var err error
-	if s.store, err = openStore(); err != nil {
+	if s.store, err = a.openStore(); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithCancel(ctx)

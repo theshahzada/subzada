@@ -89,6 +89,12 @@ type setup struct {
 
 func newEngine(t *testing.T, change func(*config.Options), sources ...source.Source) *setup {
 	t.Helper()
+	return newEngineZone(t, "", change, sources...)
+}
+
+// newEngineZone adds extra to the usual zone.
+func newEngineZone(t *testing.T, extra string, change func(*config.Options), sources ...source.Source) *setup {
+	t.Helper()
 	o := config.Default()
 	o.DNSRate, o.DNSWorkers, o.DNSTimeout = 0, 20, 300*time.Millisecond
 	if change != nil {
@@ -98,7 +104,7 @@ func newEngine(t *testing.T, change func(*config.Options), sources ...source.Sou
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &setup{rec: &recorder{}, dns: []*testdns.Server{testdns.Start(t, zoneText), testdns.Start(t, zoneText)}}
+	s := &setup{rec: &recorder{}, dns: []*testdns.Server{testdns.Start(t, zoneText+extra), testdns.Start(t, zoneText+extra)}}
 	s.Engine = &Engine{Version: "test", Options: o, Runner: r, Observer: s.rec, AXFRPort: s.dns[0].Port,
 		CT: map[string]bool{"ct": true}, Words: []string{"www", "vpn", "nothing", "mail"}}
 	if o.Resolve {

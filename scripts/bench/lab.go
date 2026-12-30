@@ -423,12 +423,16 @@ func labMarkdown(r LabResult) string {
 	return b.String()
 }
 
-func write(dir, name string, v any, md string) error {
+func save(dir, name string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, name+".json"), b, 0o644); err != nil {
+	return os.WriteFile(filepath.Join(dir, name+".json"), b, 0o644)
+}
+
+func write(dir, name string, v any, md string) error {
+	if err := save(dir, name, v); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(dir, name+".md"), []byte(md), 0o644); err != nil {

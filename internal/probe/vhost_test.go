@@ -88,3 +88,33 @@ func TestVHostsKeepsServersApart(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// Sites looks at all ports at once, wastes no time on closed ones, and finds a
+// site that exists on one port only.
+func TestSites(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.Host, "shop.") {
+			fmt.Fprint(w, "<title>Shop</title>")
+			return
+		}
+		fmt.Fprint(w, "<title>Parked</title>")
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	port, _ := strconv.Atoi(u.Port())
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := l.Addr().(*net.TCPAddr).Port
+	_ = l.Close()
+	p := New(Config{Private: true, Timeout: 5 * time.Second, Ports: []int{closed, port}})
+	defer p.Close()
+	begin := time.Now()
+	if got := p.Sites(t.Context(), "127.0.0.1", "example.com", []string{"shop.example.com", "junk.example.com"}); len(got) != 1 || got[0] != "shop.example.com" {
+		t.Errorf("%v", got)
+	}
+	if took := time.Since(begin); took > 5*time.Second {
+		t.Errorf("it took %v", took)
+	}
+}

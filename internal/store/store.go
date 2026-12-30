@@ -21,6 +21,9 @@ const idFormat = "20060102T150405Z"
 type Store struct {
 	dir  string
 	keep int
+
+	// Loaded, if set, may change every snapshot that is read.
+	Loaded func(*model.Result)
 }
 
 // Open returns a store that keeps the newest keep snapshots of each domain.
@@ -125,6 +128,9 @@ func (s *Store) Load(domain, id string) (*model.Result, error) {
 	var r model.Result
 	if err := json.Unmarshal(b, &r); err != nil {
 		return nil, fmt.Errorf("snapshot %s of %s is damaged: %w", id, domain, err)
+	}
+	if s.Loaded != nil {
+		s.Loaded(&r)
 	}
 	return &r, nil
 }

@@ -35,20 +35,22 @@ the ones below did. Each fault has a test that fails with the code of 0.4.0. See
 | Truncated answers, broken signatures, an own address next to the wildcard's | see the changelog | tests with offline zones |
 | Real sites behind a wildcard | comparing the site with that of invented names | test, and one more host on `badssl.com` |
 | Nobody could see what a source is worth | `subzada sources stats` | test |
+| Very large domains took most of an hour | an adaptive query rate, and no questions below names that do not exist | `google.com` in 7 and 11 minutes, while 0.4.0 was not done after 15 ([all four](comparison.md#four-very-large-domains)) |
+| Slow sources were given up while DNS was still busy | they are waited for | test |
 
 ## Next
 
-1. **Larger measurements.** The comparison uses seven domains, one of them with more than 200 hosts. A larger set
-   needs domains whose owners agree.
-2. **Sources with keys.** Most are tested against prepared answers only. Reports
+1. **Reverse DNS in more scans.** Amass found 607 hosts of `facebook.com` that Subzada missed, and a sample shows that reverse DNS has
+   their names. The question is how many addresses to ask for without sending too much.
+2. **Larger measurements.** Four very large and seven small domains are measured. What is missing is the middle, and more than two rounds.
+3. **Sources with keys.** Most are tested against prepared answers only. Reports
    from people who have keys are welcome.
-3. **Measure language models.** A small local model found nothing that the built-in guessing did not. Larger
+4. **Measure language models.** A small local model found nothing that the built-in guessing did not. Larger
    models have not been measured since the guessing improved.
-4. **More technologies** in probing, as long as each has a specific mark.
-5. **Guesses from history:** words that worked in earlier scans of the same
+5. **More technologies** in probing, as long as each has a specific mark.
+6. **Guesses from history:** words that worked in earlier scans of the same
    domain could go first.
-
-6. **Asking the zone's own name servers** when public resolvers disagree. It would settle such cases, but the servers see the scanner.
+7. **Asking the zone's own name servers** when public resolvers disagree. It would settle such cases, but the servers see the scanner.
 
 ## Not planned
 

@@ -26,7 +26,7 @@ every file format next to each other.
 | `domain`, `started`, `tool`, `modes` | what ran, and when |
 | `partial` | `true` when the scan was interrupted |
 | `sources_failed` | `true` when every source failed, so most hosts are probably missing |
-| `stats` | counters |
+| `stats` | counters. `dead_by_zone`: names not asked for, because their parent does not exist. `dns_slowdowns`: how often the query rate was lowered |
 | `coverage` | hosts named by sources (`observed`), how many there are at least (`estimated`), and the counts behind it |
 | `next_steps` | techniques that the scan did not use: `flags` to add, `reason`, `candidates` and `estimated_queries` |
 | `hosts` | the hosts |

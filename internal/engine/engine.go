@@ -106,7 +106,8 @@ type Guesser struct {
 
 type host struct {
 	model.Host
-	sources map[string]bool
+	sources nameSet
+	skipped bool // not asked for, because its zone does not exist
 	settled bool // announced to the observer
 
 	unproven bool // a guess that waits for the next canary
@@ -127,26 +128,29 @@ type scan struct {
 	baseline *model.Result
 	started  time.Time
 
-	mu       sync.Mutex
-	hosts    map[string]*host
-	tried    map[uint64]struct{} // guesses already asked for
-	hints    map[string]bool     // names without address that have children
-	leads    []string            // names seen in answers, not looked at yet
-	followed int                 // how many leads there were
-	unproven map[string][]string // guesses that exist, by zone, since the zone's last canary
-	silent   map[string]string   // guesses without an answer, and who made them
-	denials  map[string][]guess  // guesses that do not exist, by the resolver that said so
-	denied   int                 // how many those are
-	audited  map[string]bool     // hosts that all resolvers were asked about
-	visited  map[string]bool     // zones that recursion has dealt with
-	zoned    map[string]bool     // sub-zones that the zone checks have dealt with
-	strategy []string
-	vhosts   []model.VHost
-	storage  []model.Storage
-	guesses  int // what is left of the limit for generated names
-	reports  map[string]*model.SourceReport
-	accepted map[string]bool // wildcard look-alikes that an earlier scan accepted
-	series   map[string]int  // wildcard look-alikes by pattern; -1 once one is real
+	mu           sync.Mutex
+	hosts        map[string]*host
+	tried        map[uint64]struct{}  // guesses already asked for
+	hints        map[string]bool      // names without address that have children
+	leads        []string             // names seen in answers, not looked at yet
+	followed     int                  // how many leads there were
+	unproven     map[string][]string  // guesses that exist, by zone, since the zone's last canary
+	silent       map[string]string    // guesses without an answer, and who made them
+	denials      map[string][]guess   // guesses that do not exist, by the resolver that said so
+	denied       int                  // how many those are
+	audited      map[string]bool      // hosts that all resolvers were asked about
+	flights      map[string]*flight   // by pattern
+	states       map[string]zoneState // of the names between the hosts and the root
+	visited      map[string]bool      // zones that recursion has dealt with
+	zoned        map[string]bool      // sub-zones that the zone checks have dealt with
+	strategy     []string
+	vhosts       []model.VHost
+	storage      []model.Storage
+	guesses      int // what is left of the limit for generated names
+	reports      map[string]*model.SourceReport
+	passiveNames map[string]bool // the sources of the runner
+	accepted     map[string]bool // wildcard look-alikes that an earlier scan accepted
+	series       map[string]int  // wildcard look-alikes by pattern; -1 once one is real
 	// everyName says that each name was asked for by the user, so that none is
 	// judged by its likeness to others, and that nothing else is looked for.
 	everyName bool
@@ -173,9 +177,11 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 	s := &scan{
 		Engine: &own, root: root, scope: scope, started: time.Now().UTC(),
 		hosts: map[string]*host{}, tried: map[uint64]struct{}{}, hints: map[string]bool{}, silent: map[string]string{}, denials: map[string][]guess{}, audited: map[string]bool{}, unproven: map[string][]string{},
+		flights: map[string]*flight{}, states: map[string]zoneState{},
 		visited: map[string]bool{}, zoned: map[string]bool{}, guesses: e.Options.Permutations,
 		reports: map[string]*model.SourceReport{}, accepted: map[string]bool{}, series: map[string]int{}, seed: maphash.MakeSeed(),
 	}
+	s.passiveNames = s.passiveSources()
 	o := &s.Options
 	var q0, t0 int64
 	if o.Resolve {
@@ -266,11 +272,11 @@ func (s *scan) add(raw, src string) (name string, known, fresh bool) {
 	defer s.mu.Unlock()
 	h := s.hosts[n]
 	if h == nil {
-		h = &host{Host: model.Host{Name: n, Status: model.Unchecked}, sources: map[string]bool{}}
+		h = &host{Host: model.Host{Name: n, Status: model.Unchecked}}
 		s.hosts[n] = h
 		fresh = true
 	}
-	h.sources[src] = true
+	h.sources.add(src)
 	return n, true, fresh
 }
 
@@ -335,13 +341,17 @@ func (s *scan) ask(ctx context.Context, domain string, subzone bool, offer func(
 	if s.Options.Resolve && !subzone {
 		agreed = s.agreed
 	}
+	var busy func() bool
+	if s.Options.Resolve {
+		busy = s.behind
+	}
 	reports := s.Runner.RunUntil(ctx, domain, subzone, func(src, raw string) bool {
 		n, ok, fresh := s.add(raw, src)
 		if fresh {
 			offer(n)
 		}
 		return ok
-	}, s.Observer, agreed)
+	}, s.Observer, source.Guide{Agreed: agreed, Busy: busy})
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range reports {
@@ -377,9 +387,16 @@ func (s *scan) stream(ctx context.Context, produce func(offer func(string))) {
 				if !ok || ctx.Err() != nil {
 					return
 				}
+				p := pattern(n)
+				if s.hold(p, n) {
+					continue // it comes back when another one of its series is done
+				}
 				s.check(ctx, n)
 				s.pending.Add(-1)
 				s.Observer.Tick(s.root, 1)
+				for _, m := range s.release(p) {
+					q.push(m)
+				}
 			}
 		})
 	}
@@ -389,8 +406,20 @@ func (s *scan) stream(ctx context.Context, produce func(offer func(string))) {
 	})
 	q.close()
 	wg.Wait()
+	s.secondLook(ctx)
 	s.follow(ctx)
 	s.settle()
+}
+
+// longQueue is how far DNS must be behind the sources before it makes no
+// difference to the length of the scan whether slow sources are waited for.
+const longQueue = 10 * time.Second
+
+// behind reports whether the names that are waiting for DNS keep it busy for
+// longer than that. A name takes about three queries.
+func (s *scan) behind() bool {
+	qps, _ := s.Pool.Rate()
+	return qps > 0 && float64(3*s.pending.Load())/qps > longQueue.Seconds()
 }
 
 // The owner of a zone decides how long a chain of aliases is and what the
@@ -438,7 +467,7 @@ func (s *scan) follow(ctx context.Context) {
 
 // check resolves a name that some source reported.
 func (s *scan) check(ctx context.Context, name string) {
-	if s.pointless(name) {
+	if s.pointless(name) || s.gone(name) {
 		return
 	}
 	a := s.Pool.Lookup(ctx, name, true)
@@ -458,6 +487,12 @@ func (s *scan) check(ctx context.Context, name string) {
 	verdict := s.judge(ctx, name, a, true)
 	if ctx.Err() != nil {
 		return
+	}
+	if a.Status == model.Dead {
+		s.free(name)
+		s.zonesOf(ctx, name)
+	} else if a.Status.Exists() {
+		s.exists(name)
 	}
 	match := verdict == resolve.Same
 	parentOnly := a.Status == model.NoAddress && len(a.CNAME) == 0 && (name == s.root || !s.wild.NoData(ctx, names.Parent(name)))
@@ -565,7 +600,7 @@ func (s *scan) settle() {
 			continue
 		}
 		independent, cert := 0, false
-		for src := range h.sources {
+		for _, src := range h.sources {
 			if src != srcHistory && src != srcInput {
 				independent++
 			}
@@ -1222,7 +1257,7 @@ func (s *scan) certified(ctx context.Context) {
 			s.mu.Lock()
 			h := s.hosts[n]
 			h.Status = model.Live
-			h.sources[srcHTTP] = true
+			h.sources.add(srcHTTP)
 			s.mu.Unlock()
 			s.announce(h)
 		}
@@ -1275,7 +1310,7 @@ func (s *scan) ownSites(ctx context.Context) {
 			s.mu.Lock()
 			h := s.hosts[n]
 			h.Status, h.site = model.Live, true
-			h.sources[srcHTTP] = true
+			h.sources.add(srcHTTP)
 			s.mu.Unlock()
 			s.announce(h)
 		}
@@ -1390,11 +1425,8 @@ func (s *scan) finish(ctx context.Context, q0, t0 int64) *model.Result {
 	all := make([]*model.Host, 0, len(s.hosts))
 	st := &r.Stats
 	for _, h := range s.hosts {
-		h.Sources = h.Sources[:0]
-		for src := range h.sources {
-			h.Sources = append(h.Sources, src)
-		}
-		slices.Sort(h.Sources)
+		slices.Sort(h.sources)
+		h.Sources = h.sources
 		h.FirstSeen = s.started
 		if t, ok := first[h.Name]; ok {
 			h.FirstSeen = t
@@ -1414,6 +1446,9 @@ func (s *scan) finish(ctx context.Context, q0, t0 int64) *model.Result {
 			st.Dangling++
 		case model.Dead:
 			st.Dead++
+			if h.skipped {
+				st.Skipped++
+			}
 		case model.Wildcard:
 			st.Wildcard++
 		case model.Failed:
@@ -1457,6 +1492,7 @@ func (s *scan) finish(ctx context.Context, q0, t0 int64) *model.Result {
 	if o.Resolve {
 		q, t := s.Pool.Counters()
 		st.DNSQueries, st.DNSTimeouts = q-q0, t-t0
+		_, st.DNSSlowdowns = s.Pool.Rate()
 		r.WildcardZones = s.wild.Zones()
 	}
 	if st.Failed > 0 {
@@ -1498,7 +1534,7 @@ func origin(now []string, before *model.Host) []string {
 // confidence follows fixed rules, so that anybody can check it.
 func (h *host) confidence() (level, basis string) {
 	outside := 0 // sources other than guesses and earlier scans
-	for src := range h.sources {
+	for _, src := range h.sources {
 		if src != srcHistory && src != srcInput && !score.Guessed(src) {
 			outside++
 		}
@@ -1536,7 +1572,7 @@ func (s *scan) sourceReports() []model.SourceReport {
 		r.Names, r.Unique, r.Live = 0, 0, 0
 	}
 	for _, h := range s.hosts {
-		for src := range h.sources {
+		for _, src := range h.sources {
 			if src == srcInput {
 				continue
 			}

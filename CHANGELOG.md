@@ -15,13 +15,29 @@ More accurate:
 - a host of a zone with broken DNSSEC signatures is found; before, it counted as unanswered
 - a host with an address of its own next to the wildcard's address is no longer taken for the wildcard
 
+Faster on large domains: 2 to 5 times on `instagram.com`, `apple.com` and `facebook.com`, with as many hosts as 0.4.0. `google.com` took 7 and 11 minutes,
+and 0.4.0 was not done after 15 ([measured](docs/comparison.md#four-very-large-domains)).
+
+- the DNS rate adapts. It starts at 300 queries per second, rises to at most 1,500 while the resolvers answer, and is halved when
+  answers go missing. **The default limit was 300 before;** `--dns-rate 300` brings that back. Lower limits, as in `--profile gentle`, stay as
+  they were
+- names of a zone wait less for the test whether it has a wildcard, and 600 instead of 150 queries can be in flight
+- names below a zone that three resolvers deny are not asked for (RFC 8020). Those that two sources know still are, and all of them
+  as soon as one name below the zone turns out to exist
+- memory for a list of 85,000 names went from 193 to 139 MB
+- the comparison of web sites behind a wildcard looks at all ports at once
+
 Finds more:
 
+- slow sources such as crt.sh are waited for while DNS has work to do anyway
+- a source that failed for one or two domains is still asked about others
 - with `--probe`: a name that answers like the zone's wildcard is reported as `likely` when the web server has a site of its own for it,
   and another answer for invented names
 
 New:
 
+- `subzada history --host <host>` shows what each stored scan says about one host
+- `subzada mcp --no-page-text` keeps page titles, headers and TXT records away from the agent
 - `subzada sources stats` shows what each source was worth in your own stored scans: its hosts, those that no other source named,
   failures, time, and the source that knows mostly the same
 

@@ -590,7 +590,7 @@ func TestRunUntilTheSourcesAgree(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := map[string]model.SourceReport{}
-		for _, rep := range r.RunUntil(t.Context(), "example.com", false, (&collector{}).emit, nil, func() bool { return c.agreed }) {
+		for _, rep := range r.RunUntil(t.Context(), "example.com", false, (&collector{}).emit, nil, Guide{Agreed: func() bool { return c.agreed }}) {
 			got[rep.Name] = rep
 		}
 		if got["slow"].Status != c.want || (got["slow"].Reason == Agreed) != (c.want == "skipped") {

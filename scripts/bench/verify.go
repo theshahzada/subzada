@@ -211,7 +211,9 @@ func verify(args []string) error {
 		state.Store(&faults[0])
 		for id := range *count {
 			h := companyDNS{c, id, &state, &queries, *count - 1}
-			addr, stop, err := "", func() {}, error(nil)
+			var addr string
+			var stop func()
+			var err error
 			if *port53 {
 				addr, stop, err = serveDNSAt(h, fmt.Sprintf("127.0.0.%d:53", id+1))
 			} else {

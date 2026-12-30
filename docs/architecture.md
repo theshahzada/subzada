@@ -42,8 +42,13 @@ source is short.
 **DNS uses a few shared sockets.** Opening a socket for each query is the common
 way and limits the speed. Subzada sends many queries over two sockets for each
 resolver and matches the answers by ID and question. For each query it compares
-two random resolvers and takes the less busy one. The total rate falls when
-timeouts rise and recovers afterwards.
+two random resolvers and takes the less busy one. The total rate starts low, rises
+while answers arrive, and is halved when more than one in ten goes missing. If a lower rate does not help, the
+loss belongs to the target's servers, and the rate goes back up.
+
+**No question whose answer is known.** Below a name that does not exist, nothing exists (RFC 8020). Three different resolvers
+must deny the parent first, and one name found below it brings all the skipped ones back. Of the names of one numbered series, such as
+`host-0001`, at most 100 are in flight, because a wildcard often answers them all.
 
 **Resolvers are not trusted.** Each is tested at the start, and one that invents
 answers is dropped. One that stops answering rests, first briefly, then longer. A

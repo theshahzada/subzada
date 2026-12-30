@@ -92,11 +92,7 @@ func (s *scan) agreed() bool {
 		if !h.Reportable() {
 			continue
 		}
-		c := model.Host{Status: h.Status}
-		for src := range h.sources {
-			c.Sources = append(c.Sources, src)
-		}
-		hosts = append(hosts, &c)
+		hosts = append(hosts, &model.Host{Status: h.Status, Sources: h.sources})
 	}
 	c := coverage(hosts, passive)
 	return c != nil && c.Complete() && (c.Observed >= smallDomain || c.Once == 0)

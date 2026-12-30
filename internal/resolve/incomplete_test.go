@@ -107,3 +107,46 @@ api.example.com. AAAA 2001:db8:5::99
 		}
 	}
 }
+
+// Whatever a resolver sends, reading it neither crashes nor takes foreign
+// records for those of the host.
+func FuzzAnswer(f *testing.F) {
+	m := new(dns.Msg).SetQuestion("www.example.com.", dns.TypeA)
+	for _, s := range []string{"www.example.com. 60 IN CNAME a.example.net.", "a.example.net. 60 IN CNAME www.example.com.", "a.example.net. 60 IN A 192.0.2.1", "b.example.net. 60 IN AAAA 2001:db8::1", "www.example.com. 60 IN NSEC x.example.com. A"} {
+		rr, err := dns.NewRR(s)
+		if err != nil {
+			f.Fatal(err)
+		}
+		m.Answer = append(m.Answer, rr)
+		b, err := m.Pack()
+		if err != nil {
+			f.Fatal(err)
+		}
+		f.Add(b)
+	}
+	f.Fuzz(func(t *testing.T, b []byte) {
+		m := new(dns.Msg)
+		if m.Unpack(b) != nil {
+			return
+		}
+		var a Answer
+		a.read("www.example.com", m)
+		if len(a.CNAME) > 16 {
+			t.Errorf("a chain of %d aliases", len(a.CNAME))
+		}
+		owned := map[string]bool{"www.example.com": true}
+		for _, c := range a.CNAME {
+			owned[c] = true
+		}
+		n := 0
+		for _, rr := range m.Answer {
+			if owned[clean(rr.Header().Name)] {
+				n++
+			}
+			_ = recordValue(rr)
+		}
+		if len(a.Addrs()) > n {
+			t.Errorf("%d addresses from %d records", len(a.Addrs()), n)
+		}
+	})
+}

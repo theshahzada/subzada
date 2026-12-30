@@ -68,8 +68,8 @@ This finds copied passages. It cannot tell where an idea came from; [research.md
 
 Measured with `go test -bench` on one 16-thread Windows computer, against a DNS
 server on the same machine. These numbers show the cost of the program, not the
-speed of a real scan, which the resolvers and the default of 300 queries per
-second determine.
+speed of a real scan, which the resolvers and the query rate (300 to 1,500
+per second unless set) determine.
 
 | Measurement | Result |
 |---|---|

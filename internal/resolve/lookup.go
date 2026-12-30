@@ -124,6 +124,24 @@ func (p *Pool) Confirm(ctx context.Context, host string, a Answer) bool {
 	return decided && w.denies() == a.denies()
 }
 
+// Gone reports whether n different resolvers say that name does not exist, and
+// thus that nothing exists below it. Only a clear answer counts: a missing one,
+// or an alias to something that is gone, proves nothing about name.
+func (p *Pool) Gone(ctx context.Context, name string, n int) bool {
+	if len(p.servers) < 2 {
+		return false
+	}
+	var asked []*server
+	for range min(n, len(p.servers)) {
+		m, s, err := p.Exchange(ctx, name, dns.TypeA, asked...)
+		if err != nil || slices.Contains(asked, s) || m.Rcode != dns.RcodeNameError || len(m.Answer) > 0 {
+			return false
+		}
+		asked = append(asked, s)
+	}
+	return true
+}
+
 // A resolver is dropped when it lost this many votes and many more than it won.
 const (
 	maxLost   = 5

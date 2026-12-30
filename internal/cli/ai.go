@@ -97,7 +97,7 @@ func (a *App) aiReport(ctx context.Context, args []string) error {
 	if err != nil {
 		return usageError{err}
 	}
-	r, err := loadScan(d, *id)
+	r, err := a.loadScan(d, *id)
 	if err != nil {
 		return err
 	}
@@ -146,8 +146,8 @@ func (a *App) aiReport(ctx context.Context, args []string) error {
 	return nil
 }
 
-func loadScan(domain, id string) (*model.Result, error) {
-	s, err := openStore()
+func (a *App) loadScan(domain, id string) (*model.Result, error) {
+	s, err := a.openStore()
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +231,7 @@ func (a *App) aiEval(ctx context.Context, cfg ai.Config, in evalArgs) error {
 		if err != nil {
 			return usageError{err}
 		}
-		if o.Scan, err = loadScan(d, ""); err != nil {
+		if o.Scan, err = a.loadScan(d, ""); err != nil {
 			return err
 		}
 	}

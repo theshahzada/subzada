@@ -70,8 +70,8 @@ The second command needs a [webhook](configuration.md#webhooks).
 |---|---|
 | a source is `rate limited` or its `API count exceeded` | its free quota is used up; wait, or add a key |
 | a source is `too slow` | others had answered, so Subzada did not wait; `-s <name>` waits for it |
-| a source is `paused` | it failed in several scans; `--all-sources` asks it anyway |
-| many timeouts | your network limits DNS; try `--dns-rate 50`, or `-r` with your own resolver |
+| a source is `paused` | it failed for this domain in several scans, or for three domains in a row; `--all-sources` asks it anyway |
+| many timeouts | your network limits DNS, or the target's name servers are slow. The rate adapts by itself; if that is not enough, try `--dns-rate 50`, or `-r` with your own resolver |
 | fewer hosts than expected | add keys, try `--active`, and look at the wildcard line; `--wildcard off` shows everything |
 | a host you know is missing | `subzada explain <host>` tells whether an earlier scan had it |
 | screenshots fail | Chrome, Chromium or Edge must be installed |

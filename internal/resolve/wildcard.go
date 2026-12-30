@@ -50,6 +50,7 @@ const (
 	maxFailures    = 9  // unanswered probes after which a zone stays unknown
 	quietProbes    = 2  // consecutive probes without news that end the first round of learning
 	maxProbes      = 30 // per zone
+	probesAtOnce   = 4  // more would often be wasted, because one can be enough
 
 	// If a pool had one more member than the n that are known, equally likely
 	// to be drawn, n*completeProbes probes would all miss it with a
@@ -212,7 +213,12 @@ func (w *Wildcards) compare(ctx context.Context, z *zone, parent string, a Answe
 			}
 			break
 		}
-		w.probe(ctx, z, parent)
+		// The answers that are still missing before the set counts as complete.
+		missing := len(z.ips)*completeProbes - z.ipQuiet
+		if alias {
+			missing = len(z.aliases)*completeProbes - z.nameQuiet
+		}
+		w.probe(ctx, z, parent, min(max(missing, 1), probesAtOnce, maxProbes-z.probes))
 	}
 	if !alias && complete(len(z.nets), z.netQuiet) && !slices.ContainsFunc(addrs, func(ip string) bool { return z.nets[network(ip)] }) {
 		return Own, true
@@ -334,14 +340,13 @@ func (w *Wildcards) test(ctx context.Context, z *zone, name string) {
 	}
 	answers := 0
 	for failed := 0; answers < negativeProbes && failed < negativeProbes+1 && ctx.Err() == nil; {
-		before := z.failures
-		if w.probe(ctx, z, name) {
+		before, n := z.failures, negativeProbes-answers
+		if w.probe(ctx, z, name, n) {
 			w.learn(ctx, z, name)
 			answers = negativeProbes
-		} else if z.failures > before {
-			failed++
 		} else {
-			answers++
+			failed += z.failures - before
+			answers += n - (z.failures - before)
 		}
 	}
 	z.unknown = answers < negativeProbes
@@ -350,23 +355,43 @@ func (w *Wildcards) test(ctx context.Context, z *zone, name string) {
 
 func (w *Wildcards) learn(ctx context.Context, z *zone, name string) {
 	for z.quiet < quietProbes && z.probes < maxProbes && ctx.Err() == nil {
-		w.probe(ctx, z, name)
+		w.probe(ctx, z, name, min(quietProbes-z.quiet, maxProbes-z.probes))
 	}
 }
 
-// probe resolves one random name and records the answer.
-func (w *Wildcards) probe(ctx context.Context, z *zone, name string) bool {
+// probe resolves n random names at once, because the hosts of the zone wait for
+// the result, and records the answers. It reports whether any of them exists.
+func (w *Wildcards) probe(ctx context.Context, z *zone, name string, n int) (exists bool) {
+	hosts, answers := make([]string, n), make([]Answer, n)
+	known := z.wildcard
+	var wg sync.WaitGroup
+	for i := range n {
+		hosts[i] = randomLabel() + "." + name
+		if len(hosts[i]) > 253 {
+			answers[i].Status = model.Dead
+			continue
+		}
+		wg.Go(func() {
+			a := w.pool.Lookup(ctx, hosts[i], true)
+			if a.Status == model.Dead && !known {
+				// This decides about every name in the zone, so a single resolver that
+				// denies everything must not be the only witness.
+				a, _ = w.pool.Vote(ctx, hosts[i], a, true)
+			}
+			answers[i] = a
+		})
+	}
+	wg.Wait()
+	for i, a := range answers {
+		exists = z.note(hosts[i], a) || exists
+	}
+	return exists
+}
+
+// note takes the answer for an invented name into account and reports whether
+// that name exists.
+func (z *zone) note(host string, a Answer) bool {
 	z.probes++
-	host := randomLabel() + "." + name
-	if len(host) > 253 {
-		return false
-	}
-	a := w.pool.Lookup(ctx, host, true)
-	if a.Status == model.Dead && !z.wildcard {
-		// This decides about every name in the zone, so a single resolver that
-		// denies everything must not be the only witness.
-		a, _ = w.pool.Vote(ctx, host, a, true)
-	}
 	if a.Status == model.Failed {
 		z.failures++
 		return false

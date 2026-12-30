@@ -112,6 +112,9 @@ We ran these tests ourselves, on seven small domains, so treat them as an indica
   domains and with their own DNS checks on, both reported no dead names, but were slower than Subzada and found fewer hosts.
 - **Subzada does not always win.** In a single round on the same domains, Subdominator found 339 hosts and Subzada 331, although Subdominator
   took five times as long and also listed 987 names that do not exist.
+- **On very large domains the others know nearly as many hosts.** On `google.com`, `apple.com`, `facebook.com` and `instagram.com`, in their better
+  rounds, Subfinder and Findomain found about 99 % as many existing hosts as the coming version of Subzada, and sooner. But about four of five names in
+  their lists do not exist. In Subzada's list it was 1 of 250.
 
 [All results, losses included](docs/comparison.md) · [Repeat them yourself](docs/benchmark.md)
 
@@ -223,7 +226,8 @@ the parts and the reasons behind them.
 | `--cloud` | yes, also the storage providers | yes | like `--probe` |
 | `--auto` | yes, also Team Cymru, and storage providers if used | many guesses | like `--active --probe --scripts`, and `--vhosts` if useful |
 
-Defaults are moderate: 300 DNS queries and 40 HTTP requests per second.
+A scan starts with 300 DNS queries per second. While the resolvers answer, it goes up to 1,500; when answers go
+missing, it halves the rate at once. `--dns-rate 300` sets a lower limit. Web servers get 40 requests per second at most.
 `--profile gentle` uses 30 and 3.
 
 </details>

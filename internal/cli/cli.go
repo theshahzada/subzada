@@ -41,6 +41,7 @@ type App struct {
 	Endpoints map[string]string // overrides source URLs in tests
 	AXFRPort  string            // overrides the zone transfer port in tests
 
+	noPageText bool // show nothing that the owner of a web page can phrase freely
 	plainModes bool // the stages come from the flags only, not from the configuration
 }
 
@@ -361,24 +362,40 @@ func (a *App) agent() string { return "subzada/" + strings.TrimPrefix(a.Version,
 
 // ---- history and diff ----
 
-func openStore() (*store.Store, error) {
+func (a *App) openStore() (*store.Store, error) {
 	home, err := config.Home()
 	if err != nil {
 		return nil, err
 	}
-	return store.Open(filepath.Join(home, "history"), 1), nil
+	s := store.Open(filepath.Join(home, "history"), 1)
+	if a.noPageText {
+		s.Loaded = withoutPageText
+	}
+	return s, nil
 }
 
 func (a *App) history(args []string) error {
 	fs := newFlags("history")
 	domain := fs.String("d", "", "")
 	fs.StringVar(domain, "domain", "", "")
+	host, asJSON := fs.String("host", "", ""), fs.Bool("json", false, "")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
-	s, err := openStore()
+	if *asJSON && *host == "" {
+		return usagef("history --json needs --host")
+	}
+	s, err := a.openStore()
 	if err != nil {
 		return err
+	}
+	if *host != "" {
+		if *domain != "" {
+			if *domain, err = names.ParseRoot(*domain); err != nil {
+				return usageError{err}
+			}
+		}
+		return a.timeline(s, *domain, *host, *asJSON)
 	}
 	domains := []string{*domain}
 	if *domain == "" {
@@ -430,7 +447,7 @@ func (a *App) diff(args []string) error {
 	if err != nil {
 		return usageError{err}
 	}
-	s, err := openStore()
+	s, err := a.openStore()
 	if err != nil {
 		return err
 	}
@@ -500,7 +517,7 @@ func (a *App) export(args []string) error {
 	if format == "" {
 		format = "txt"
 	}
-	s, err := openStore()
+	s, err := a.openStore()
 	if err != nil {
 		return err
 	}

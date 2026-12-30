@@ -24,8 +24,10 @@ quota are an agreement between you and that service.
 - The slow services (crt.sh, the Web Archive, Common Crawl, RapidDNS) end 30 seconds after the start of the search when no source
   has said anything new for 15 seconds, or after 45 seconds while fewer than 25 names are known. In 14 traced scans nothing
   that exists came later than after 37 seconds, while some of these services went on for 98.
+- None of these limits applies while DNS still has work for more than 10 seconds, because the wait costs nothing then. A source
+  gets up to 5 minutes in that case, unless you set `--source-timeout`.
 - A source that failed in three scans in a row is paused for an hour, then for
-  longer, up to a day. `--sources <name>` or `--all-sources` uses it anyway.
+  longer, up to a day. If it failed for only one or two domains, it is still asked about others. `--sources <name>` or `--all-sources` uses it anyway.
 
 The column WORKED of `subzada sources` shows in how many of your scans a source
 answered, and how long it usually took.

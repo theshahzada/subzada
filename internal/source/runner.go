@@ -24,6 +24,9 @@ const thinYield = 25
 // time to theirs.
 const widenAfter = 8 * time.Second
 
+// recheck is how often a source that was granted more time is looked at again.
+const recheck = 2 * time.Second
+
 var (
 	errSlow  = errors.New("too slow: no names yet while others had answered")
 	errStale = errors.New("stopped: nothing new for a while")
@@ -159,15 +162,27 @@ func (r *Runner) Sources() []Source { return r.cfg.Sources }
 // source. emit is called concurrently. With subzone set, only sources that
 // return extra names for a sub-zone take part.
 func (r *Runner) Run(ctx context.Context, domain string, subzone bool, emit func(source, name string) bool, obs Observer) []model.SourceReport {
-	return r.RunUntil(ctx, domain, subzone, emit, obs, nil)
+	return r.RunUntil(ctx, domain, subzone, emit, obs, Guide{})
 }
 
-// RunUntil is Run with a way to end early. agreed reports whether the names
-// found so far suggest that few are missing. The sources that are still running
-// are then stopped, which does not count against them. It is not asked when
+// Guide tells a run about the scan around it. Both functions may be nil.
+type Guide struct {
+	// Agreed reports whether the names found so far suggest that few are missing.
+	Agreed func() bool
+	// Busy reports whether the names found so far keep the scan busy anyway, so
+	// that waiting for a slow source costs no time.
+	Busy func() bool
+}
+
+// maxWait ends a source even if the scan stays busy.
+const maxWait = 5 * time.Minute
+
+// RunUntil is Run with a way to end early. When g.Agreed says that few names are
+// missing, the sources that are still running
+// are stopped, which does not count against them. It is not asked when
 // Patience is 0. While no certificate source has answered, it is asked later
 // and only when more of the others have: those logs are the most complete record.
-func (r *Runner) RunUntil(outer context.Context, domain string, subzone bool, emit func(source, name string) bool, obs Observer, agreed func() bool) []model.SourceReport {
+func (r *Runner) RunUntil(outer context.Context, domain string, subzone bool, emit func(source, name string) bool, obs Observer, g Guide) []model.SourceReport {
 	ctx, end := context.WithCancelCause(outer)
 	defer end(nil)
 	var (
@@ -176,7 +191,11 @@ func (r *Runner) RunUntil(outer context.Context, domain string, subzone bool, em
 		reports []model.SourceReport
 		found   int
 	)
-	plan := r.plan(subzone)
+	agreed, busy := g.Agreed, g.Busy
+	if busy == nil {
+		busy = func() bool { return false }
+	}
+	plan := r.plan(domain, subzone)
 	report := func(rep model.SourceReport) {
 		mu.Lock()
 		reports = append(reports, rep)
@@ -284,7 +303,7 @@ func (r *Runner) RunUntil(outer context.Context, domain string, subzone bool, em
 		mu.Lock()
 		quiet := time.Since(begun) >= long && time.Since(fresh) >= r.cfg.Patience/2
 		mu.Unlock()
-		return quiet && others(false)
+		return quiet && others(false) && !busy()
 	}
 	running := 0
 	idle := make(chan struct{}, 1) // signals that no source is running
@@ -305,7 +324,7 @@ func (r *Runner) RunUntil(outer context.Context, domain string, subzone bool, em
 					}
 				}
 			}()
-			rep, slow := r.runOne(ctx, s, domain, count, others, few, stale, obs)
+			rep, slow := r.runOne(ctx, s, domain, count, others, few, stale, busy, obs)
 			report(rep)
 			mu.Lock()
 			if rep.Status == "ok" {
@@ -369,7 +388,7 @@ type plan struct {
 	skipped          []model.SourceReport
 }
 
-func (r *Runner) plan(subzone bool) plan {
+func (r *Runner) plan(domain string, subzone bool) plan {
 	var p plan
 	only, exclude := set(r.cfg.Only), set(r.cfg.Exclude)
 	primaries := map[Category]int{}
@@ -387,7 +406,7 @@ func (r *Runner) plan(subzone bool) plan {
 			continue
 		}
 		if !explicit && !r.cfg.All {
-			if until, paused := r.cfg.Health.PausedUntil(in.Name); paused {
+			if until, paused := r.cfg.Health.PausedFor(in.Name, domain); paused {
 				skip("paused after repeated failures until " + until.Local().Format("Jan 2 15:04"))
 				continue
 			}
@@ -425,7 +444,7 @@ func set(l []string) map[string]bool {
 	return m
 }
 
-func (r *Runner) runOne(parent context.Context, s Source, domain string, emit func(source, name string) bool, others func(again bool) bool, few, stale func() bool, obs Observer) (rep model.SourceReport, slow bool) {
+func (r *Runner) runOne(parent context.Context, s Source, domain string, emit func(source, name string) bool, others func(again bool) bool, few, stale, busy func() bool, obs Observer) (rep model.SourceReport, slow bool) {
 	found := 0
 	in := s.Info()
 	if obs != nil {
@@ -435,10 +454,25 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 	if r.cfg.Timeout > 0 {
 		timeout = r.cfg.Timeout
 	}
-	ctx, cancel := context.WithTimeout(parent, timeout)
-	defer cancel()
-	ctx, stop := context.WithCancelCause(ctx)
+	begin := time.Now()
+	ctx, stop := context.WithCancelCause(parent)
 	defer stop(nil)
+	// left is the time that remains. It ends later while the scan is busy.
+	left := func() time.Duration {
+		t := timeout
+		if r.cfg.Timeout == 0 && busy() {
+			t = max(t, maxWait)
+		}
+		return time.Until(begin.Add(t))
+	}
+	go func() {
+		for d := timeout; rate.Sleep(ctx, d) == nil; {
+			if d = min(left(), recheck); d <= 0 {
+				stop(context.DeadlineExceeded)
+				return
+			}
+		}
+	}()
 
 	var mu sync.Mutex
 	if r.cfg.Patience > 0 {
@@ -446,10 +480,15 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 		if r.cfg.Health.Failing(in.Name) && !in.Unsteady {
 			wait /= 3 // it gets a chance to recover, but not much time
 		}
-		check := func(again bool) {
+		var check func(again bool)
+		check = func(again bool) {
 			mu.Lock()
 			silent := found == 0
 			mu.Unlock()
+			if silent && ctx.Err() == nil && busy() {
+				time.AfterFunc(recheck, func() { check(again) })
+				return
+			}
 			if silent && !(in.Unsteady && !again && few()) && others(again) {
 				stop(errSlow)
 			}
@@ -480,7 +519,7 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 	}
 	seen := map[string]struct{}{}
 	q := &Query{
-		Domain: domain, keys: r.cfg.Keys[in.Name], client: r.cfg.Client, limiter: r.limiters[in.Name],
+		Domain: domain, until: begin.Add(timeout), keys: r.cfg.Keys[in.Name], client: r.cfg.Client, limiter: r.limiters[in.Name],
 		retries: r.cfg.Retries, unsteady: in.Unsteady, backoff: r.cfg.Backoff, agent: r.cfg.Agent, refused: r.refused[in.Name],
 		emit: func(name string) {
 			mu.Lock()
@@ -494,7 +533,6 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 			}
 		},
 	}
-	begin := time.Now()
 	err := safeFetch(ctx, s, q)
 	if err != nil {
 		err = q.redact(err)
@@ -520,7 +558,7 @@ func (r *Runner) runOne(parent context.Context, s Source, domain string, emit fu
 		}
 	}
 	if parent.Err() == nil {
-		r.cfg.Health.Record(in.Name, rep.Status != "failed", time.Since(begin))
+		r.cfg.Health.record(in.Name, domain, rep.Status != "failed", time.Since(begin))
 	}
 	return rep, slow
 }

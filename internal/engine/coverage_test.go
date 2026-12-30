@@ -106,9 +106,9 @@ func TestSourcesAgree(t *testing.T) {
 		s := &scan{Engine: e.Engine, hosts: map[string]*host{}, lastHost: time.Now().Add(-time.Minute)}
 		for i, l := range lists {
 			n := fmt.Sprintf("h%d.example.com", i)
-			h := &host{Host: model.Host{Name: n, Status: status}, sources: map[string]bool{}}
+			h := &host{Host: model.Host{Name: n, Status: status}}
 			for _, x := range strings.Split(l, "") {
-				h.sources[x] = true
+				h.sources.add(x)
 			}
 			s.hosts[n] = h
 		}
