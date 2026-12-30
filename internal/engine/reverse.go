@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"math/rand/v2"
 	"net/netip"
 	"slices"
@@ -19,7 +21,13 @@ const (
 	reverseSample = 500    // if so many bring nothing, the rest is left out
 	maxRanges     = 256    // ranges that are searched for neighbours
 	rangeBatch    = 16     // after so many without a new name, the rest is left out
-	sweepSeconds  = 60     // the search takes no more queries than the rate allows in this time
+	sweepSeconds  = 120    // the search takes no more queries than the rate allows in this time
+
+	// Where so many ranges of a block of 65,536 addresses have names of the domain,
+	// the other ranges are tried with a few addresses.
+	enoughRanges = 3
+	maxBlocks    = 8
+	typicalLast  = 4 // addresses for each range
 )
 
 // reverse looks for more hosts in the reverse DNS of the known addresses. With
@@ -34,6 +42,7 @@ func (s *scan) reverse(ctx context.Context) {
 	l := addrs[:min(len(addrs), maxReverse)]
 	s.Observer.Phase(s.root, "reverse DNS", len(l))
 	own := map[netip.Prefix]int{} // ranges with names of the domain
+	last := map[netip.Prefix]map[byte]int{}
 	var found []string
 	// The first ones are a sample. The rest is asked for at once, because every
 	// batch waits for its slowest answer.
@@ -50,6 +59,11 @@ func (s *scan) reverse(ctx context.Context) {
 			if ip := netip.MustParseAddr(a); ip.Is4() {
 				p, _ := ip.Prefix(24)
 				own[p]++
+				b, _ := ip.Prefix(16)
+				if last[b] == nil {
+					last[b] = map[byte]int{}
+				}
+				last[b][ip.As4()[3]]++
 			}
 		}
 		if !fresh && !s.Options.Network {
@@ -58,9 +72,53 @@ func (s *scan) reverse(ctx context.Context) {
 	}
 	s.resolveFresh(ctx, srcReverse, found)
 	if s.Options.Network {
+		s.scout(ctx, own, last)
 		s.neighbours(ctx, own, addrs)
 		s.namesOfAddresses(ctx, addrs)
 	}
+}
+
+// scout looks for further ranges with names of the domain and adds them to own.
+// Owners of many ranges number the servers in all of them alike, so it asks
+// for the last numbers that are most frequent in the block.
+func (s *scan) scout(ctx context.Context, own map[netip.Prefix]int, last map[netip.Prefix]map[byte]int) {
+	ranges := map[netip.Prefix]int{}
+	for p := range own {
+		b, _ := p.Addr().Prefix(16)
+		ranges[b]++
+	}
+	blocks := slices.DeleteFunc(slices.Collect(maps.Keys(ranges)), func(b netip.Prefix) bool { return ranges[b] < enoughRanges })
+	slices.SortFunc(blocks, func(a, b netip.Prefix) int {
+		return cmp.Or(ranges[b]-ranges[a], a.Addr().Compare(b.Addr()))
+	})
+	var l []string
+	for _, b := range blocks[:min(len(blocks), maxBlocks)] {
+		n := last[b]
+		typical := slices.SortedFunc(maps.Keys(n), func(x, y byte) int { return cmp.Or(n[y]-n[x], int(x)-int(y)) })
+		typical = typical[:min(len(typical), typicalLast)]
+		a := b.Addr().As4()
+		for i := range 256 {
+			a[2], a[3] = byte(i), 0
+			if own[netip.PrefixFrom(netip.AddrFrom4(a), 24)] > 0 {
+				continue
+			}
+			for _, x := range typical {
+				a[3] = x
+				l = append(l, netip.AddrFrom4(a).String())
+			}
+		}
+	}
+	if len(l) == 0 || ctx.Err() != nil {
+		return
+	}
+	s.Observer.Phase(s.root, "reverse DNS of further address ranges", len(l))
+	var found []string
+	for a, n := range s.pointers(ctx, l) {
+		p, _ := netip.MustParseAddr(a).Prefix(24)
+		own[p]++
+		found = append(found, n...)
+	}
+	s.resolveFresh(ctx, srcReverse, found)
 }
 
 // neighbours searches the ranges in which reverse DNS has names of the domain,

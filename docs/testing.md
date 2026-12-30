@@ -9,7 +9,7 @@ that a service hides in a successful answer.
 | Check | Result |
 |---|---|
 | Test suite on Windows 11 and Linux (WSL 2) | passed |
-| Builds for Linux, Windows, macOS (each Intel and ARM) and FreeBSD | all compile; the ones for FreeBSD and for Linux and Windows on ARM were never run |
+| Builds for Linux, Windows, macOS (each Intel and ARM) and FreeBSD | all compile; the ones for FreeBSD and for Linux and Windows on ARM were never run. The tests also pass as a 32-bit Windows program |
 | Race detector on Linux | no races |
 | Known vulnerabilities (`govulncheck`) | none |
 | Same settings on Windows, on Linux and through the agent interface | the same hosts for three practice domains |

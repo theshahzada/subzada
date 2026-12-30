@@ -92,3 +92,35 @@ func reverseGivesUp(t *testing.T, known bool) {
 		t.Errorf("%d hosts, %d reverse queries", len(r.Hosts), reverse.Load())
 	}
 }
+
+// The domain has three ranges of a block, and a fourth one that nothing points to.
+// Its servers have the same last numbers. A single range is no reason to look further.
+func TestReverseDNSFindsFurtherRanges(t *testing.T) {
+	for _, c := range []struct{ ranges, want int }{{3, 2}, {2, 0}} {
+		var zone strings.Builder
+		zone.WriteString("example.com. SOA ns1.example.com. admin.example.com. 1 60 60 60 60\n")
+		var known []string
+		add := func(name string, third, last int) {
+			fmt.Fprintf(&zone, "%s. A 8.8.%d.%d\n%d.%d.8.8.in-addr.arpa. PTR %s.\n", name, third, last, last, third, name)
+		}
+		for i := range c.ranges {
+			n := fmt.Sprintf("star-%c.example.com", 'a'+i)
+			known = append(known, n)
+			add(n, 10*i, 141)
+		}
+		add("star-far.example.com", 200, 141)
+		add("only-there.example.com", 200, 77)
+		e := newEngine(t, func(o *config.Options) { o.Network = true }, src("one", source.PDNS, known...))
+		d := e.use(t, zone.String())
+		r := e.scan(t)
+		got := 0
+		for _, n := range []string{"star-far.example.com", "only-there.example.com"} {
+			if find(r, n) != nil {
+				got++
+			}
+		}
+		if got != c.want || d.Queries.Load() > 1800 {
+			t.Errorf("%d ranges: found %d, want %d; %d queries", c.ranges, got, c.want, d.Queries.Load())
+		}
+	}
+}

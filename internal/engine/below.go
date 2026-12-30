@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 
 	"github.com/theshahzada/subzada/internal/model"
 	"github.com/theshahzada/subzada/internal/names"
@@ -79,20 +80,29 @@ func (s *scan) exists(name string) {
 	})
 }
 
-// zonesOf finds out whether the zones above name, which does not exist, do.
+// zonesOf finds out whether the zones above name, which does not exist, do. It
+// starts at the top, because one that is gone there answers for all below it.
 func (s *scan) zonesOf(ctx context.Context, name string) {
 	if s.everyName {
 		return
 	}
+	var zones []string
 	s.above(name, func(z string) bool {
+		zones = append(zones, z)
+		return true
+	})
+	for _, z := range slices.Backward(zones) {
 		s.mu.Lock()
 		known := s.states[z]
 		if known == zoneUnknown {
 			s.states[z] = zoneAsked
 		}
 		s.mu.Unlock()
-		if known != zoneUnknown {
-			return false
+		switch known {
+		case zoneExists:
+			continue
+		case zoneAsked, zoneGone:
+			return
 		}
 		state := zoneExists
 		if s.Pool.Gone(ctx, z, witnesses) {
@@ -102,9 +112,12 @@ func (s *scan) zonesOf(ctx context.Context, name string) {
 		if s.states[z] == zoneAsked {
 			s.states[z] = state
 		}
+		state = s.states[z]
 		s.mu.Unlock()
-		return state == zoneGone
-	})
+		if state == zoneGone || ctx.Err() != nil {
+			return
+		}
+	}
 }
 
 // secondLook asks for the names that were skipped although something speaks for

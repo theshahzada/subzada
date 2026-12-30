@@ -46,8 +46,12 @@ Existing hosts and seconds for each domain, round 1 / 2:
   Subzada did not look up in its standard mode then. This was its largest gap here.
 - **It has become smaller, but is not closed.** Since 2026-12-30 every scan looks up the addresses it found. Three such scans of `facebook.com` had 214 to 239 hosts
   that no source named, in about 25 seconds more. All 216 of one scan exist, and none is a wildcard answer. But at most 69 of the hosts that Amass
-  found are on addresses that Subzada knows; most others are next to them. `--network` searches there, which was tested with an invented zone only.
+  found are on addresses that Subzada knows; most others are next to them. `--network` searches there, which was tested with an invented zone only. By their addresses, 459 of the 543 missed hosts
+  with an IPv4 address are in ranges that it would search, and the other 84 in three more ranges, which it now tries as well. That is a calculation, not a scan.
   The tables above are from before this change.
+- **It has become faster since**, on 2026-12-30, in alternating scans of the old and the new code. `facebook.com`: 136, 146 and 170 instead of 219 and 174 seconds. `instagram.com`: 27 and 27
+  instead of 38 and 48. In an earlier round with an unfinished version, the network was bad for a while, and single scans of both versions took 347 and 638 seconds.
+  50 combinations of language codes, which only the wildcard answers, are no longer reported.
 - **All 644 existing hosts that Subzada missed on the four domains pass its own check** (`subzada check`). Its sources did not name them, except for two that were in its unchecked list.
 - None of Subzada's wrong names is dead. They answer like the wildcard of their zone, which is most frequent on `instagram.com`: 6 of 118 names.
 - The first check of the names asked too fast, and the resolvers stopped answering: 10,206 names of `google.com` in Subzada's list stayed unclear. Those were asked again slowly, and about 30 are left.

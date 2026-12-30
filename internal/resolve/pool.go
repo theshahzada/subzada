@@ -243,7 +243,7 @@ func (p *Pool) ask(ctx context.Context, name string, qtype uint16, signed bool, 
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
-		p.feedback(err != nil || m.Rcode == dns.RcodeRefused, time.Now())
+		p.feedback(s, err != nil || m.Rcode == dns.RcodeRefused, time.Now())
 		if err != nil {
 			p.timeouts.Add(1)
 		} else if m.Truncated && m.Rcode == dns.RcodeSuccess {
@@ -344,6 +344,9 @@ type server struct {
 	restEnd  time.Time
 	answered time.Time // last usable answer
 
+	pausing time.Duration // how long the last pause was, see adapt.go
+	paused  time.Time     // its end
+
 	won, lost  int // votes about whether a name exists
 	hidden     int // hosts that it denied in audits
 	distrusted bool
@@ -362,7 +365,7 @@ const (
 func (s *server) available(now time.Time) (ok, trial bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.distrusted {
+	if s.distrusted || now.Before(s.paused) {
 		return false, false
 	}
 	if s.streak < restAfter {

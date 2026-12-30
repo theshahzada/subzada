@@ -24,7 +24,7 @@ func TestNumberedSeriesAreNotBelieved(t *testing.T) {
 	if find(r, "host3.wild.example.com") != nil || find(r, "shop1.wild.example.com") == nil {
 		t.Errorf("%v", hostNames(r))
 	}
-	if len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "numbered names") {
+	if len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "similar names") {
 		t.Errorf("%q", r.Warnings)
 	}
 }
@@ -136,6 +136,32 @@ func TestSourcesAgree(t *testing.T) {
 		}
 		if got := c.s.agreed(); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+}
+
+// Sites with a host name for each language have certificates for thousands of
+// combinations, which only the wildcard answers.
+func TestLanguageSeriesAreNotBelieved(t *testing.T) {
+	codes := []string{"de-de", "fr-fr", "es-la", "en-gb", "ja-jp", "it-it"}
+	many := []string{"shop.wild.example.com", "de-de.shop.wild.example.com"}
+	for _, a := range codes {
+		for _, b := range codes {
+			many = append(many, a+"."+b+".wild.example.com")
+		}
+	}
+	r := newEngine(t, nil, src("ct", source.CT, many...)).scan(t)
+	if find(r, "de-de.fr-fr.wild.example.com") != nil || find(r, "shop.wild.example.com") == nil || find(r, "de-de.shop.wild.example.com") == nil {
+		t.Errorf("%v", hostNames(r))
+	}
+	for name, want := range map[string]string{
+		"de-de.fr-fr.www2.example.com": "@.www#.example.com",
+		"www.de-de.example.com":        "www.de-de.example.com", // only in front
+		"my-app.example.com":           "my-app.example.com",
+		"web12.example.com":            "web#.example.com",
+	} {
+		if got := pattern(name); got != want {
+			t.Errorf("%s: %s, want %s", name, got, want)
 		}
 	}
 }

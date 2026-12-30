@@ -36,12 +36,12 @@ func throttled(p *Pool, now *time.Time, d time.Duration, capacity func(time.Dura
 		room -= float64(good)
 		sent, lost = sent+n, lost+n-good
 		for range good {
-			p.feedback(false, *now)
+			p.feedback(nil, false, *now)
 		}
 		late = append(late, past{at: now.Add(p.cfg.Timeout), bad: n - good})
 		for len(late) > 0 && !late[0].at.After(*now) {
 			for range late[0].bad {
-				p.feedback(true, *now)
+				p.feedback(nil, true, *now)
 			}
 			late = late[1:]
 		}
@@ -105,14 +105,14 @@ func TestRateFloorAndUnusedRate(t *testing.T) {
 	p.adapt.since = now
 	for range 20_000 { // 20 queries a second say nothing about 300
 		now = now.Add(50 * time.Millisecond)
-		p.feedback(false, now)
+		p.feedback(nil, false, now)
 	}
 	if q, _ := p.Rate(); q != 300 {
 		t.Errorf("an unused rate went to %v", q)
 	}
 	for range 5000 {
 		now = now.Add(20 * time.Millisecond)
-		p.feedback(true, now)
+		p.feedback(nil, true, now)
 	}
 	if q, _ := p.Rate(); q != 30 {
 		t.Errorf("without any answer the rate is %v, want 30", q)
@@ -137,7 +137,7 @@ func TestLossThatDoesNotDependOnTheRate(t *testing.T) {
 		for end := now.Add(d); now.Before(end); sent++ {
 			q, _ := p.Rate()
 			now = now.Add(time.Duration(float64(time.Second) / q))
-			p.feedback(sent%every == 0, now)
+			p.feedback(nil, sent%every == 0, now)
 		}
 	}
 	feed(time.Minute, 6)
@@ -230,5 +230,58 @@ func TestThrottlingResolverGetsLess(t *testing.T) {
 	}
 	if d := dropped.Load(); d > n/20 {
 		t.Errorf("the limited resolver still had to drop %d of %d queries", d, n)
+	}
+}
+
+// Two resolvers of eight lose queries. They get a rest, and the others keep the
+// rate. If most of them lose queries, it is lowered for all.
+func TestOnlyStrugglingServersRest(t *testing.T) {
+	run := func(bad int) (p *Pool, now time.Time) {
+		var servers []*testdns.Server
+		for range 8 {
+			servers = append(servers, testdns.Start(t, zoneText))
+		}
+		p = pool(t, Config{QPS: 1500, Start: 1500, Timeout: time.Second}, servers...)
+		now = time.Now()
+		p.adapt.since = now
+		for i := range 10_000 {
+			now = now.Add(time.Second / 1500)
+			n := i % 8
+			p.feedback(p.servers[n], n < bad && i/8%3 == 0, now)
+		}
+		return p, now
+	}
+	p, now := run(2)
+	if q, cuts := p.Rate(); q != 1500 || cuts != 0 {
+		t.Errorf("two bad servers: the rate is %v after %d cuts", q, cuts)
+	}
+	for i, s := range p.servers {
+		s.paused = s.paused.Add(time.Second)
+		if ok, _ := s.available(now); ok != (i >= 2) {
+			t.Errorf("server %d: available %v", i, ok)
+		}
+	}
+	p, _ = run(6)
+	if q, cuts := p.Rate(); cuts == 0 { // it may rise again, because this loss does not depend on it
+		t.Errorf("six bad servers: the rate is %v after %d cuts", q, cuts)
+	}
+}
+
+func TestPausesGrowAndEnd(t *testing.T) {
+	s, now := &server{}, time.Now()
+	for _, want := range []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second} {
+		s.pause(now)
+		if d := s.paused.Sub(now); d != want {
+			t.Errorf("it rests for %v, want %v", d, want)
+		}
+		s.pause(now.Add(want / 2)) // late losses change nothing
+		now = now.Add(want + firstRest)
+		if ok, _ := s.available(now); !ok {
+			t.Error("the rest does not end")
+		}
+	}
+	now = now.Add(time.Minute)
+	if s.pause(now); s.paused.Sub(now) != firstRest {
+		t.Errorf("after a good minute it rests for %v", s.paused.Sub(now))
 	}
 }

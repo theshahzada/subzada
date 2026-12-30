@@ -170,3 +170,18 @@ func TestSecondLookGoesOn(t *testing.T) {
 		}
 	}
 }
+
+// Of a whole tree that is gone, only the top is asked for.
+func TestDeadTreeIsAskedForAtItsTop(t *testing.T) {
+	var l []string
+	for i := range 300 {
+		l = append(l, fmt.Sprintf("n.a%d.b.c%d.d.gone.example.com", i, i%50))
+	}
+	e := newEngine(t, func(o *config.Options) { o.DNSWorkers = 1 }, src("one", source.PDNS, l...))
+	if r := e.scan(t); r.Stats.Dead != 300 {
+		t.Errorf("%+v", r.Stats)
+	}
+	if q := queries(e); q > 40 {
+		t.Errorf("%d queries", q)
+	}
+}

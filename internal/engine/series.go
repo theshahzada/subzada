@@ -14,7 +14,7 @@ type flight struct {
 // hold reports whether name has to wait, because enough names of its series are
 // being asked for already. Otherwise the caller must call release afterwards.
 func (s *scan) hold(pattern, name string) bool {
-	if !strings.Contains(pattern, "#") {
+	if !strings.ContainsAny(pattern, "#@") {
 		return false
 	}
 	s.mu.Lock()
@@ -35,7 +35,7 @@ func (s *scan) hold(pattern, name string) bool {
 // release ends the turn of one name and returns those that may go on: the next
 // of the series, or all of them once it is known what they are.
 func (s *scan) release(pattern string) []string {
-	if !strings.Contains(pattern, "#") {
+	if !strings.ContainsAny(pattern, "#@") {
 		return nil
 	}
 	s.mu.Lock()

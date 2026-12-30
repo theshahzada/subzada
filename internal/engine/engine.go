@@ -625,17 +625,32 @@ func (s *scan) settle() {
 	}
 	s.mu.Unlock()
 	if dropped > 0 {
-		s.warn("left out a long series of numbered names such as " + example + ", which answer like the zone's wildcard (--wildcard off keeps them)")
+		s.warn("left out long series of similar names such as " + example + ", which answer like the zone's wildcard (--wildcard off keeps them)")
 	}
 	for _, h := range ok {
 		s.Observer.Host(s.root, h)
 	}
 }
 
-// pattern replaces every number in name by "#".
+// pattern replaces every number in name by "#", and language codes such as
+// en-gb by "@", several in a row by one. Sites with a host name for each language
+// have certificates for thousands of such combinations.
 func pattern(name string) string {
 	var b strings.Builder
-	digit := false
+	digit, language := false, false
+	for name != "" {
+		label, rest, more := strings.Cut(name, ".")
+		if !isLanguage(label) {
+			break
+		}
+		if !more {
+			return name
+		}
+		language, name = true, rest
+	}
+	if language {
+		b.WriteString("@.")
+	}
 	for _, r := range name {
 		if d := r >= '0' && r <= '9'; !d {
 			b.WriteRune(r)
@@ -646,6 +661,11 @@ func pattern(name string) string {
 		}
 	}
 	return b.String()
+}
+
+func isLanguage(label string) bool {
+	letter := func(c byte) bool { return c >= 'a' && c <= 'z' }
+	return len(label) == 5 && letter(label[0]) && letter(label[1]) && label[2] == '-' && letter(label[3]) && letter(label[4])
 }
 
 // resolveFresh adds names from src and resolves the ones not seen before.

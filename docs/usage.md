@@ -227,7 +227,8 @@ Your resolvers, Team Cymru and Shodan therefore see the addresses. Private ones 
 found, up to 20,000. If the first 500 bring no name that is new, it leaves out the rest: a hosting service has none of the domain, and
 sometimes the sources knew them all.
 With `--network`, it also searches the neighbours: all 256 addresses of each range in which such a name was found, in up to 256 ranges, and with no more
-queries than the rate allows in a minute. Names inside the scope are checked like all others, and others are dropped.
+queries than the rate allows in two minutes. If a block of 65,536 addresses has three such ranges or more, it tries the other ranges of the block with four addresses each, because their servers
+are often numbered alike. Names inside the scope are checked like all others, and others are dropped.
 
 `hosting` names the cloud or hosting service. It comes from the alias, or else
 from the network, and is empty when neither is known.
@@ -295,8 +296,8 @@ and compares.
 - `smart` drops a name that looks like the wildcard answer unless a certificate
   was issued for exactly that name, at least three independent sources know it,
   or an earlier scan accepted it.
-  Series of more than 20 numbered names, such as `host1` to `host9999`, are not
-  believed even then, because certificates with thousands of invented names
+  Series of more than 20 names that differ only in numbers or in the language codes in front, such as `host1` to `host9999`
+  or `de-de.fr-fr.www` to `en-gb.es-es.www`, are not believed even then, because certificates with thousands of invented names
   exist.
 - `strict` drops every such name.
 - `off` keeps them all.

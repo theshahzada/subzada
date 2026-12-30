@@ -43,13 +43,13 @@ source is short.
 way and limits the speed. Subzada sends many queries over two sockets for each
 resolver and matches the answers by ID and question. For each query it compares
 two random resolvers and takes the less busy one. The total rate starts low, rises
-while answers arrive, and is halved when more than one in ten goes missing. If a lower rate does not help, the
-loss belongs to the target's servers, and the rate goes back up. Above the rate at which answers went missing it rises by 1 % a second at first, and faster after ten
+while answers arrive, and is halved when more than one in ten goes missing. If only some of the resolvers lose them, those get a rest and the others keep the rate. If a lower rate does not help, the
+loss belongs to the target's servers, and the rate goes back up. After a cut it rises quickly to 80 % of the rate at which answers went missing, and then slowly. Above that rate it rises by 1 % a second at first, and faster after ten
 seconds without losses, so that a short failure of the network does not slow down the rest of a scan.
 
 **No question whose answer is known.** Below a name that does not exist, nothing exists (RFC 8020). Three different resolvers
 must deny the parent first, and one name found below it brings all the skipped ones back. Of the names of one numbered series, such as
-`host-0001`, at most 100 are in flight, because a wildcard often answers them all.
+`host-0001`, or with different language codes in front, at most 100 are in flight, because a wildcard often answers them all.
 
 **Resolvers are not trusted.** Each is tested at the start, and one that invents
 answers is dropped. One that stops answering rests, first briefly, then longer. A
