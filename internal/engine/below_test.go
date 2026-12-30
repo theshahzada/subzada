@@ -12,6 +12,8 @@ import (
 
 	"github.com/theshahzada/subzada/internal/config"
 	"github.com/theshahzada/subzada/internal/model"
+	"github.com/theshahzada/subzada/internal/names"
+	"github.com/theshahzada/subzada/internal/resolve"
 	"github.com/theshahzada/subzada/internal/source"
 )
 
@@ -107,7 +109,8 @@ func TestLyingResolverHidesNoZone(t *testing.T) {
 		_ = w.WriteMsg(new(dns.Msg).SetRcode(r, dns.RcodeNameError))
 		return true
 	})
-	for range 5 {
+	// Chance decides which resolver is asked, in about one of six scans this one.
+	for i := 0; i < 5 || n.Load() == 0 && i < 100; i++ {
 		if r := e.scan(t); find(r, "a.corp.example.com") == nil || r.Stats.Skipped != 0 {
 			t.Fatalf("%v %+v", hostNames(r), r.Stats)
 		}
@@ -140,5 +143,30 @@ func TestLongWildcardSeriesIsCheap(t *testing.T) {
 	e = newEngine(t, func(o *config.Options) { o.DNSWorkers = 600 }, src("one", source.PDNS, l...))
 	if r := e.scan(t); r.Stats.Dead != 3000 {
 		t.Errorf("%+v", r.Stats)
+	}
+}
+
+// A host that a second source brings back shows that its zone has hosts, so the
+// names next to it have to be asked for as well.
+func TestSecondLookGoesOn(t *testing.T) {
+	zone := "real.odd.example.com. A 192.0.2.9\nneighbour.odd.example.com. A 192.0.2.8\n"
+	e := newEngineZone(t, zone, nil)
+	scope, err := names.NewScope("example.com", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &scan{Engine: e.Engine, root: "example.com", scope: scope, wild: resolve.NewWildcards(e.Pool), hosts: map[string]*host{},
+		hints: map[string]bool{}, series: map[string]int{}, flights: map[string]*flight{}, states: map[string]zoneState{}, passiveNames: map[string]bool{"one": true, "two": true}}
+	for _, n := range []string{"real.odd.example.com", "neighbour.odd.example.com"} {
+		s.add(n, "one")
+		s.hosts[n].skipped = true
+	}
+	s.add("real.odd.example.com", "two")
+	s.states["odd.example.com"] = zoneGone
+	s.secondLook(t.Context())
+	for n, h := range s.hosts {
+		if h.Status != model.Live || h.skipped {
+			t.Errorf("%s: %s", n, h.Status)
+		}
 	}
 }

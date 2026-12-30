@@ -43,7 +43,11 @@ Existing hosts and seconds for each domain, round 1 / 2:
   of the two rounds, `facebook.com` for Findomain and `google.com` for Subfinder. Subzada's two rounds differ by at most 33 names on any domain. Two rounds are few to judge that.
 - **Subzada is slower.** Findomain gives its unchecked list in 20 to 109 seconds. Subzada's needs 30 to 45, and the checked one 28 seconds to 11 minutes.
 - **Amass found 607 hosts of `facebook.com` that Subzada missed.** Of 60 of them, all 60 are the name in the reverse DNS record of their address, which
-  Subzada does not look up in its standard mode. This is its largest gap here.
+  Subzada did not look up in its standard mode then. This was its largest gap here.
+- **It has become smaller, but is not closed.** Since 2026-12-30 every scan looks up the addresses it found. Three such scans of `facebook.com` had 214 to 239 hosts
+  that no source named, in about 25 seconds more. All 216 of one scan exist, and none is a wildcard answer. But at most 69 of the hosts that Amass
+  found are on addresses that Subzada knows; most others are next to them. `--network` searches there, which was tested with an invented zone only.
+  The tables above are from before this change.
 - **All 644 existing hosts that Subzada missed on the four domains pass its own check** (`subzada check`). Its sources did not name them, except for two that were in its unchecked list.
 - None of Subzada's wrong names is dead. They answer like the wildcard of their zone, which is most frequent on `instagram.com`: 6 of 118 names.
 - The first check of the names asked too fast, and the resolvers stopped answering: 10,206 names of `google.com` in Subzada's list stayed unclear. Those were asked again slowly, and about 30 are left.
@@ -312,7 +316,7 @@ to say more about the time.
 - **Assetfinder** answers in a second or two, with the least CPU time and memory, when a rough list is enough.
 - **Subfinder** and **Findomain** give an unchecked list sooner. Subfinder used less CPU time, and has more sources and years of use behind it.
 - **BBOT** does far more than finding hosts, with a large collection of modules.
-- **Amass** records how assets relate to each other, and found 607 hosts of `facebook.com` through reverse DNS that Subzada missed.
+- **Amass** records how assets relate to each other, and found 607 hosts of `facebook.com` through reverse DNS that Subzada missed. Most of them it still misses without `--network`.
 - **httpx** recognizes far more technologies when probing a known list.
 
 ## Limits of this comparison

@@ -76,6 +76,29 @@ func TestRateRisesOnlyWhileAnswersArrive(t *testing.T) {
 	}
 }
 
+// A connection that fails for some seconds says nothing about the rate that
+// it bears afterwards.
+func TestRateRecoversFromAnOutage(t *testing.T) {
+	p := pool(t, Config{QPS: 1500, Start: 300, Timeout: 2 * time.Second}, testdns.Start(t, zoneText))
+	now := time.Now()
+	p.adapt.since = now
+	throttled(p, &now, 15*time.Second, func(time.Duration) float64 { return 1e9 })
+	throttled(p, &now, 10*time.Second, func(time.Duration) float64 { return 0 })
+	low, _ := p.Rate()
+	if low > 400 {
+		t.Errorf("during the outage the rate is %v", low)
+	}
+	took := 0
+	for q := low; q < 1000 && took < 600; took++ {
+		throttled(p, &now, time.Second, func(time.Duration) float64 { return 1e9 })
+		q, _ = p.Rate()
+	}
+	t.Logf("from %.0f back to 1000 in %d seconds", low, took)
+	if took > 60 {
+		t.Errorf("it took %d seconds to recover from %.0f", took, low)
+	}
+}
+
 func TestRateFloorAndUnusedRate(t *testing.T) {
 	p := pool(t, Config{QPS: 1500, Start: 300, Timeout: time.Second}, testdns.Start(t, zoneText))
 	now := time.Now()

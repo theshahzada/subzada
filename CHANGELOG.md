@@ -24,11 +24,17 @@ and 0.4.0 was not done after 15 ([measured](docs/comparison.md#four-very-large-d
 - names of a zone wait less for the test whether it has a wildcard, and 600 instead of 150 queries can be in flight
 - names below a zone that three resolvers deny are not asked for (RFC 8020). Those that two sources know still are, and all of them
   as soon as one name below the zone turns out to exist
-- memory for a list of 85,000 names went from 193 to 139 MB
+- after a short network failure the DNS rate recovers faster: in a simulated one of 10 seconds, after 52 instead of 195 seconds
+- memory for a list of 85,000 names went from 193 to 139 MB. JSON and the history are written host by host: `google.com` with JSON output needs 225 instead of 281 MB
 - the comparison of web sites behind a wildcard looks at all ports at once
 
 Finds more:
 
+- hosts next to a host that was found late could stay unchecked in a zone that seemed empty. They are asked for now
+- **every scan that checks names looks up the reverse DNS of the addresses it found**, which only `--network` did before, for up to 512. This found
+  214 to 239 more hosts of `facebook.com`, in about 25 seconds more. It stops after 500 addresses if they bring nothing new, as on `google.com`
+- `--network` also searches the neighbours of those addresses, in ranges where reverse DNS has names of the domain
+- reverse DNS records behind an alias are read, as smaller networks have them (RFC 2317)
 - slow sources such as crt.sh are waited for while DNS has work to do anyway
 - a source that failed for one or two domains is still asked about others
 - with `--probe`: a name that answers like the zone's wildcard is reported as `likely` when the web server has a site of its own for it,

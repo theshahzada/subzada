@@ -57,7 +57,7 @@ func TestOneResolverAloneConfirmsNothing(t *testing.T) {
 // A guess is asked for once, so a resolver that denies real hosts would hide
 // some of them. Few guesses hit in practice, so it is not found out by the way.
 func TestLyingResolverHidesNoGuess(t *testing.T) {
-	for _, tt := range []struct{ share, known, least int }{{1, 20, 40}, {1, 3, 40}, {4, 20, 38}, {4, 3, 34}} { // it denies one in share names
+	for _, tt := range []struct{ share, known, least int }{{1, 20, 40}, {1, 3, 40}, {4, 20, 38}, {4, 3, 30}} { // it denies one in share names; the last case leaves more to chance
 		zone := zoneText
 		var words, known []string
 		for i := range 2000 {

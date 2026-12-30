@@ -42,8 +42,8 @@ MODES
       --permute               try variations of the names that were found
       --zone-checks           try zone transfer, NSEC walking and SRV records
       --records               collect NS, MX, TXT, SOA and CAA records of every host
-      --network               find the network and host of each address, and use reverse DNS
-                              and the names that Shodan InternetDB saw on it
+      --network               find who runs each address, names in the reverse DNS of its
+                              neighbours, and names that Shodan InternetDB saw on it
       --vhosts                ask web servers for names that DNS does not know
       --scripts               read the JavaScript files of the target for more hosts
       --cloud                 ask whether cloud storage that the target uses is open or gone
@@ -216,12 +216,17 @@ These are fixed rules, so the same findings lead to the same decisions.
 ## Networks and hosting
 
 `--network` asks [Team Cymru's IP to ASN service](https://www.team-cymru.com/ip-asn-mapping)
-over DNS who announces each public address, and looks up the names that up to 512
-addresses point back to. Names inside the scope are checked like all others.
+over DNS who announces each public address.
 It also asks [Shodan InternetDB](https://internetdb.shodan.io/) which host names it saw on up to 250 of the addresses.
 That service needs no key and is free for use that is not commercial; Shodan allows it at a company, but not inside a
 product that is sold.
 Your resolvers, Team Cymru and Shodan therefore see the addresses. Private ones are never asked about.
+
+**Reverse DNS** gives the name that the owner of an address has noted for it. Every scan that checks names looks up the addresses of the hosts it
+found, up to 20,000. If the first 500 bring no name that is new, it leaves out the rest: a hosting service has none of the domain, and
+sometimes the sources knew them all.
+With `--network`, it also searches the neighbours: all 256 addresses of each range in which such a name was found, in up to 256 ranges, and with no more
+queries than the rate allows in a minute. Names inside the scope are checked like all others, and others are dropped.
 
 `hosting` names the cloud or hosting service. It comes from the alias, or else
 from the network, and is empty when neither is known.

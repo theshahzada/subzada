@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"math"
 	"sync"
 	"time"
 )
@@ -14,6 +15,7 @@ type adapt struct {
 	qps        float64
 	limit      float64 // where answers went missing; 0 before that happened
 	cuts       int
+	past       int     // steps beyond limit since the last cut
 	last       float64 // share that was missing when the rate was lowered, until the next decision
 	usual      float64 // share that is missing at any rate
 }
@@ -27,13 +29,16 @@ const (
 	step       = time.Second
 	climb      = 1.25 // for each step, until answers go missing for the first time
 	climbAgain = 1.05 // after that, up to the rate where it happened
-	climbPast  = 1.01 // and beyond
+	climbPast  = 1.01 // and beyond, at first
+	careful    = 10   // steps beyond it after which the increase grows, because the limit was only for a while
 )
 
 // feedback adapts the query rate. Missing and refused answers usually mean that
 // the network or the resolvers are overloaded, or that they limit this client,
 // so the rate is halved at once. It rises step by step while answers arrive, and
-// only slowly once it had to be lowered. It never exceeds the configured limit.
+// only slowly once it had to be lowered. Beyond the rate where that happened it is
+// most careful, but if nothing goes missing for a while, the reason is gone, and
+// the steps grow again. It never exceeds the configured limit.
 //
 // Broken name servers of the target lose queries at any rate. If half the rate
 // does not reduce a moderate loss, that is taken for the usual one.
@@ -67,6 +72,7 @@ func (p *Pool) feedback(lost bool, now time.Time) {
 		a.limit, a.last = a.qps, loss
 		a.qps = max(a.qps/2, float64(p.cfg.Start)/10, 1)
 		a.cuts++
+		a.past = 0
 		a.hold = now.Add(p.cfg.Timeout)
 	case took < step:
 		return
@@ -74,7 +80,8 @@ func (p *Pool) feedback(lost bool, now time.Time) {
 		by := climb
 		if a.limit > 0 {
 			if by = climbAgain; a.qps*by > a.limit {
-				by = climbPast
+				a.past++
+				by = min(1+(climbPast-1)*math.Pow(2, float64(max(a.past-careful, 0))/3), climb)
 			}
 		}
 		a.qps = max(a.qps, min(a.qps*by, p.highest()))

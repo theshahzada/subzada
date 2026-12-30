@@ -36,12 +36,14 @@ the ones below did. Each fault has a test that fails with the code of 0.4.0. See
 | Real sites behind a wildcard | comparing the site with that of invented names | test, and one more host on `badssl.com` |
 | Nobody could see what a source is worth | `subzada sources stats` | test |
 | Very large domains took most of an hour | an adaptive query rate, and no questions below names that do not exist | `google.com` in 7 and 11 minutes, while 0.4.0 was not done after 15 ([all four](comparison.md#four-very-large-domains)) |
+| Hosts that only reverse DNS knows were missed without `--network` | every scan looks up the addresses that it found | `facebook.com`, three scans: 214 to 239 more hosts, for about 25 seconds and 10,000 to 15,000 queries. All 216 of one scan exist |
+| After a short network failure, a scan stayed slow for minutes | the query rate recovers faster | simulated outage of 10 seconds: back to 1,000 queries per second after 52 instead of 195 seconds |
 | Slow sources were given up while DNS was still busy | they are waited for | test |
 
 ## Next
 
-1. **Reverse DNS in more scans.** Amass found 607 hosts of `facebook.com` that Subzada missed, and a sample shows that reverse DNS has
-   their names. The question is how many addresses to ask for without sending too much.
+1. **Neighbouring addresses.** Most of the 607 hosts of `facebook.com` that Amass found and Subzada missed are next to known addresses. `--network`
+   searches those now. That is tested with an invented zone, but not measured on a large domain.
 2. **Larger measurements.** Four very large and seven small domains are measured. What is missing is the middle, and more than two rounds.
 3. **Sources with keys.** Most are tested against prepared answers only. Reports
    from people who have keys are welcome.

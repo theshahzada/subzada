@@ -11,7 +11,7 @@ guessing reveals a zone that no source mentioned, recursion visits it afterwards
 
 Every name passes the same checks, whichever stage found it, and names found
 late, for example in a certificate, go back to the DNS checks. Reverse DNS follows
-permutation, and virtual hosts follow probing.
+permutation, and virtual hosts follow probing. It asks about addresses that are known; searching their neighbours is guessing, so that needs `--network`.
 
 | Package | Task |
 |---|---|
@@ -44,7 +44,8 @@ way and limits the speed. Subzada sends many queries over two sockets for each
 resolver and matches the answers by ID and question. For each query it compares
 two random resolvers and takes the less busy one. The total rate starts low, rises
 while answers arrive, and is halved when more than one in ten goes missing. If a lower rate does not help, the
-loss belongs to the target's servers, and the rate goes back up.
+loss belongs to the target's servers, and the rate goes back up. Above the rate at which answers went missing it rises by 1 % a second at first, and faster after ten
+seconds without losses, so that a short failure of the network does not slow down the rest of a scan.
 
 **No question whose answer is known.** Below a name that does not exist, nothing exists (RFC 8020). Three different resolvers
 must deny the parent first, and one name found below it brings all the skipped ones back. Of the names of one numbered series, such as

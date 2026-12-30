@@ -125,9 +125,17 @@ func (p *Pool) Reverse(ctx context.Context, addr string) []string {
 	if err != nil {
 		return nil
 	}
+	m, _, err := p.Exchange(ctx, rev, dns.TypePTR)
+	if err != nil {
+		return nil
+	}
 	var out []string
-	for _, r := range p.Records(ctx, rev, []uint16{dns.TypePTR}) {
-		out = append(out, clean(r.Value))
+	for _, rr := range m.Answer {
+		// Ranges smaller than a /24 are delegated with aliases (RFC 2317), so the
+		// record can belong to another name than the one that was asked for.
+		if r, ok := rr.(*dns.PTR); ok {
+			out = append(out, clean(r.Ptr))
+		}
 	}
 	return out
 }

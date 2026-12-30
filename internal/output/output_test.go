@@ -180,3 +180,26 @@ func TestStorageAndRelatedDomains(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONIsWhatTheEncoderWrites(t *testing.T) {
+	a := &model.Result{Domain: "example.com", Hosts: []*model.Host{{Name: "a.example.com"}, {Name: "b.example.com"}}}
+	b := &model.Result{Domain: "example.org", Hosts: []*model.Host{}}
+	for _, l := range [][]*model.Result{{a, b}, {a}, {}} {
+		var got, want bytes.Buffer
+		if err := Write(&got, "json", l, "."); err != nil {
+			t.Fatal(err)
+		}
+		enc := json.NewEncoder(&want)
+		enc.SetIndent("", "  ")
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(struct {
+			Schema int             `json:"schema"`
+			Scans  []*model.Result `json:"scans"`
+		}{model.SchemaVersion, l}); err != nil {
+			t.Fatal(err)
+		}
+		if got.String() != want.String() {
+			t.Errorf("%s\nwant\n%s", got.String(), want.String())
+		}
+	}
+}

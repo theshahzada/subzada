@@ -108,16 +108,22 @@ func (s *scan) zonesOf(ctx context.Context, name string) {
 }
 
 // secondLook asks for the names that were skipped although something speaks for
-// them by now: another source, or a neighbour that exists.
+// them by now: another source, or a neighbour that exists. One that turns out
+// to exist speaks for its own neighbours, so this goes on until nothing is left.
 func (s *scan) secondLook(ctx context.Context) {
-	s.mu.Lock()
-	var again []string
-	for n, h := range s.hosts {
-		if h.skipped && (!h.lonely(s.passiveNames) || !s.zoneGone(n)) {
-			h.skipped = false
-			again = append(again, n)
+	for ctx.Err() == nil {
+		s.mu.Lock()
+		var again []string
+		for n, h := range s.hosts {
+			if h.skipped && (!h.lonely(s.passiveNames) || !s.zoneGone(n)) {
+				h.skipped = false
+				again = append(again, n)
+			}
 		}
+		s.mu.Unlock()
+		if len(again) == 0 {
+			return
+		}
+		forEach(ctx, again, s.Options.DNSWorkers, func(n string) { s.check(ctx, n) })
 	}
-	s.mu.Unlock()
-	forEach(ctx, again, s.Options.DNSWorkers, func(n string) { s.check(ctx, n) })
 }

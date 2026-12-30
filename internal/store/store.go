@@ -2,6 +2,7 @@
 package store
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,12 +44,14 @@ func (s *Store) Save(r *model.Result) (id string, err error) {
 		}
 		started = started.Add(time.Second) // two scans in one second are both kept
 	}
-	b, err := json.Marshal(r)
+	path := filepath.Join(dir, id+".json")
+	f, err := os.OpenFile(path+".tmp", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return "", err
 	}
-	path := filepath.Join(dir, id+".json")
-	if err := os.WriteFile(path+".tmp", b, 0o600); err != nil {
+	w := bufio.NewWriter(f)
+	if err := errors.Join(r.WriteJSON(w, "", "", true), w.Flush(), f.Close()); err != nil {
+		_ = os.Remove(path + ".tmp")
 		return "", err
 	}
 	if err := os.Rename(path+".tmp", path); err != nil {

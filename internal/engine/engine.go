@@ -224,9 +224,7 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 			}
 		}
 		s.zoneChecks(ctx, nil) // of the sub-zones that turned up since
-		if o.Network {
-			s.reverse(ctx)
-		}
+		s.reverse(ctx)
 		s.retryFailed(ctx)
 		if o.Records {
 			s.allRecords(ctx)
@@ -408,6 +406,7 @@ func (s *scan) stream(ctx context.Context, produce func(offer func(string))) {
 	wg.Wait()
 	s.secondLook(ctx)
 	s.follow(ctx)
+	s.secondLook(ctx) // for what those cleared
 	s.settle()
 }
 
