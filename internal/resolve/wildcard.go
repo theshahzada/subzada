@@ -19,9 +19,10 @@ import (
 // *.dev.example.com are found, and it learns the set of wildcard answers
 // gradually, because load balancers rotate them.
 type Wildcards struct {
-	pool  *Pool
-	mu    sync.Mutex
-	zones map[string]*zone
+	pool   *Pool
+	direct *Direct // nil: the target's own servers must not be asked
+	mu     sync.Mutex
+	zones  map[string]*zone
 }
 
 type zone struct {
@@ -42,6 +43,7 @@ type zone struct {
 	nets      map[string]bool
 	aliases   map[string]bool
 	shape     shape
+	auth      *authority
 	sticky    int8 // whether a random name keeps its answer: 0 unknown, 1 yes, -1 no
 }
 
@@ -373,7 +375,7 @@ func (w *Wildcards) probe(ctx context.Context, z *zone, name string, n int) (exi
 		}
 		wg.Go(func() {
 			a := w.pool.Lookup(ctx, hosts[i], true)
-			if a.Status == model.Dead && !known {
+			if a.Status == model.Dead && !known && !a.Seconded() {
 				// This decides about every name in the zone, so a single resolver that
 				// denies everything must not be the only witness.
 				a, _ = w.pool.Vote(ctx, hosts[i], a, true)

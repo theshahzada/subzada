@@ -63,6 +63,14 @@ resolver is asked. After a server failure the check of DNSSEC signatures is left
 **Wildcards belong to zones.** Every parent zone is tested when it first
 matters, because `*.dev.example.com` can exist without `*.example.com`.
 
+**A signed denial is worth more than an empty answer.** Servers that sign on the fly say of an invented name that it exists without an
+address, and only the NSEC record tells the difference (RFC 9824). It is asked for whenever a name has no address, in the query for the IPv6
+address that is sent anyway. Resolvers check the signatures; Subzada does not do it itself, so it wants the proof from two of them.
+
+**The target's own servers are the last resort.** They show the original TTL of a record and know what is true now, but the target sees who
+asks, and many limit it. So they are only asked with `--zone-checks`, about names in doubt, one query after the other. After a refusal
+or silence a server rests for 1, then 4 seconds, and after the third time it is left alone. No answer proves nothing.
+
 **An incomplete answer is not a "no".** A host that could be neither confirmed nor
 ruled out is kept as `unconfirmed`, so the next scan does not call it new.
 

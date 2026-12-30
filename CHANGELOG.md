@@ -14,6 +14,12 @@ More accurate:
 - an answer that did not fit, and could not be had over TCP either, is asked of another resolver instead of taken for complete
 - a host of a zone with broken DNSSEC signatures is found; before, it counted as unanswered
 - a host with an address of its own next to the wildcard's address is no longer taken for the wildcard
+- signed zones of Cloudflare and others say of every name that it exists without an address. The signed denial tells the truth
+  (NSEC, RFC 9824), and is read now without an extra query. Names that do not exist count as dead there, and empty names with hosts below are
+  recognized. With NSEC or NSEC3 records that the resolvers have checked, two of them are enough to rule out a zone instead of three
+- with `--zone-checks`, the name servers of the target are asked directly about names in doubt: when resolvers disagree about a host, and
+  when it looks like the wildcard. A different TTL proves that it has a record of its own. That is at most 200 queries for each zone, 20 a
+  second. **The target can see these queries**, as it could those of the zone checks before
 
 Faster on large domains: 2 to 5 times on `instagram.com`, `apple.com` and `facebook.com`, with as many hosts as 0.4.0. `google.com` took 7 and 11 minutes,
 and 0.4.0 was not done after 15 ([measured](docs/comparison.md#four-very-large-domains)).

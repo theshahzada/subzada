@@ -63,9 +63,14 @@ func (p *Pool) lookup(ctx context.Context, host string, full bool, avoid ...*ser
 	if len(a.A) == 0 || full {
 		// Another resolver gives a second opinion about the name for free: one
 		// that does not exist has no record of any type.
-		if m6, s6, err := p.Exchange(ctx, host, dns.TypeAAAA, append(slices.Clone(avoid), s)...); err == nil {
+		// If there is no address so far, the signed denial tells whether there is a name.
+		if m6, s6, err := p.ask(ctx, host, dns.TypeAAAA, len(a.A) == 0, append(slices.Clone(avoid), s)); err == nil {
 			a.read(host, m6)
 			a.seconded = s6 != s && m6.Rcode == dns.RcodeSuccess
+			if gone, _ := absent(host, m6); gone && m6.Rcode == dns.RcodeSuccess && len(a.A)+len(a.CNAME) == 0 {
+				a.Status = model.Dead
+				return a
+			}
 		} else if len(a.A) == 0 {
 			a.Status = model.Failed
 			return a
@@ -124,18 +129,32 @@ func (p *Pool) Confirm(ctx context.Context, host string, a Answer) bool {
 	return decided && w.denies() == a.denies()
 }
 
-// Gone reports whether n different resolvers say that name does not exist, and
-// thus that nothing exists below it. Only a clear answer counts: a missing one,
+// enoughProofs is how many resolvers have to show the zone's own signed denial.
+// One could claim falsely that it checked the signature.
+const enoughProofs = 2
+
+// Gone reports whether n different resolvers say that name does not exist, or
+// two with a proof, and thus that nothing exists below it. Only a clear answer counts: a missing one,
 // or an alias to something that is gone, proves nothing about name.
 func (p *Pool) Gone(ctx context.Context, name string, n int) bool {
 	if len(p.servers) < 2 {
 		return false
 	}
 	var asked []*server
+	proofs := 0
 	for range min(n, len(p.servers)) {
-		m, s, err := p.Exchange(ctx, name, dns.TypeA, asked...)
-		if err != nil || slices.Contains(asked, s) || m.Rcode != dns.RcodeNameError || len(m.Answer) > 0 {
+		m, s, err := p.ExchangeSigned(ctx, name, dns.TypeA, asked...)
+		if err != nil || slices.Contains(asked, s) {
 			return false
+		}
+		gone, proven := absent(name, m)
+		if !gone {
+			return false
+		}
+		if proven {
+			if proofs++; proofs == enoughProofs {
+				return true
+			}
 		}
 		asked = append(asked, s)
 	}

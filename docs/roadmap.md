@@ -38,6 +38,8 @@ the ones below did. Each fault has a test that fails with the code of 0.4.0. See
 | Very large domains took most of an hour | an adaptive query rate, and no questions below names that do not exist | `google.com` in 7 and 11 minutes, while 0.4.0 was not done after 15 ([all four](comparison.md#four-very-large-domains)) |
 | Hosts that only reverse DNS knows were missed without `--network` | every scan looks up the addresses that it found | `facebook.com`, three scans: 214 to 239 more hosts, for about 25 seconds and 10,000 to 15,000 queries. All 216 of one scan exist |
 | After a short network failure, a scan stayed slow for minutes | the query rate recovers faster | simulated outage of 10 seconds: back to 1,000 queries per second after 52 instead of 195 seconds |
+| Signed zones that say of every name that it exists | the signed denial is read (NSEC, RFC 9824) | one scan each, with the same hosts: `nsf.gov` 1,083 instead of 231 names recognized as dead and 8 % fewer queries, `usds.gov` 29 instead of 0 and 27 % fewer |
+| Hosts that look exactly like the wildcard | `--zone-checks` compares the TTL at the zone's own servers | tests with invented zones only. On `badssl.com` it finds nothing, because all names have the same TTL there |
 | Slow sources were given up while DNS was still busy | they are waited for | test |
 
 ## Next

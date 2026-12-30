@@ -39,7 +39,8 @@ MODES
       --auto                  choose the stages from what is found, and say why
       --brute                 try the labels of a wordlist
       --permute               try variations of the names that were found
-      --zone-checks           try zone transfer, NSEC walking and SRV records
+      --zone-checks           try zone transfer, NSEC walking and SRV records, and ask the
+                              name servers of the target directly about names in doubt
       --records               collect NS, MX, TXT, SOA and CAA records of every host
       --network               find who runs each address, names in the reverse DNS of its
                               neighbours, and names that Shodan InternetDB saw on it

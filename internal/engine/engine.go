@@ -186,6 +186,9 @@ func (e *Engine) Scan(ctx context.Context, root string) (*model.Result, error) {
 	var q0, t0 int64
 	if o.Resolve {
 		s.wild = resolve.NewWildcards(e.Pool)
+		if s.Options.ZoneChecks {
+			s.wild.Permit(resolve.Direct{Allow: s.contactable, Port: s.AXFRPort})
+		}
 		q0, t0 = e.Pool.Counters()
 	}
 	if e.Store != nil {
@@ -475,10 +478,15 @@ func (s *scan) check(ctx context.Context, name string) {
 	}
 	disputed := false
 	denied := a.Status == model.Dead || a.Status == model.Dangling
-	if denied || a.Status != model.Failed && !a.Seconded() {
+	if a.Status != model.Failed && !a.Seconded() {
 		// A "yes" needs a second opinion as much as a "no": some resolvers show
 		// a page of their own for old names.
 		a, disputed = s.Pool.Vote(ctx, name, a, denied)
+		if disputed {
+			settled := false
+			a, settled = s.wild.Settle(ctx, name, a)
+			disputed = !settled
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -950,16 +958,19 @@ func (s *scan) zoneChecks(ctx context.Context, servers []string) {
 	})
 }
 
+// contactable reports whether a name server at address a may be asked directly.
+// The owner of a zone can name any address, also one in the network of the user.
+func (s *scan) contactable(a string) bool {
+	ip, err := netip.ParseAddr(a)
+	return s.Options.ProbePrivate || s.AXFRPort != "" || err == nil && probe.Public(ip)
+}
+
 func (s *scan) zoneCheck(ctx context.Context, zone string, servers []string) {
 	port := s.AXFRPort
 	if port == "" {
 		port = "53"
 	}
-	allow := func(a string) bool {
-		ip, err := netip.ParseAddr(a)
-		return s.Options.ProbePrivate || s.AXFRPort != "" || err == nil && probe.Public(ip)
-	}
-	if got, from := s.Pool.Transfer(ctx, zone, servers, port, allow); len(got) > 0 {
+	if got, from := s.Pool.Transfer(ctx, zone, servers, port, s.contactable); len(got) > 0 {
 		s.warn("name server " + from + " allows zone transfers of " + zone + " to anyone")
 		s.resolveFresh(ctx, srcTransfer, got)
 	}

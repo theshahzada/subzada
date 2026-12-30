@@ -69,7 +69,14 @@ func (w *Wildcards) OwnRecord(ctx context.Context, host, zoneName string, a Answ
 			return false
 		}
 	}
-	if !thorough || sh.tries > shapeTries || len(a.CNAME) > 0 { // other types come from the alias's target
+	if !thorough {
+		return false
+	}
+	return w.ownTypes(ctx, host, z, sh, a) || w.ownTTL(ctx, host, zoneName, a)
+}
+
+func (w *Wildcards) ownTypes(ctx context.Context, host string, z *zone, sh shape, a Answer) bool {
+	if sh.tries > shapeTries || len(a.CNAME) > 0 { // other types come from the alias's target
 		return false
 	}
 	for _, t := range shapeTypes {
