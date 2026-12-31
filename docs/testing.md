@@ -9,7 +9,7 @@ that a service hides in a successful answer.
 | Check | Result |
 |---|---|
 | Test suite on Windows 11 and Linux (WSL 2) | passed |
-| Builds for Linux, Windows, macOS (each Intel and ARM) and FreeBSD | all compile; the ones for FreeBSD and for Linux and Windows on ARM were never run. The tests also pass as a 32-bit Windows program |
+| Builds for Linux, Windows, macOS (each Intel and ARM) and FreeBSD | all compile; the one for FreeBSD was never run. The tests also pass as a 32-bit Windows program |
 | Race detector on Linux | no races |
 | Known vulnerabilities (`govulncheck`) | none |
 | Same settings on Windows, on Linux and through the agent interface | the same hosts for three practice domains |
@@ -50,6 +50,19 @@ that a service hides in a successful answer.
 | Delegated sub-zones | offline zone only |
 | Real hosts behind a wildcard, by other records or DNSSEC signature | offline DNS servers only, not at a real signed domain |
 | Real hosts behind a wildcard, by certificate | offline with four kinds of server, and live on `badssl.com` |
+
+## Checked on 2027-01-01, for 0.5.0
+
+| Check | Result |
+|---|---|
+| Test suite on Linux, Windows and macOS, each on Intel and ARM | passed on GitHub on 2026-12-30, and runs there for every push. It was the first time on Linux and Windows on ARM |
+| Builds for FreeBSD | compile, never run |
+| Race detector on Linux (WSL 2) | no races |
+| Known vulnerabilities (`govulncheck`) | none |
+| Large domains, reverse DNS, search next to known addresses | live, see [comparison.md](comparison.md#four-very-large-domains) |
+| Asking the name servers of a zone directly | invented zones, and live on `badssl.com`, where it found nothing |
+| `--no-page-text` | a stored scan with hostile text in every field that a stranger can write; no agent tool repeats it. No language model was involved |
+| Sources with a key | most of them still with prepared answers only |
 
 ## Own code
 

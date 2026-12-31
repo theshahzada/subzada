@@ -8,7 +8,10 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
+	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -59,15 +62,30 @@ type mcpServer struct {
 }
 
 // withoutPageText removes what strangers can phrase freely from a stored scan:
-// page titles, headers and TXT records. Host names stay, because they are the
+// page titles, headers, the paths of redirects, names in certificates that are no
+// host names, and TXT and CAA records. Host names stay, because they are the
 // result, and so do the conclusions that Subzada words itself.
 func withoutPageText(r *model.Result) {
 	clear := func(l []*model.Host) {
 		for _, h := range l {
 			for i := range h.HTTP {
-				h.HTTP[i].Title, h.HTTP[i].Server, h.HTTP[i].Headers = "", "", nil
+				p := &h.HTTP[i]
+				p.Title, p.Server, p.Headers = "", "", nil
+				p.ContentType = mediaType(p.ContentType)
+				p.FinalURL, p.Location = siteOf(p.FinalURL), siteOf(p.Location)
+				for j := range p.Redirects {
+					p.Redirects[j].URL = siteOf(p.Redirects[j].URL)
+				}
+				if t := p.TLS; t != nil {
+					// Anybody can issue a certificate to themselves, with any text in it.
+					t.Issuer = ""
+					if !certName(t.SubjectCN) {
+						t.SubjectCN = ""
+					}
+					t.SANs = slices.DeleteFunc(t.SANs, func(n string) bool { return !certName(n) })
+				}
 			}
-			h.Records = slices.DeleteFunc(h.Records, func(x model.Record) bool { return x.Type == "TXT" })
+			h.Records = slices.DeleteFunc(h.Records, func(x model.Record) bool { return x.Type == "TXT" || x.Type == "CAA" })
 		}
 	}
 	clear(r.Hosts)
@@ -79,6 +97,28 @@ func withoutPageText(r *model.Result) {
 		return strings.HasPrefix(c.Field, "title ") || strings.HasPrefix(c.Field, "server ")
 	})
 	r.Insights = insight.Analyze(r) // some quote a title
+}
+
+func certName(n string) bool { return names.Valid(strings.ToLower(strings.TrimPrefix(n, "*."))) }
+
+// siteOf returns the scheme, host and port of a URL, without what follows.
+func siteOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" && u.Scheme != "https" || !names.Valid(strings.ToLower(u.Hostname())) && net.ParseIP(u.Hostname()) == nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+var knownMedia = regexp.MustCompile(`^(text|application|image|audio|video|font|multipart)/[a-z0-9.+-]{1,40}$`)
+
+// mediaType returns the type in a Content-Type header, without its parameters.
+func mediaType(v string) string {
+	t, _, _ := strings.Cut(v, ";")
+	if t = strings.ToLower(strings.TrimSpace(t)); !knownMedia.MatchString(t) {
+		return ""
+	}
+	return t
 }
 
 // job is a scan that runs in the background.

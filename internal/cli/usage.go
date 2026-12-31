@@ -133,8 +133,8 @@ OTHER COMMANDS
               [--no-page-text]
                                         serve results to AI agents; scan allowed domains,
                                         with guessing and web checks if --allow-active;
-                                        --no-page-text leaves out page titles, headers
-                                        and TXT records
+                                        --no-page-text leaves out text that strangers
+                                        can write, such as page titles
   subzada report -d <domain> [--ai] [-o <file>]
                                         attack surface report of the last scan,
                                         with an assessment by the model if --ai

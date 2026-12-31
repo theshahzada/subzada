@@ -2,7 +2,23 @@
 
 This project follows [semantic versioning](https://semver.org).
 
-## [Unreleased]
+## [0.5.0] - 2027-01-01
+
+Large domains in minutes, more hosts, fewer fakes. The highlights:
+
+- **Faster on large domains.** 2 to 5 times on `instagram.com`, `apple.com` and `facebook.com`. The DNS rate adapts to what the resolvers can take
+- **Finds more.** Every scan that checks names now looks up the reverse DNS of the addresses it found, and `--network` searches next to them
+- **More accurate.** What a source names is checked with a second resolver, and signed denials are read
+- **Three new options.** `subzada history --host`, `subzada sources stats` and `subzada mcp --no-page-text`
+
+[Measured against other tools, losses included](https://github.com/theshahzada/subzada/blob/v0.5.0/docs/comparison.md)
+
+Changed behaviour, please read before updating:
+
+- the default limit is 1,500 DNS queries per second instead of 300. A scan starts at 300 and slows down when answers go missing. `--dns-rate 300` brings the
+  old limit back
+- `--zone-checks`, and so `--active`, may ask the name servers of the target directly about names in doubt. The target can see that
+- a normal scan sends reverse DNS queries for the addresses it found, through the resolvers
 
 More accurate:
 
@@ -24,7 +40,7 @@ More accurate:
   second. **The target can see these queries**, as it could those of the zone checks before
 
 Faster on large domains: 2 to 5 times on `instagram.com`, `apple.com` and `facebook.com`, with as many hosts as 0.4.0. `google.com` took 7 and 11 minutes,
-and 0.4.0 was not done after 15 ([measured](docs/comparison.md#four-very-large-domains)).
+and 0.4.0 was not done after 15 ([measured](https://github.com/theshahzada/subzada/blob/v0.5.0/docs/comparison.md#four-very-large-domains)).
 
 - the DNS rate adapts. It starts at 300 queries per second, rises to at most 1,500 while the resolvers answer, and is halved when
   answers go missing. **The default limit was 300 before;** `--dns-rate 300` brings that back. Lower limits, as in `--profile gentle`, stay as
@@ -57,7 +73,8 @@ Finds more:
 New:
 
 - `subzada history --host <host>` shows what each stored scan says about one host
-- `subzada mcp --no-page-text` keeps page titles, headers and TXT records away from the agent
+- `subzada mcp --no-page-text` keeps text that strangers can write away from the agent: page titles, headers, the paths of redirects, TXT and CAA records,
+  and what a certificate says apart from its host names
 - `subzada sources stats` shows what each source was worth in your own stored scans: its hosts, those that no other source named,
   failures, time, and the source that knows mostly the same
 

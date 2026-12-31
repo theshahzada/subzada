@@ -61,7 +61,7 @@ func (s *scan) nextSteps() []model.NextStep {
 	if !o.Permute {
 		reason := "variations of the names found were not tried"
 		if l := numberedSeries(known); len(l) > 0 {
-			reason += fmt.Sprintf(", with %s such as %s", plural(len(l), "numbered series"), l[0])
+			reason += fmt.Sprintf(", with %s such as %s", plural(len(l), "numbered series", "numbered series"), l[0])
 		}
 		out = append(out, model.NextStep{Flags: "--permute", Reason: reason, Queries: o.Permutations})
 	}
