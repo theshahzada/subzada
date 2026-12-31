@@ -3,13 +3,13 @@
 Measured by the Subzada project itself, on four very large and several small domains. Treat it as an indication and not as a
 ranking. Corrections are welcome, and [benchmark.md](benchmark.md) says how to repeat it.
 
-"New" is the code between 0.3.0 and 0.4.0; the commit is given with each table.
+Where nothing else is said, "New" is the code between 0.3.0 and 0.4.0; the commit is given with each table.
 
 ## Four very large domains
 
 Runs on 2026-12-29 with `bench real`, on Ubuntu in WSL 2 (16 threads, home connection): `google.com`, `apple.com`, `facebook.com` and `instagram.com`, two rounds, one tool
 after the other in a changing order, 15 minutes at most for each run, without keys, settings or earlier results. **Public sources and DNS lookups only**: Subzada
-guessed no names and contacted no web server. "New" is the code after 0.4.0.
+guessed no names and contacted no web server. "New" is the code between 0.4.0 and 0.5.0.
 
 A separate DNS client checked the names about 20 to 36 hours later with 1.1.1.1, 8.8.8.8 and 9.9.9.9: every name of the two versions of Subzada that check
 names, every list of up to 5,000 names, and 5,000 random names per domain of the rest. **So the numbers for Subfinder, Findomain and the raw list are partly
@@ -291,7 +291,7 @@ services.
 
 Nobody knows the full list of this domain, so this shows no precision.
 
-The code after 0.4.0 also compares web sites. Three scans each on 2026-12-28, in turn:
+Version 0.5.0 also compares web sites. Three scans each on 2026-12-28, in turn:
 
 | Version | Hosts with a web service | Seconds |
 |---|---|---|

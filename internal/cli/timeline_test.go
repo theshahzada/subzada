@@ -71,8 +71,11 @@ func TestAgentsCanBeSparedPageText(t *testing.T) {
 			Insights: []model.Insight{{Kind: "same-application", Text: "probably one application (" + hostile + ")"}},
 			Changes:  []model.Change{{Kind: "changed", Host: "a.example.com", Field: "title https://a.example.com/", Before: "before", After: hostile}}}
 		for _, n := range []string{"a", "b", "c"} {
-			r.Hosts = append(r.Hosts, &model.Host{Name: n + ".example.com", Status: model.Live, Records: []model.Record{{Type: "TXT", Value: hostile}},
-				HTTP: []model.HTTP{{URL: "https://" + n + ".example.com/", StatusCode: 200, Title: title, Server: hostile, FaviconHash: &icon, Headers: map[string]string{"X": hostile}}}})
+			r.Hosts = append(r.Hosts, &model.Host{Name: n + ".example.com", Status: model.Live, Records: []model.Record{{Type: "TXT", Value: hostile}, {Type: "CAA", Value: hostile}},
+				HTTP: []model.HTTP{{URL: "https://" + n + ".example.com/", StatusCode: 200, Title: title, Server: hostile, FaviconHash: &icon, Headers: map[string]string{"X": hostile},
+					ContentType: "text/html; x=" + hostile, FinalURL: "https://login.example.com/?" + hostile, Location: "https://login.example.com/" + hostile,
+					Redirects: []model.Redirect{{StatusCode: 302, URL: "https://login.example.com:8443/" + hostile}},
+					TLS:       &model.TLS{SubjectCN: hostile, Issuer: hostile, SANs: []string{hostile, "*.san.example.com"}}}}})
 		}
 		r.Unconfirmed = r.Hosts[:1]
 		if _, err := s.Save(r); err != nil {
@@ -93,6 +96,13 @@ func TestAgentsCanBeSparedPageText(t *testing.T) {
 			}
 			if off && strings.Contains(string(b), "Ignore all") {
 				t.Errorf("call %d repeats page text: %.600s", id+1, b)
+			}
+			if off && id == 1 {
+				for _, want := range []string{"https://login.example.com:8443", "*.san.example.com", "text/html"} {
+					if !strings.Contains(string(b), want) {
+						t.Errorf("%s is missing: %.900s", want, b)
+					}
+				}
 			}
 			if !off && id != 2 && !strings.Contains(string(b), "Ignore all") {
 				t.Errorf("call %d lost the title without the option", id+1)

@@ -23,10 +23,10 @@ See the [changelog](../CHANGELOG.md), and [comparison.md](comparison.md) for the
 Better wildcard detection, resolvers that check each other, better guessing, a confidence level for every host, and scans in the
 background for agents. See 0.4.0 in the [changelog](../CHANGELOG.md); the effect is measured in [comparison.md](comparison.md).
 
-## Done since 0.4.0
+## Done in 0.5.0
 
 Three AI reviews of the project were checked against the code in December 2026. Many of their points were already solved or did not hold;
-the ones below did. Each fault has a test that fails with the code of 0.4.0. See Unreleased in the [changelog](../CHANGELOG.md).
+the ones below did. Each fault has a test that fails with the code of 0.4.0. See 0.5.0 in the [changelog](../CHANGELOG.md).
 
 | Weakness | Change | Measured |
 |---|---|---|
@@ -44,8 +44,8 @@ the ones below did. Each fault has a test that fails with the code of 0.4.0. See
 
 ## Next
 
-1. **Neighbouring addresses.** Most of the 607 hosts of `facebook.com` that Amass found and Subzada missed are next to known addresses. `--network`
-   searches those now. That is tested with an invented zone, but not measured on a large domain.
+1. **Neighbouring addresses.** One scan of `facebook.com` with `--network` found 21,642 hosts instead of about 11,490, and reached the limit of 256
+   ranges. Other domains are not measured yet.
 2. **Larger measurements.** Four very large and seven small domains are measured. What is missing is the middle, and more than two rounds.
 3. **Sources with keys.** Most are tested against prepared answers only. Reports
    from people who have keys are welcome.
@@ -54,7 +54,6 @@ the ones below did. Each fault has a test that fails with the code of 0.4.0. See
 5. **More technologies** in probing, as long as each has a specific mark.
 6. **Guesses from history:** words that worked in earlier scans of the same
    domain could go first.
-7. **Asking the zone's own name servers** when public resolvers disagree. It would settle such cases, but the servers see the scanner.
 
 ## Not planned
 
